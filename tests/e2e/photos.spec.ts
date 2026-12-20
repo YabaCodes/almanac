@@ -109,6 +109,19 @@ test('the capture date chip hides when the line already names that day', async (
   await expect(page.getByRole('button', { name: /^Taken / })).toHaveCount(0);
 });
 
+test('the capture date chip never offers a day still to come', async ({ page }) => {
+  // Noon in Taipei on Friday 18 December 2026: the photo's 19 December is tomorrow (a camera clock set wrong).
+  await page.clock.setFixedTime(new Date('2026-12-18T04:00:00Z'));
+  await page.goto('/almanac/');
+  const input = await openCapture(page);
+  await input.fill('clock is off');
+  await addPhotos(page, PHOTO);
+  await expect(page.getByRole('button', { name: 'Remove photo' })).toHaveCount(1);
+  await expect(page.getByTestId('capture-preview')).toContainText('Moment');
+  await expect(page.getByTestId('capture-preview')).toContainText('Today');
+  await expect(page.getByRole('button', { name: /^Taken / })).toHaveCount(0);
+});
+
 test('a non-image or broken file shows a message and keeps the text and the other photos', async ({ page }) => {
   await page.clock.setFixedTime(NOW);
   await page.goto('/almanac/');

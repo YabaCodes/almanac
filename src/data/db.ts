@@ -5,14 +5,17 @@ export type TableName = 'entries' | 'habits' | 'habitSchedules';
 export interface OutboxItem { seq?: number; table: TableName; rowId: string; queuedAt: string }
 export interface MetaRow { key: string; value: unknown }
 /**
- * A photo's bytes on this device (both JPEG). Never in the outbox or the JSON backup: sync uploads rows whose
- * `uploadedAt` is null on its own. `full` or `thumb` is null on a device that has not downloaded it yet.
+ * A photo on this device: its details and thumbnail JPEG. The full JPEG lives apart in `photoFull` (same id),
+ * so reading thumbnails never copies full images out of IndexedDB. Never in the outbox or the JSON backup:
+ * sync uploads rows whose `uploadedAt` is null on its own. `thumb` is null on a device that has not downloaded it.
  */
 export interface PhotoRow {
-  id: string; entryId: string; full: ArrayBuffer | null; thumb: ArrayBuffer | null; width: number; height: number;
+  id: string; entryId: string; thumb: ArrayBuffer | null; width: number; height: number;
   /** Local capture time from EXIF, `YYYY-MM-DDTHH:MM:SS`. */
   takenAt: string | null; createdAt: string; uploadedAt: string | null; deletedAt: string | null;
 }
+/** A photo's full JPEG (long edge at most 1600 px), keyed by the photo's id; absent until it is on this device. */
+export interface PhotoFullRow { id: string; bytes: ArrayBuffer }
 /** `meta` keys `sync-held:<table>:<id>` mark rows the server refused; value `{ seq, code }` (sync engine). */
 export const HELD_PREFIX = 'sync-held:';
 /**
@@ -33,6 +36,7 @@ export class AlmanacDB extends Dexie {
   outbox!: Table<OutboxItem, number>;
   meta!: Table<MetaRow, string>;
   photos!: Table<PhotoRow, string>;
+  photoFull!: Table<PhotoFullRow, string>;
 
   constructor(name = 'almanac') {
     super(name);
@@ -44,7 +48,7 @@ export class AlmanacDB extends Dexie {
       meta: 'key',
     });
     // v0.2. Version 1 above is what v0.1 shipped: never change it; new stores arrive in new versions.
-    this.version(2).stores({ photos: 'id, entryId, uploadedAt' });
+    this.version(2).stores({ photos: 'id, entryId, uploadedAt', photoFull: 'id' });
   }
 }
 

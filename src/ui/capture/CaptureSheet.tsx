@@ -58,8 +58,11 @@ export function CaptureSheet({ open, onClose }: { open: boolean; onClose: () => 
   const withPhotos = photos.length > 0 && !commitmentLine; // a commitment ignores photos
   const takenDay = withPhotos && photos[0].takenAt ? photos[0].takenAt.slice(0, 10) : null;
   const lineDay = parsed?.day ?? today;
-  /** The first photo's capture day (its local date, no rollover), offered when it differs from the line's day. */
-  const offeredDay = takenDay !== null && takenDay !== lineDay ? takenDay : null;
+  /**
+   * The first photo's capture day (its local date, no rollover), offered when it differs from the line's day.
+   * Never a day still to come: a camera with a wrong clock must not file the moment in the future.
+   */
+  const offeredDay = takenDay !== null && takenDay !== lineDay && takenDay <= today ? takenDay : null;
   const day = offeredDay !== null && useTakenDay ? offeredDay : lineDay;
   // A line that is only a day word stays unsavable, photos or not; photos alone (no text) save.
   const savable = parsed !== null || (withPhotos && !hasText);

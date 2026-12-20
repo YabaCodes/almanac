@@ -30,7 +30,7 @@ const entry: Entry = {
   place: null, photoIds: [], goalIds: [], habitId: null, value: null, extra: {}, createdAt: T, updatedAt: T, deletedAt: null,
 };
 
-test('a v0.1 database opens in v0.2 with every row intact and an empty photos table', async () => {
+test('a v0.1 database opens in v0.2 with every row intact and empty photo stores', async () => {
   const name = 'almanac-upgrade-' + crypto.randomUUID();
   const old = new V1DB(name);
   await old.table('habits').add(habit);
@@ -49,6 +49,7 @@ test('a v0.1 database opens in v0.2 with every row intact and an empty photos ta
   expect(await db.outbox.toArray()).toMatchObject([{ table: 'entries', rowId: 'e1' }]);
   expect(await db.meta.get('rolloverHour')).toEqual({ key: 'rolloverHour', value: 3 });
   expect(await db.photos.count()).toBe(0);
+  expect(await db.photoFull.count()).toBe(0);
   // The version-1 indexes still answer.
   expect(await db.entries.where('[habitId+day]').equals(['h1', '2026-12-01']).count()).toBe(0);
   expect(await db.habitSchedules.where('[habitId+effectiveFrom]').equals(['h1', '2026-12-01']).count()).toBe(1);

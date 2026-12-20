@@ -75,7 +75,7 @@ export function MonthScreen({ month }: { month: string }) {
                 data-moment={c.moment ? 'true' : undefined} data-photo={c.photoId ? 'true' : undefined}
                 aria-label={label(c.day, c.future)}
               >
-                {c.photoId && <CellPhoto id={c.photoId} />}
+                {c.photoId && <CellPhoto key={c.photoId} id={c.photoId} />}
                 <span class="mg-num" aria-hidden="true">{Number(c.day.slice(8, 10))}</span>
               </a>
             ))}

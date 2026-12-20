@@ -3,15 +3,15 @@ import { currentTz, localDay, localTime } from '../domain/day';
 import { newId } from '../domain/ids';
 import type { Entry, EntryType, Habit, HabitSchedule, ScheduleRule } from '../domain/types';
 import { MAX_PHOTOS } from '../photos/process';
-import { db as defaultDb, type AlmanacDB, type PhotoRow, type TableName } from './db';
+import { db as defaultDb, type AlmanacDB, type PhotoFullRow, type PhotoRow, type TableName } from './db';
 
 export interface NewEntry {
   type: EntryType; text: string; day?: string; tags?: string[]; people?: string[];
   habitId?: string | null; value?: number | null; extra?: Record<string, unknown>;
 }
 export type HabitInput = Pick<Habit, 'name' | 'icon' | 'kind' | 'target' | 'unit'> & { id?: string; rule?: ScheduleRule };
-/** A prepared photo as `createMoment` takes it; the repo adds ids, timestamps and the entry link. */
-export type NewPhoto = Omit<PhotoRow, 'id' | 'entryId' | 'createdAt' | 'uploadedAt' | 'deletedAt'>;
+/** A prepared photo as `createMoment` takes it (with its full JPEG); the repo adds ids, timestamps and the entry link. */
+export type NewPhoto = Omit<PhotoRow, 'id' | 'entryId' | 'createdAt' | 'uploadedAt' | 'deletedAt'> & { full: ArrayBuffer };
 
 const listeners = new Set<() => void>();
 
@@ -29,7 +29,7 @@ export function notifyWrites(): void {
 }
 
 /** Runs `fn` in one rw transaction over `tables` + outbox; listeners fire after commit. */
-async function write<T>(database: AlmanacDB, tables: Array<TableName | 'photos'>, fn: () => Promise<T>): Promise<T> {
+async function write<T>(database: AlmanacDB, tables: Array<TableName | 'photos' | 'photoFull'>, fn: () => Promise<T>): Promise<T> {
   const result = await database.transaction('rw', [...tables.map((t) => database[t]), database.outbox], fn);
   notifyWrites();
   return result;
@@ -82,8 +82,9 @@ export async function createEntry(input: NewEntry, at: Date = new Date(), databa
 }
 
 /**
- * A moment with its photos (in the order given) in one transaction: the entry, its outbox row, and the
- * photo rows. Photo rows are not queued: sync uploads the ones whose `uploadedAt` is null separately.
+ * A moment with its photos (in the order given) in one transaction: the entry, its outbox row, the photo rows
+ * (details + thumbnail) and their full images. Photos are not queued: sync uploads the ones whose `uploadedAt`
+ * is null separately.
  */
 export async function createMoment(
   input: NewEntry, photos: NewPhoto[], at: Date = new Date(), database: AlmanacDB = defaultDb,
@@ -92,12 +93,14 @@ export async function createMoment(
   const ids = photos.map(() => newId());
   const entry = await buildEntry({ ...input, type: 'moment' }, ids, at, database);
   const rows: PhotoRow[] = photos.map((p, i) => ({
-    id: ids[i], entryId: entry.id, full: p.full, thumb: p.thumb, width: p.width, height: p.height, takenAt: p.takenAt,
+    id: ids[i], entryId: entry.id, thumb: p.thumb, width: p.width, height: p.height, takenAt: p.takenAt,
     createdAt: entry.createdAt, uploadedAt: null, deletedAt: null,
   }));
-  return write(database, ['entries', 'photos'], async () => {
+  const fulls: PhotoFullRow[] = photos.map((p, i) => ({ id: ids[i], bytes: p.full }));
+  return write(database, ['entries', 'photos', 'photoFull'], async () => {
     await database.entries.add(entry);
     await database.photos.bulkAdd(rows);
+    await database.photoFull.bulkAdd(fulls);
     await queue(database, 'entries', entry.id, at);
     return entry;
   });

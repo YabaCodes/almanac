@@ -31,11 +31,15 @@ test('createMoment writes the moment, one outbox row for it, and its photos in o
   expect(rows.map((r) => r!.width)).toEqual([1599, 1598, 1597]);
   for (const r of rows) {
     expect(r).toMatchObject({ entryId: e.id, uploadedAt: null, deletedAt: null, createdAt: at.toISOString(), height: 1200 });
+    expect(r).not.toHaveProperty('full'); // a thumbnail read never carries the full image
   }
   expect(rows[0]!.takenAt).toBe('2026-12-19T18:42:07');
-  expect([...new Uint8Array(rows[1]!.full!)]).toEqual([0xff, 0xd8, 2]);
   expect([...new Uint8Array(rows[1]!.thumb!)]).toEqual([0xff, 0xd8, 2, 2]);
   expect(await testDb.photos.count()).toBe(3);
+
+  const fulls = await Promise.all(e.photoIds.map((id) => testDb.photoFull.get(id)));
+  expect(fulls.map((f) => [...new Uint8Array(f!.bytes)])).toEqual([[0xff, 0xd8, 1], [0xff, 0xd8, 2], [0xff, 0xd8, 3]]);
+  expect(await testDb.photoFull.count()).toBe(3);
   expect(notified).toBe(1);
 });
 
@@ -48,5 +52,6 @@ test('createMoment refuses a fifth photo and writes nothing', async () => {
   await expect(createMoment({ type: 'moment', text: 'too many' }, [1, 2, 3, 4, 5].map(prepared), at, testDb)).rejects.toThrow();
   expect(await testDb.entries.count()).toBe(0);
   expect(await testDb.photos.count()).toBe(0);
+  expect(await testDb.photoFull.count()).toBe(0);
   expect(await testDb.outbox.count()).toBe(0);
 });
