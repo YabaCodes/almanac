@@ -1,6 +1,7 @@
 /** Local days: which `YYYY-MM-DD` an instant belongs to, and date maths on day strings. */
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const WEEKDAYS_LONG = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const MONTHS_LONG = [
   'January', 'February', 'March', 'April', 'May', 'June',
@@ -79,4 +80,9 @@ export function formatDay(day: string, style: 'long' | 'short'): string {
   const { m, d } = parseDay(day);
   if (style === 'long') return `${d} ${MONTHS_LONG[m - 1]}`;
   return `${WEEKDAYS[weekday(day)]} ${d} ${MONTHS[m - 1]}`;
+}
+
+/** `'Tuesday'`; independent of machine locale. */
+export function weekdayName(day: string): string {
+  return WEEKDAYS_LONG[weekday(day)];
 }

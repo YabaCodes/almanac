@@ -149,3 +149,47 @@ dialog.confirm { width: min(88vw, 360px); padding: 0; border: 0; border-radius: 
 .toast-host { position: fixed; left: 0; right: 0; bottom: calc(96px + env(safe-area-inset-bottom)); display: flex; justify-content: center; pointer-events: none; z-index: 10; }
 .toast { pointer-events: auto; display: flex; align-items: center; gap: 12px; padding: 4px 8px 4px 16px; min-height: 44px; border-radius: 22px; background: var(--text); color: var(--bg); animation: fade-in 0.15s; }
 .toast-action { appearance: none; border: 0; background: none; font: inherit; font-weight: 600; color: inherit; text-decoration: underline; min-height: 44px; padding: 0 12px; cursor: pointer; }
+
+/* ---------- today ---------- */
+.today-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; }
+.today-date { font: 500 36px/1.05 var(--serif); letter-spacing: -0.01em; margin: 0; }
+.screen h1.today-date { font: 500 36px/1.05 var(--serif); margin: 0; }
+.today-sub { margin: 6px 0 0; font-size: 13px; color: var(--muted); }
+.today-num { font: 15px var(--serif); color: var(--text); }
+.today-tile { display: block; width: 32px; height: 16px; border-radius: 4px; margin-bottom: 4px; background: var(--tile-0); transition: background-color 400ms ease-out; flex: none; }
+.today-tile[data-step='1'] { background: var(--ink-1); }
+.today-tile[data-step='2'] { background: var(--ink-2); }
+.today-tile[data-step='3'] { background: var(--ink-3); }
+.today-tile[data-step='4'] { background: var(--ink-4); }
+.year-line { height: 3px; border-radius: 2px; background: var(--line); margin: 14px 0 18px; }
+.year-line > div { height: 3px; border-radius: 2px; background: var(--ink-3); }
+.section-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 10px; }
+.section-head h2 { margin: 0; font-size: 15px; font-weight: 600; }
+.section-head span { font-size: 13px; color: var(--muted); }
+.habits-section, .entries { margin-bottom: 18px; }
+.ring-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 4px; }
+.ring-btn { appearance: none; border: 0; background: none; padding: 0 0 4px; margin: 0; min-height: 44px; display: flex; flex-direction: column; align-items: center; gap: 5px; cursor: pointer; color: inherit; font: inherit; touch-action: manipulation; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; border-radius: 16px; }
+.ring { position: relative; display: block; width: 56px; height: 56px; transition: transform 160ms ease-out; }
+.ring-btn[data-pressing='true'] .ring { transform: scale(0.94); }
+.ring svg { display: block; }
+.ring-track, .ring-arc { fill: none; stroke-width: 5; }
+.ring-track { stroke: var(--line); }
+.ring-arc { stroke: var(--ink-4); stroke-linecap: round; transition: stroke-dashoffset 480ms cubic-bezier(0.2, 0.9, 0.3, 1.15); }
+.ring-icon { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--muted); transition: color 300ms; }
+.ring-icon[data-done='true'] { color: var(--ink-4); }
+.ring-name { font-size: 13px; font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ring-meta { font-size: 11px; color: var(--muted); white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) {
+  .ring-arc { transition: stroke-dashoffset 120ms linear; }
+  .ring, .ring-icon, .today-tile { transition: none; }
+}
+.empty-card { padding: 20px; display: flex; flex-direction: column; align-items: flex-start; gap: 12px; margin-bottom: 18px; }
+.empty-card p { margin: 0; color: var(--muted); }
+a.btn { text-decoration: none; display: inline-flex; align-items: center; }
+.dayline { padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 10px; margin-bottom: 18px; }
+.dayline-label { font-size: 15px; font-weight: 600; }
+.dayline input { width: 100%; height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); padding: 0 14px; font: inherit; color: var(--text); }
+.entry-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.entry-card { appearance: none; width: 100%; min-height: 44px; padding: 12px 16px; text-align: left; display: flex; flex-direction: column; gap: 3px; font: inherit; color: inherit; cursor: pointer; }
+.entry-text { font-weight: 600; overflow-wrap: anywhere; }
+.entry-meta { font-size: 13px; color: var(--muted); }

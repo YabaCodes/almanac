@@ -28,3 +28,11 @@ describe('date maths', () => {
     expect(localTime(new Date('2027-01-01T17:30:00Z'), 'Asia/Taipei')).toBe('01:30');
   });
 });
+
+import { weekdayName } from '../../src/domain/day';
+describe('weekdayName', () => {
+  test('full English weekday names', () => {
+    expect(weekdayName('2027-09-14')).toBe('Tuesday');
+    expect(weekdayName('2027-01-03')).toBe('Sunday');
+  });
+});

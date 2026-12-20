@@ -17,7 +17,7 @@ test('Year tab routes to #/year', async ({ page }) => {
 
 test('an unknown hash shows Today', async ({ page }) => {
   await page.goto('/almanac/#/nope');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Today');
+  await expect(page.getByTestId('today-tile')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Today' })).toHaveAttribute('aria-current', 'page');
 });
 
