@@ -412,6 +412,30 @@ test("another device's photo shows here after sync: the thumbnail on the day, th
   uploaded = true;
   await page.evaluate(() => window.dispatchEvent(new Event('online'))); // the next sync tries again
   const img = thumb.locator('img');
+  page.on('console', (m) => console.log('PAGE', m.type(), m.text()));
+  await page.waitForTimeout(8000);
+  console.log('DBG downloads', JSON.stringify(downloads().map((c) => c.url.pathname.split('/').slice(-1)[0])));
+  console.log('DBG imgcount', await thumb.locator('img').count());
+  const info = await page.evaluate(async (pid) => {
+    const out: Record<string, unknown> = {};
+    const req = indexedDB.open('almanac');
+    const dbh: IDBDatabase = await new Promise((res, rej) => { req.onsuccess = () => res(req.result); req.onerror = () => rej(req.error); });
+    out.stores = Array.from(dbh.objectStoreNames);
+    const row: any = await new Promise((res) => { const t = dbh.transaction('photos').objectStore('photos').get(pid); t.onsuccess = () => res(t.result); t.onerror = () => res('ERR ' + t.error); });
+    if (row && typeof row === 'object') {
+      const th = row.thumb;
+      out.thumbType = Object.prototype.toString.call(th);
+      out.thumbLen = th?.byteLength ?? th?.size ?? null;
+      if (th instanceof ArrayBuffer) out.head = Array.from(new Uint8Array(th).slice(0, 8)).map((b) => b.toString(16)).join(' ');
+      if (th instanceof Blob) out.head = 'blob ' + th.type;
+    } else out.row = String(row);
+    const el = document.querySelector('.photo-thumb img') as HTMLImageElement | null;
+    out.src = el?.src ?? null; out.complete = el?.complete ?? null; out.nw = el?.naturalWidth ?? null;
+    if (el?.src) { try { const r = await fetch(el.src); const b = await r.arrayBuffer(); out.srcLen = b.byteLength; out.srcHead = Array.from(new Uint8Array(b).slice(0, 8)).map((x) => x.toString(16)).join(' '); out.srcType = r.headers.get('content-type'); } catch (e) { out.srcErr = String(e); } }
+    return out;
+  }, photoId);
+  console.log('DBG info', JSON.stringify(info));
+  console.log('DBG jpeg', jpeg.length, jpeg.subarray(0, 8).toString('hex'));
   await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0), { timeout: 15_000 }).toBe(true);
   const thumbGets = downloads().filter((c) => c.url.pathname === `${PHOTO_PREFIX}${photoId}/thumb.jpg`);
   expect(thumbGets.at(-1)!.headers.authorization).toMatch(/^Bearer /);
