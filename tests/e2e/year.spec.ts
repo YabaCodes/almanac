@@ -20,9 +20,11 @@ test('chips colour the grid and a month column selects its summary', async ({ pa
   await expect(page.locator('[data-today="true"]')).toHaveAttribute('data-step', '0');
   await page.getByRole('button', { name: 'Train', exact: true }).click();
   await expect(page.locator('[data-today="true"]')).toHaveAttribute('data-step', '4');
-  await page.getByRole('button', { name: /^January/ }).click();
-  await expect(page.getByRole('button', { name: 'January, selected' })).toBeVisible();
-  await expect(page.getByRole('region', { name: 'Selected month' }).getByRole('heading', { name: 'January' })).toBeVisible();
+  // Pick a month that is not the current one: a second tap on the current month opens Month view.
+  const picked = new Date().getMonth() === 0 ? 'February' : 'January';
+  await page.getByRole('button', { name: new RegExp(`^${picked}`) }).click();
+  await expect(page.getByRole('button', { name: `${picked}, selected` })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Selected month' }).getByRole('heading', { name: picked })).toBeVisible();
 });
 
 test('the gear opens Settings', async ({ page }) => {
