@@ -7,6 +7,12 @@ import { showToast } from '../common/Toast';
 
 const SWIPE_PX = 80;
 
+/** A commitment write that failed: say so (nothing changed on screen). */
+function saveFailed(err: unknown): void {
+  console.error('Almanac could not save a commitment', err);
+  showToast("Couldn't save");
+}
+
 /**
  * Commitments for one day: Kept / Move on each open one, by button or by a horizontal swipe; tapping the text
  * opens it for editing (`onOpen`).
@@ -21,8 +27,10 @@ export function Commitments({ entries, day, today, onOpen }: {
 
   function keep(e: Entry) {
     const was = commitmentOf(e)!.dueDay;
-    void setCommitmentStatus(e.id, 'kept', today).then(() =>
-      showToast('Kept', { label: 'Undo', run: () => { void moveCommitment(e.id, was); } }));
+    setCommitmentStatus(e.id, 'kept', today).then(
+      () => showToast('Kept', { label: 'Undo', run: () => { moveCommitment(e.id, was).catch(saveFailed); } }),
+      saveFailed,
+    );
   }
 
   function openMove(e: Entry) {
@@ -33,7 +41,12 @@ export function Commitments({ entries, day, today, onOpen }: {
 
   async function saveMove() {
     if (!moving || moveTo < today || !/^\d{4}-\d{2}-\d{2}$/.test(moveTo)) return;
-    await moveCommitment(moving.id, moveTo);
+    try {
+      await moveCommitment(moving.id, moveTo);
+    } catch (err) {
+      saveFailed(err); // the sheet stays open to try again
+      return;
+    }
     showToast(`Moved to ${dueLabel(moveTo, today)}`);
     setMoving(null);
   }
