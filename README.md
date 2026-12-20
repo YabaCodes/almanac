@@ -1,4 +1,4 @@
-# Almanac — v0.1.1
+# Almanac — v0.2.0
 
 A personal offline-first iPhone PWA for habits, days and moments.
 
@@ -11,6 +11,15 @@ npm run check    # type check, unit tests, build, e2e, release check
 ```
 
 Local e2e without WebKit: `ALMANAC_E2E=chromium npm run check`.
+
+## v0.2.0
+
+- **Day view** for any day (`#/day/2027-01-03`): tick or change habits for today and earlier days, edit that day's line and entries; future days have nothing to tick yet.
+- **Month view**: tap the selected month in Year (or "Open month") for a calendar with each day's colour, a moment dot and its first photo.
+- **Commitments**: a line starting with `!` (`!call mum fri`, `!send photos to @Sam 3 jan`) becomes a promise with a due day; open ones show on Today with Kept and Move (or swipe right / left); tap one to edit or delete it.
+- **Photos on moments**: up to 4 from the camera or library, resized on the phone; a photo's own day is offered ("Use that day"); stored on the device and synced to a private folder in your account.
+- **Weekly review** on Sunday (or Monday if missed): the week's tiles, its moments with photos, three short prompts and the week's open commitments to carry forward or release.
+- **A week ago / A month ago**: one moment from then, on Today.
 
 ## v0.1.1
 
