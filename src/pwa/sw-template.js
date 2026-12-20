@@ -1,5 +1,6 @@
-/* Almanac service worker. build-sw.mjs replaces the three __TOKENS__ below after `vite build`.
-   Cache names and the prefix test mirror src/pwa/cacheNames.ts (the worker is a classic script). */
+/* Almanac service worker. build-sw.mjs replaces the __TOKENS__ below after `vite build`.
+   CACHE is unique per build (almanac-v<version>-<build hash>). Cache names and the prefix test mirror
+   src/pwa/cacheNames.ts (the worker is a classic script). */
 const CACHE = '__CACHE__';
 const PRECACHE = __PRECACHE__;
 const CACHE_PREFIX = 'almanac-';

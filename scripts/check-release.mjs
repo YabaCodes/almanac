@@ -19,9 +19,13 @@ if (!existsSync('dist/sw.js') || !existsSync('dist/index.html')) {
   problems.push('dist/ is missing index.html or sw.js: run `npm run build` first');
 } else {
   const sw = readFileSync('dist/sw.js', 'utf8');
-  const cache = /const CACHE = '([^']+)'/.exec(sw)?.[1];
-  const expected = `almanac-v${pkg.replace(/\./g, '-')}`;
-  if (cache !== expected) problems.push(`dist/sw.js CACHE is "${cache}", expected "${expected}"`);
+  // One cache per build: version, then a hash of the build, so a deploy without a version bump
+  // still gets a cache of its own instead of overwriting the one the running worker serves.
+  const cache = /const CACHE = '([^']+)'/.exec(sw)?.[1] ?? '';
+  const prefix = `almanac-v${pkg.replace(/\./g, '-')}-`;
+  if (!cache.startsWith(prefix) || !/^[0-9a-f]{8}$/.test(cache.slice(prefix.length))) {
+    problems.push(`dist/sw.js CACHE is "${cache}", expected "${prefix}" and 8 hex digits of the build hash`);
+  }
 
   let precache = [];
   try {
