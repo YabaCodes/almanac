@@ -1,7 +1,13 @@
 /** Trips: a span of days away, kept as a `trip` entry whose span and countries live in `extra`. */
 import type { Entry } from './types';
 
-export type TripExtra = { startDay: string; endDay: string; countries: string[] };
+export const TRIP_KINDS = ['work', 'home', 'trip'] as const;
+export type TripKind = (typeof TRIP_KINDS)[number];
+export interface TripPrep { id: string; text: string; done: boolean }
+/** Rows saved before v0.3 have only the first three fields: read the rest with `tripDetails`. */
+export type TripExtra = {
+  startDay: string; endDay: string; countries: string[]; kind?: TripKind; note?: string; prep?: TripPrep[];
+};
 
 export class TripError extends Error {
   constructor(message: string) { super(message); this.name = 'TripError'; }
@@ -41,4 +47,17 @@ export function tripDayLabel(day: string, startDay: string, endDay: string): str
   const n = (ms(day) - ms(startDay)) / 86_400_000 + 1;
   const total = (ms(endDay) - ms(startDay)) / 86_400_000 + 1;
   return `day ${n} of ${total}`;
+}
+
+/** A trip's kind, note and prep list; an older trip (or an unreadable value) reads as `'trip'`, `''` and `[]`. */
+export function tripDetails(trip: Entry): { kind: TripKind; note: string; prep: TripPrep[] } {
+  const { kind, note, prep } = (trip.extra ?? {}) as Partial<Record<keyof TripExtra, unknown>>;
+  return {
+    kind: TRIP_KINDS.find((k) => k === kind) ?? 'trip',
+    note: typeof note === 'string' ? note : '',
+    prep: Array.isArray(prep)
+      ? prep.filter((p): p is TripPrep => typeof p?.id === 'string' && typeof p.text === 'string' && typeof p.done === 'boolean')
+          .map((p) => ({ id: p.id, text: p.text, done: p.done }))
+      : [],
+  };
 }

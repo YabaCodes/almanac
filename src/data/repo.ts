@@ -3,7 +3,7 @@ import { addDays, currentTz, localDay, localTime } from '../domain/day';
 import { newId } from '../domain/ids';
 import { resurfaceDays, type ReviewAnswers } from '../domain/review';
 import type { Entry, EntryType, Habit, HabitSchedule, Place, ScheduleRule } from '../domain/types';
-import { tripCountries, TripError } from '../domain/trips';
+import { tripCountries, tripDetails, TRIP_KINDS, TripError, type TripKind, type TripPrep } from '../domain/trips';
 import { MAX_PHOTOS } from '../photos/process';
 import { recentPlaces } from '../places/photon';
 import { db as defaultDb, type AlmanacDB, type PhotoFullRow, type PhotoRow, type TableName } from './db';
@@ -33,23 +33,23 @@ export function notifyWrites(): void {
 }
 
 /** Runs `fn` in one rw transaction over `tables` + outbox; listeners fire after commit. */
-async function write<T>(database: AlmanacDB, tables: Array<TableName | 'photos' | 'photoFull'>, fn: () => Promise<T>): Promise<T> {
+export async function write<T>(database: AlmanacDB, tables: Array<TableName | 'photos' | 'photoFull'>, fn: () => Promise<T>): Promise<T> {
   const result = await database.transaction('rw', [...tables.map((t) => database[t]), database.outbox], fn);
   notifyWrites();
   return result;
 }
 
-async function queue(database: AlmanacDB, table: TableName, rowId: string, at: Date): Promise<void> {
+export async function queue(database: AlmanacDB, table: TableName, rowId: string, at: Date): Promise<void> {
   await database.outbox.add({ table, rowId, queuedAt: at.toISOString() });
 }
 
 /** `at` as ISO, but strictly later than `prev` when given. */
-function stamp(at: Date, prev?: string): string {
+export function stamp(at: Date, prev?: string): string {
   const now = at.toISOString();
   return prev !== undefined && now <= prev ? new Date(new Date(prev).getTime() + 1).toISOString() : now;
 }
 
-async function rolloverHour(database: AlmanacDB): Promise<number> {
+export async function rolloverHour(database: AlmanacDB): Promise<number> {
   return getSetting('rolloverHour', 4, database);
 }
 
@@ -241,6 +241,36 @@ export async function setHabitValue(
   });
 }
 
+/** A streak habit's day: held (check value 1), slipped (0), or null to clear the check. */
+export function setStreakDay(
+  habitId: string, day: string, held: boolean | null, at: Date = new Date(), database: AlmanacDB = defaultDb,
+): Promise<void> {
+  return setHabitValue(habitId, day, held === null ? null : held ? 1 : 0, at, database);
+}
+
+/**
+ * Saves the day's check-in: one live `review` entry per day (`extra.period` 'day') with mood and energy, 1 to 5.
+ * Saving again updates that entry; a soft-deleted one is not revived.
+ */
+export async function saveCheckin(
+  day: string, v: { mood: number; energy: number }, at: Date = new Date(), database: AlmanacDB = defaultDb,
+): Promise<Entry> {
+  for (const n of [v.mood, v.energy]) {
+    if (!Number.isInteger(n) || n < 1 || n > 5) throw new RangeError('Mood and energy are whole numbers from 1 to 5');
+  }
+  const fresh = await buildEntry({ type: 'review', text: '', day, extra: { period: 'day', mood: v.mood, energy: v.energy } }, [], at, database);
+  return write(database, ['entries'], async () => {
+    const rows = await database.entries.where('day').equals(day).toArray();
+    const live = rows.filter((r) => r.type === 'review' && r.deletedAt === null && r.extra?.period === 'day').sort(newestFirst)[0];
+    if (!live) {
+      await database.entries.add(fresh);
+      await queue(database, 'entries', fresh.id, at);
+      return fresh;
+    }
+    return changeEntry(live.id, (e) => ({ extra: { ...e.extra, period: 'day', mood: v.mood, energy: v.energy } }), at, database);
+  });
+}
+
 /**
  * Two devices that tick the same habit on the same day while offline leave two live checks once both
  * have synced. Keeps the newest live check per habit and day (see `newestFirst`) and soft-deletes the
@@ -300,7 +330,24 @@ export async function listTrips(database: AlmanacDB = defaultDb): Promise<Entry[
   return rows.sort(byDayTime);
 }
 
-export interface TripInput { id?: string; name: string; startDay: string; endDay: string }
+export interface TripInput {
+  id?: string; name: string; startDay: string; endDay: string;
+  /** Left out: a new trip is a plain 'trip' with no note or prep; an existing trip keeps what it has. */
+  kind?: TripKind; note?: string; prep?: TripPrep[];
+}
+
+function cleanPrep(prep: TripPrep[]): TripPrep[] {
+  const seen = new Set<string>();
+  const out: TripPrep[] = [];
+  for (const p of prep) {
+    const text = typeof p?.text === 'string' ? p.text.trim() : '';
+    if (typeof p?.id !== 'string' || p.id === '' || typeof p.done !== 'boolean') throw new TripError('A prep item is not readable.');
+    if (text === '' || seen.has(p.id)) continue; // blank items drop out
+    seen.add(p.id);
+    out.push({ id: p.id, text, done: p.done });
+  }
+  return out;
+}
 
 /** Creates or updates a trip entry, computing its countries from the places dated inside the span. */
 export async function saveTrip(input: TripInput, at: Date = new Date(), database: AlmanacDB = defaultDb): Promise<Entry> {
@@ -310,7 +357,13 @@ export async function saveTrip(input: TripInput, at: Date = new Date(), database
     throw new TripError('Pick the first and last day.');
   }
   if (input.endDay < input.startDay) throw new TripError('The trip has to end on or after its first day.');
-  const extra = { startDay: input.startDay, endDay: input.endDay, countries: [] as string[] };
+  if (input.kind !== undefined && !TRIP_KINDS.includes(input.kind)) throw new TripError('Pick work, home or trip.');
+  if (input.note !== undefined && typeof input.note !== 'string') throw new TripError('The note is not readable.');
+  const prep = input.prep === undefined ? undefined : cleanPrep(input.prep);
+  const extra = {
+    startDay: input.startDay, endDay: input.endDay, countries: [] as string[],
+    kind: input.kind ?? 'trip', note: input.note?.trim() ?? '', prep: prep ?? [],
+  };
   if (!input.id) {
     const entry = await buildEntry({ type: 'trip', text: name, day: input.startDay, extra }, [], at, database);
     return write(database, ['entries'], async () => {
@@ -323,9 +376,16 @@ export async function saveTrip(input: TripInput, at: Date = new Date(), database
   const id = input.id;
   return write(database, ['entries'], async () => {
     const countries = tripCountries(input.startDay, input.endDay, await entriesBetween(input.startDay, input.endDay, database));
-    return changeEntry(id, (e) => ({
-      text: name, day: input.startDay, extra: { ...e.extra, startDay: input.startDay, endDay: input.endDay, countries },
-    }), at, database);
+    return changeEntry(id, (e) => {
+      const was = tripDetails(e);
+      return {
+        text: name, day: input.startDay,
+        extra: {
+          ...e.extra, startDay: input.startDay, endDay: input.endDay, countries,
+          kind: input.kind ?? was.kind, note: input.note === undefined ? was.note : input.note.trim(), prep: prep ?? was.prep,
+        },
+      };
+    }, at, database);
   });
 }
 

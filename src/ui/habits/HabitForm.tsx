@@ -38,7 +38,7 @@ export function HabitForm({ habit, rule, onSave, onArchive }: Props) {
     const trimmed = name.trim();
     if (!trimmed) next.name = 'Give the habit a name';
     const targetNum = Number(target);
-    if (kind !== 'done' && !(target.trim() !== '' && Number.isFinite(targetNum) && targetNum > 0)) {
+    if ((kind === 'count' || kind === 'minutes') && !(target.trim() !== '' && Number.isFinite(targetNum) && targetNum > 0)) {
       next.target = 'Set a target above 0';
     }
     let newRule: ScheduleRule = { type: 'daily' };
@@ -58,7 +58,7 @@ export function HabitForm({ habit, rule, onSave, onArchive }: Props) {
       await onSave(
         {
           name: trimmed, icon, kind,
-          target: kind === 'done' ? null : targetNum,
+          target: kind === 'count' || kind === 'minutes' ? targetNum : null,
           unit: kind === 'count' && unit.trim() ? unit.trim() : null,
           rule: newRule,
         },
@@ -102,7 +102,7 @@ export function HabitForm({ habit, rule, onSave, onArchive }: Props) {
       <fieldset class="field">
         <legend>Tracked as</legend>
         <div class="seg">
-          {([['done', 'Done'], ['count', 'Count'], ['minutes', 'Minutes']] as const).map(([v, label]) => (
+          {([['done', 'Done'], ['count', 'Count'], ['minutes', 'Minutes'], ['streak', 'Streak (held / slipped)']] as const).map(([v, label]) => (
             <label class="seg-choice" key={v}>
               <input type="radio" name="kind" checked={kind === v} onChange={() => setKind(v)} />
               <span>{label}</span>
@@ -111,7 +111,7 @@ export function HabitForm({ habit, rule, onSave, onArchive }: Props) {
         </div>
       </fieldset>
 
-      {kind !== 'done' && (
+      {(kind === 'count' || kind === 'minutes') && (
         <div class="field-row">
           <div class="field">
             <label for="habit-target">{kind === 'minutes' ? 'Target (minutes)' : 'Target'}</label>

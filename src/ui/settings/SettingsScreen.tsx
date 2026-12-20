@@ -100,7 +100,7 @@ export function SettingsScreen() {
     try {
       const { counts } = await restoreBackup(file);
       setError('');
-      showToast(`Restored ${counts.entries + counts.habits + counts.habitSchedules} items`);
+      showToast(`Restored ${counts.entries + counts.habits + counts.habitSchedules + counts.plans} items`);
     } catch (err) {
       setError(err instanceof BackupError ? MESSAGES[err.reason] : "Couldn't restore the backup. Nothing was changed.");
     }

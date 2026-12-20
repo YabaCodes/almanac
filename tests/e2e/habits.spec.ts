@@ -86,3 +86,13 @@ test('archive asks first and moves the habit to Archived', async ({ page }) => {
   await expect(page.getByRole('list', { name: 'Archived habits' })).toContainText('Journal');
   await expect(page.getByRole('list', { name: 'Habits', exact: true })).toHaveCount(0);
 });
+
+test('a streak habit needs no target and appears as a streak', async ({ page }) => {
+  await page.goto('/almanac/#/habits');
+  await page.getByRole('button', { name: 'New habit' }).click();
+  await page.getByLabel('Name').fill('No sugar');
+  await page.getByRole('radio', { name: 'Streak (held / slipped)' }).check();
+  await expect(page.getByLabel('Target')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('listitem').filter({ hasText: 'No sugar' })).toContainText('streak');
+});

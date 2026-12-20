@@ -28,7 +28,7 @@ export function isScheduled(rule: ScheduleRule, day: string): boolean {
 /** What a habit asks for on a day: its kind and target. */
 export type HabitGoal = Pick<Habit, 'kind' | 'target'>;
 
-const KINDS: HabitKind[] = ['done', 'count', 'minutes'];
+const KINDS: HabitKind[] = ['done', 'count', 'minutes', 'streak'];
 
 /**
  * The goal a check was logged against: `extra.kind` / `extra.target`, written with every check
@@ -61,7 +61,7 @@ export function habitDay(habit: Habit, checks: Entry[], day: string): { value: n
 
 export function isDone(goal: HabitGoal, value: number | null): boolean {
   if (value === null) return false;
-  if (goal.kind === 'done') return value >= 1;
+  if (goal.kind === 'done' || goal.kind === 'streak') return value >= 1; // streak: 1 held, 0 slipped
   return goal.target !== null && value >= goal.target;
 }
 

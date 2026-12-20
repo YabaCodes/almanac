@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, test } from 'vitest';
 import { AlmanacDB } from '../../src/data/db';
 import { createEntry, entriesBetween, listTrips, saveTrip } from '../../src/data/repo';
-import { tripCountries, TripError, tripDayLabel, tripsOn } from '../../src/domain/trips';
+import { tripCountries, tripDayLabel, tripDetails, TripError, tripsOn } from '../../src/domain/trips';
 import type { Entry, Place } from '../../src/domain/types';
 
 const T = '2027-01-01T00:00:00.000Z';
@@ -85,5 +85,47 @@ describe('saveTrip', () => {
     const t = await saveTrip({ name: 'Away', startDay: '2027-01-01', endDay: '2027-01-03' }, at, db);
     await expect(saveTrip({ id: t.id, name: 'Away', startDay: '2027-01-05', endDay: '2027-01-04' }, at, db)).rejects.toThrow(TripError);
     expect((await db.entries.get(t.id))?.extra).toMatchObject({ endDay: '2027-01-03' });
+  });
+});
+
+describe('trip details', () => {
+  test('an older trip reads as kind trip, no note, no prep', () => {
+    expect(tripDetails(trip('2027-01-01', '2027-01-02'))).toEqual({ kind: 'trip', note: '', prep: [] });
+  });
+  test('unreadable values fall back to the defaults', () => {
+    const t = trip('2027-01-01', '2027-01-02', { extra: { startDay: '2027-01-01', endDay: '2027-01-02', kind: 'holiday', note: 5, prep: [{ id: 1 }, 'x', { id: 'a', text: 'Passport', done: true }] } });
+    expect(tripDetails(t)).toEqual({ kind: 'trip', note: '', prep: [{ id: 'a', text: 'Passport', done: true }] });
+  });
+
+  let db: AlmanacDB;
+  const at = new Date('2027-01-03T06:00:00Z');
+  beforeEach(() => { db = new AlmanacDB('almanac-test-' + crypto.randomUUID()); });
+
+  test('saveTrip stores kind, note and prep, trimming and dropping blank prep', async () => {
+    const t = await saveTrip({
+      name: 'Site visit', startDay: '2027-01-01', endDay: '2027-01-03', kind: 'work', note: ' bring badge ',
+      prep: [{ id: 'a', text: ' Passport ', done: false }, { id: 'b', text: '  ', done: false }],
+    }, at, db);
+    expect(tripDetails(t)).toEqual({ kind: 'work', note: 'bring badge', prep: [{ id: 'a', text: 'Passport', done: false }] });
+  });
+
+  test('a new trip without details is a plain trip; an update that omits them keeps what is there', async () => {
+    const t = await saveTrip({ name: 'Away', startDay: '2027-01-01', endDay: '2027-01-03' }, at, db);
+    expect(tripDetails(t)).toEqual({ kind: 'trip', note: '', prep: [] });
+    const w = await saveTrip({ id: t.id, name: 'Away', startDay: '2027-01-01', endDay: '2027-01-03', kind: 'home', note: 'n', prep: [{ id: 'a', text: 'Pack', done: true }] }, at, db);
+    const u = await saveTrip({ id: w.id, name: 'Renamed', startDay: '2027-01-01', endDay: '2027-01-04' }, new Date('2027-01-04T06:00:00Z'), db);
+    expect(tripDetails(u)).toEqual({ kind: 'home', note: 'n', prep: [{ id: 'a', text: 'Pack', done: true }] });
+  });
+
+  test('an update of an older trip (no details) fills them in without losing span or countries', async () => {
+    await db.entries.add(trip('2027-01-01', '2027-01-02', { id: 'old', text: 'Old' }));
+    const u = await saveTrip({ id: 'old', name: 'Old', startDay: '2027-01-01', endDay: '2027-01-02', note: 'hi' }, at, db);
+    expect(u.extra).toMatchObject({ startDay: '2027-01-01', endDay: '2027-01-02', kind: 'trip', note: 'hi', prep: [] });
+  });
+
+  test('a bad kind or unreadable prep item is refused and writes nothing', async () => {
+    await expect(saveTrip({ name: 'X', startDay: '2027-01-01', endDay: '2027-01-02', kind: 'holiday' as never }, at, db)).rejects.toBeInstanceOf(TripError);
+    await expect(saveTrip({ name: 'X', startDay: '2027-01-01', endDay: '2027-01-02', prep: [{ id: 'a', text: 'x' } as never] }, at, db)).rejects.toBeInstanceOf(TripError);
+    expect(await db.entries.count()).toBe(0);
   });
 });

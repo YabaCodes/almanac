@@ -4,9 +4,10 @@ import { AlmanacDB } from '../../src/data/db';
 import {
   createEntry, healDuplicateChecks, saveHabit, setHabitValue, softDeleteEntry, subscribeWrites, updateEntry,
 } from '../../src/data/repo';
-import type { Entry, Habit, HabitSchedule } from '../../src/domain/types';
+import type { Entry, Habit, HabitSchedule, Plan } from '../../src/domain/types';
 import { pullAll, pushOutbox, resetCursors } from '../../src/sync/engine';
-import { fromRow, toRow } from '../../src/sync/mapping';
+import { savePlan, patchPlanData } from '../../src/data/plans';
+import { fromRow, SYNC_TABLES, toRow } from '../../src/sync/mapping';
 import { toRemoteError } from '../../src/sync/remote';
 import { FakeRemote, micros, pgTimestamp, USER_ID } from './fakeRemote';
 
@@ -427,7 +428,7 @@ test('resetCursors makes the next pull start from the beginning', async () => {
   expect(await dbB.meta.get('cursor:entries')).toBeUndefined();
   remote.pulls = [];
   await pullAll(dbB, remote);
-  expect(remote.pulls.map((p) => p.since)).toEqual([null, null, null]);
+  expect(remote.pulls.map((p) => p.since)).toEqual([null, null, null, null]);
 });
 
 // ---------- duplicate habit checks ----------
@@ -541,4 +542,55 @@ test('server timestamps come back in local form', () => {
   expect(h.archivedAt).toBe('2027-01-02T00:00:00.000Z');
   const s = fromRow('habitSchedules', toRow('habitSchedules', schedule)) as HabitSchedule;
   expect(s.effectiveFrom).toBe('2027-01-01');
+});
+
+// ---------- plans ----------
+
+const planOf = (over: Partial<Plan> = {}): Plan => ({
+  id: '01JPLAN', kind: 'money', title: 'Fund', data: { target: 1000, currency: 'USD', step: 50, saved: 100 }, sort: 1.5,
+  archivedAt: '2027-01-02T00:00:00.000Z', createdAt: '2027-01-01T00:00:00.000Z', updatedAt: '2027-01-02T00:00:00.000Z',
+  deletedAt: null, ...over,
+});
+
+test('plans sync after habit schedules and before entries', () => {
+  expect(SYNC_TABLES).toEqual(['habits', 'habitSchedules', 'plans', 'entries']);
+});
+
+test('toRow and fromRow map a plan to snake_case and back', () => {
+  const plan = planOf();
+  expect(toRow('plans', plan)).toEqual({
+    id: '01JPLAN', kind: 'money', title: 'Fund', data: { target: 1000, currency: 'USD', step: 50, saved: 100 }, sort: 1.5,
+    archived_at: '2027-01-02T00:00:00.000Z', created_at: '2027-01-01T00:00:00.000Z',
+    updated_at: '2027-01-02T00:00:00.000Z', deleted_at: null,
+  });
+  expect(fromRow('plans', toRow('plans', plan))).toEqual(plan);
+  const server = { ...toRow('plans', plan), user_id: USER_ID, synced_at: '2027-01-02T00:00:01.5+00:00', archived_at: '2027-01-02T08:00:00+08:00' };
+  expect(fromRow('plans', server)).toEqual(plan);
+});
+
+test('plans push after schedules and before entries, and pull onto another device unchanged', async () => {
+  await createEntry({ type: 'note', text: 'n' }, at, dbA);
+  const p = await savePlan({ kind: 'progress', title: 'Ship', data: { area: 'Work', quarter: '2027-Q1', note: 'n', percent: 20 } }, at, dbA);
+  await saveHabit({ name: 'Run', icon: 'footprints', kind: 'streak', target: null, unit: null }, at, dbA);
+  expect(await pushOutbox(dbA, remote)).toBe(4);
+  expect(remote.log.filter((l) => l.startsWith('push:'))).toEqual(['push:habits', 'push:habitSchedules', 'push:plans', 'push:entries']);
+  expect(await pullAll(dbB, remote)).toBe(4);
+  expect(await dbB.plans.get(p.id)).toEqual(p);
+  expect((await dbB.habits.toArray())[0].kind).toBe('streak');
+  expect(await dbB.outbox.count()).toBe(0);
+  expect(await dbB.meta.get('cursor:plans')).toBeDefined();
+});
+
+test('a later plan edit wins on both devices', async () => {
+  const p = await savePlan({ kind: 'money', title: 'Fund', data: { target: 100, currency: 'USD', step: 5, saved: 0 } }, T('09:00'), dbA);
+  await pushOutbox(dbA, remote);
+  await pullAll(dbB, remote);
+  await patchPlanData(p.id, { saved: 5 }, T('09:01'), dbA);
+  await patchPlanData(p.id, { saved: 10 }, T('09:02'), dbB);
+  await pushOutbox(dbB, remote);
+  await pushOutbox(dbA, remote); // older edit arrives second: the server keeps the newer
+  await pullAll(dbA, remote);
+  await pullAll(dbB, remote);
+  expect((await dbA.plans.get(p.id))?.data).toMatchObject({ saved: 10 });
+  expect(await dbB.plans.get(p.id)).toEqual(await dbA.plans.get(p.id));
 });

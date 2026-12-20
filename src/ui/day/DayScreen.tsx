@@ -67,14 +67,14 @@ export function DayScreen({ day, today, backLink = false }: { day: string; today
     const unit = goal.kind === 'minutes' ? 'min' : goal.kind === 'count' ? h.unit ?? '' : '';
     let meta: string;
     if (rule.type === 'perWeek') meta = `${weeklyDone(h)} of ${rule.times} this week`;
-    else if (goal.kind === 'done') meta = done ? 'Done' : 'Not yet';
+    else if (goal.kind === 'done' || goal.kind === 'streak') meta = done ? (goal.kind === 'streak' ? 'Held' : 'Done') : 'Not yet';
     else meta = `${value ?? 0} / ${target}${unit ? ` ${unit}` : ''}`;
-    const fill = goal.kind === 'done' ? (done ? 1 : 0) : (value ?? 0) / target;
+    const fill = goal.kind === 'done' || goal.kind === 'streak' ? (done ? 1 : 0) : (value ?? 0) / target;
     return { done, meta, fill };
   }
 
   function tap(h: Habit, done: boolean) {
-    const full = h.kind === 'done' ? 1 : (h.target ?? 1);
+    const full = h.kind === 'done' || h.kind === 'streak' ? 1 : (h.target ?? 1);
     void setHabitValue(h.id, day, done ? null : full);
   }
 

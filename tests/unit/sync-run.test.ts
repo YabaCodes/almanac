@@ -192,7 +192,7 @@ test('fullResync clears the cursors and pulls everything again', async () => {
   expect((await database.meta.get('cursor:entries'))?.value).toBeTruthy();
   remote.pulls = [];
   expect(await fullResync()).toMatchObject({ pushed: 0, pulled: 0 });
-  expect(remote.pulls.map((p) => p.since)).toEqual([null, null, null]);
+  expect(remote.pulls.map((p) => p.since)).toEqual([null, null, null, null]);
 });
 
 test('fullResync clears held rows, so a row the server refused before is sent again', async () => {

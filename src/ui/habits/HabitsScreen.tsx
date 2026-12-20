@@ -50,6 +50,7 @@ export function HabitsScreen() {
     const rule = describeRule(ruleOn(schedules ?? [], h.id, today));
     if (h.kind === 'minutes' && h.target) return `${rule} · ${h.target} min`;
     if (h.kind === 'count' && h.target) return `${rule} · ${h.target}${h.unit ? ` ${h.unit}` : ''}`;
+    if (h.kind === 'streak') return `${rule} · streak`;
     return rule;
   }
 

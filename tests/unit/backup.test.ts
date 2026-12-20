@@ -1,6 +1,7 @@
 import { beforeEach, expect, test, vi } from 'vitest';
 import { BackupError, exportBackup, restoreBackup } from '../../src/data/backup';
 import { AlmanacDB } from '../../src/data/db';
+import { savePlan } from '../../src/data/plans';
 import { createEntry, saveHabit, setSetting, softDeleteEntry, subscribeWrites } from '../../src/data/repo';
 
 let testDb: AlmanacDB;
@@ -11,7 +12,7 @@ const habitInput = { name: 'Run', icon: 'footprints' as const, kind: 'done' as c
 async function snapshot(d: AlmanacDB) {
   return {
     entries: await d.entries.toArray(), habits: await d.habits.toArray(),
-    habitSchedules: await d.habitSchedules.toArray(), outbox: await d.outbox.toArray(),
+    habitSchedules: await d.habitSchedules.toArray(), plans: await d.plans.toArray(), outbox: await d.outbox.toArray(),
   };
 }
 
@@ -29,16 +30,43 @@ test('export then restore gives the same rows', async () => {
   const blob = await exportBackup(testDb);
   expect(blob.type).toBe('application/json');
   const parsed = JSON.parse(await blob.text());
-  expect(parsed).toMatchObject({ app: 'almanac', format: 1 });
+  expect(parsed).toMatchObject({ app: 'almanac', format: 2 });
+  expect(parsed.tables.plans).toEqual([]);
   expect(parsed.tables.entries).toHaveLength(2); // soft-deleted row included
   expect(parsed.outbox).toBeUndefined();
-  await testDb.entries.clear(); await testDb.habits.clear(); await testDb.habitSchedules.clear();
+  await testDb.entries.clear(); await testDb.habits.clear(); await testDb.habitSchedules.clear(); await testDb.plans.clear();
   const { counts } = await restoreBackup(blob, testDb);
-  expect(counts).toEqual({ entries: 2, habits: 1, habitSchedules: 1 });
+  expect(counts).toEqual({ entries: 2, habits: 1, habitSchedules: 1, plans: 0 });
   const after = await snapshot(testDb);
   expect(after.entries).toEqual(before.entries);
   expect(after.habits).toEqual(before.habits);
   expect(after.habitSchedules).toEqual(before.habitSchedules);
+  expect(after.plans).toEqual(before.plans);
+});
+
+test('plans and streak habits survive export then restore, queued for sync', async () => {
+  await savePlan({ kind: 'progress', title: 'Ship', data: { area: 'Work', quarter: '2027-Q1', note: '', percent: 30 } }, new Date('2027-01-03T06:00:00Z'), testDb);
+  await saveHabit({ ...habitInput, name: 'No sugar', kind: 'streak' }, new Date('2027-01-03T06:00:00Z'), testDb);
+  const before = { plans: await testDb.plans.toArray(), habits: await testDb.habits.toArray() };
+  const blob = await exportBackup(testDb);
+  const other = new AlmanacDB('almanac-test-' + crypto.randomUUID());
+  const { counts } = await restoreBackup(blob, other);
+  expect(counts.plans).toBe(1);
+  expect(await other.plans.toArray()).toEqual(before.plans);
+  expect(await other.habits.toArray()).toEqual(before.habits);
+  expect((await other.outbox.toArray()).filter((o) => o.table === 'plans')).toHaveLength(1);
+});
+
+test('a backup from before plans (format 1, no plans key) still restores', async () => {
+  const old = JSON.stringify({ app: 'almanac', format: 1, tables: { entries: [goodEntry], habits: [goodHabit], habitSchedules: [goodSchedule] } });
+  const { counts } = await restoreBackup(old, testDb);
+  expect(counts).toEqual({ entries: 1, habits: 1, habitSchedules: 1, plans: 0 });
+  expect(await testDb.plans.count()).toBe(0);
+});
+
+test('a format 2 backup missing a required table other than plans is refused', async () => {
+  await expect(restoreBackup(JSON.stringify({ app: 'almanac', format: 2, tables: { entries: [], habits: [] } }), testDb))
+    .rejects.toMatchObject({ reason: 'invalid-row' });
 });
 
 const goodEntry = {
@@ -55,13 +83,17 @@ const goodSchedule = {
   id: 's1', habitId: 'h1', effectiveFrom: '2027-01-01', rule: { type: 'daily' },
   createdAt: '2027-01-01T00:00:00.000Z', updatedAt: '2027-01-01T00:00:00.000Z', deletedAt: null,
 };
-const only = (t: 'entries' | 'habits' | 'habitSchedules', row: unknown) =>
-  wrap({ entries: [], habits: [], habitSchedules: [], [t]: [row] });
+const goodPlan = {
+  id: 'p1', kind: 'money', title: 'Fund', data: { target: 1000, currency: 'USD', step: 50, saved: 0 }, sort: 1,
+  archivedAt: null, createdAt: '2027-01-01T00:00:00.000Z', updatedAt: '2027-01-01T00:00:00.000Z', deletedAt: null,
+};
+const only = (t: 'entries' | 'habits' | 'habitSchedules' | 'plans', row: unknown) =>
+  wrap({ entries: [], habits: [], habitSchedules: [], plans: [], [t]: [row] });
 
 test.each([
   ['{not json', 'not-json'],
   [JSON.stringify({ app: 'wealth-os', format: 1, tables: {} }), 'not-almanac'],
-  [JSON.stringify({ app: 'almanac', format: 2, tables: {} }), 'newer-format'],
+  [JSON.stringify({ app: 'almanac', format: 3, tables: {} }), 'newer-format'],
   [JSON.stringify({ app: 'almanac', format: 1, tables: { entries: [{ type: 'note' }], habits: [], habitSchedules: [] } }), 'invalid-row'],
   [wrap({ entries: [{ ...goodEntry, day: '1 Jan' }], habits: [], habitSchedules: [] }), 'invalid-row'],
   [wrap({ entries: [{ ...goodEntry, type: 'bogus' }], habits: [], habitSchedules: [] }), 'invalid-row'],
@@ -77,6 +109,14 @@ test.each([
   [only('entries', { ...goodEntry, tags: ['ok', 'x\u0000'] }), 'invalid-row'],
   [only('entries', { ...goodEntry, extra: { deep: { note: '\u0000' } } }), 'invalid-row'],
   [only('habits', { ...goodHabit, kind: 'weird' }), 'invalid-row'],
+  [only('plans', { ...goodPlan, kind: 'weird' }), 'invalid-row'],
+  [only('plans', { ...goodPlan, title: 5 }), 'invalid-row'],
+  [only('plans', { ...goodPlan, data: { ...goodPlan.data, target: 0 } }), 'invalid-row'],
+  [only('plans', { ...goodPlan, data: 'x' }), 'invalid-row'],
+  [only('plans', { ...goodPlan, updatedAt: 'later' }), 'invalid-row'],
+  [only('plans', { ...goodPlan, sort: 'a' }), 'invalid-row'],
+  [only('plans', { ...goodPlan, title: 'a\u0000b' }), 'invalid-row'],
+  [wrap({ entries: [], habits: [], habitSchedules: [], plans: 'nope' }), 'invalid-row'],
   [only('habits', { ...goodHabit, archivedAt: 'soon' }), 'invalid-row'],
   [only('habits', { ...goodHabit, name: 'Run\u0000' }), 'invalid-row'],
   [only('habitSchedules', { ...goodSchedule, effectiveFrom: '2027-04-31' }), 'invalid-row'],
@@ -130,7 +170,7 @@ test('every rule shape the app writes is accepted', async () => {
 
 test('good rows of every table are accepted, with real dates such as 29 February 2028', async () => {
   const input = wrap({ entries: [{ ...goodEntry, day: '2028-02-29' }], habits: [goodHabit], habitSchedules: [goodSchedule] });
-  expect((await restoreBackup(input, testDb)).counts).toEqual({ entries: 1, habits: 1, habitSchedules: 1 });
+  expect((await restoreBackup(input, testDb)).counts).toEqual({ entries: 1, habits: 1, habitSchedules: 1, plans: 0 });
 });
 
 test('a restore stores timestamps in the app\'s own form', async () => {
