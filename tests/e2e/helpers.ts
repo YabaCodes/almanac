@@ -125,3 +125,18 @@ export async function seedRows(page: Page, table: 'plans' | 'entries' | 'habits'
 export function planRow(id: string, kind: string, title: string, data: Record<string, unknown>, sort = 1): Record<string, unknown> {
   return { id, kind, title, data, sort, archivedAt: null };
 }
+
+/** Opens the + menu (the tab bar's, or the rail's on a wide screen) and returns its sheet. */
+export async function openAddMenu(page: Page) {
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  const menu = page.getByRole('dialog', { name: 'Add', exact: true });
+  await expect(menu).toBeVisible();
+  return menu;
+}
+
+/** + → Note: opens the quick-capture sheet and returns its text box. */
+export async function openCapture(page: Page) {
+  const menu = await openAddMenu(page);
+  await menu.getByRole('button', { name: /^Note/ }).click();
+  return page.getByLabel('What happened?');
+}

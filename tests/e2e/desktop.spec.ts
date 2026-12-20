@@ -11,7 +11,7 @@ test.beforeEach(async ({ page }) => {
   await page.clock.setFixedTime(new Date('2027-05-12T04:00:00Z'));
 });
 
-test('keys 1–4 switch tabs, K opens capture, Esc closes it', async ({ page }) => {
+test('keys 1–4 switch tabs, K opens the add menu, Esc closes it', async ({ page }) => {
   await page.goto('/almanac/#/today');
   await expect(page.getByRole('heading', { name: 'Daily Rhythm' })).toBeVisible();
   await page.keyboard.press('2');

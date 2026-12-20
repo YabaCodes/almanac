@@ -5,6 +5,7 @@ import { planYear } from '../../domain/planYear';
 import type { Plan } from '../../domain/types';
 import { Sheet } from '../common/Sheet';
 import { SettingsButton } from '../common/SettingsButton';
+import { useAddIntent } from '../common/addIntent';
 import { useToday } from '../hooks';
 import { GOAL_TYPES, GoalForm, typeOf, type GoalType } from './GoalForm';
 import { MoneyCard } from './MoneyCard';
@@ -13,7 +14,8 @@ import { ProgressCard } from './ProgressCard';
 import './goals.css';
 
 /** What the sheet is doing: closed, choosing a type, adding one of a type, or editing a plan. */
-type Target = null | { mode: 'pick' } | { mode: 'add'; type: GoalType } | { mode: 'edit'; id: string };
+type Pick = { mode: 'pick'; types?: GoalType[]; title?: string };
+type Target = null | Pick | { mode: 'add'; type: GoalType; back?: Pick } | { mode: 'edit'; id: string };
 
 export function GoalsScreen() {
   const today = useToday();
@@ -23,12 +25,14 @@ export function GoalsScreen() {
   const progress = useLiveQuery(() => listPlans('progress'), []);
   const oblig = useLiveQuery(() => listPlans('obligation'), []);
   const [target, setTarget] = useState<Target>(null);
+  useAddIntent('commitment', () => setTarget({ mode: 'pick', types: ['monthly', 'bimonthly'], title: 'Add commitment' }));
+  useAddIntent('goal', () => setTarget({ mode: 'pick', types: ['money', 'progress'], title: 'Add goal' }));
   const ready = money !== undefined && progress !== undefined && oblig !== undefined;
   const all: Plan[] = [...(money ?? []), ...(progress ?? []), ...(oblig ?? [])];
   const editing = target?.mode === 'edit' ? all.find((p) => p.id === target.id) ?? null : null;
   const close = () => setTarget(null);
   const sheetOpen = target !== null && (target.mode !== 'edit' || editing !== null);
-  const title = target?.mode === 'pick' ? 'Add goal'
+  const title = target?.mode === 'pick' ? target.title ?? 'Add goal'
     : target?.mode === 'add' ? `Add ${GOAL_TYPES.find((g) => g.type === target.type)?.label.toLowerCase()} goal`
     : 'Edit goal';
 
@@ -68,13 +72,13 @@ export function GoalsScreen() {
       <Sheet open={sheetOpen} onClose={close} title={title}>
         {target?.mode === 'pick' && (
           <div class="goal-pick">
-            {GOAL_TYPES.map((g) => (
-              <button key={g.type} type="button" class="btn" onClick={() => setTarget({ mode: 'add', type: g.type })}>{g.label}</button>
+            {GOAL_TYPES.filter((g) => !target.types || target.types.includes(g.type)).map((g) => (
+              <button key={g.type} type="button" class="btn" onClick={() => setTarget({ mode: 'add', type: g.type, back: target })}>{g.label}</button>
             ))}
           </div>
         )}
         {target?.mode === 'add' && (
-          <GoalForm key={`new:${target.type}`} type={target.type} plan={null} quarter={quarter} onDone={close} onCancel={() => setTarget({ mode: 'pick' })} />
+          <GoalForm key={`new:${target.type}`} type={target.type} plan={null} quarter={quarter} onDone={close} onCancel={() => setTarget(target.back ?? { mode: 'pick' })} />
         )}
         {target?.mode === 'edit' && editing && (
           <GoalForm key={editing.id} type={typeOf(editing)} plan={editing} quarter={quarter} onDone={close} onCancel={close} />

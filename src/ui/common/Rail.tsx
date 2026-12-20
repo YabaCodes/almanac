@@ -21,7 +21,7 @@ export function Rail({ route, year, onAdd, onNote }: { route: Route; year: numbe
         </nav>
       </div>
       <div class="rail-pill">
-        <button type="button" class="rail-btn rail-add" title="Add an entry" aria-label="Add an entry" onClick={onAdd}>
+        <button type="button" class="rail-btn rail-add" title="Add" aria-label="Add" onClick={onAdd}>
           <Icon name="Plus" size={22} />
         </button>
         <button type="button" class="rail-btn" title="Obsidian daily note" aria-label="Obsidian daily note" onClick={onNote}>

@@ -19,7 +19,7 @@ export function TabBar({ route, year, onAdd }: { route: Route; year: number; onA
     <nav class="tabbar" aria-label="Main">
       {link(0)}
       {link(1)}
-      <button type="button" class="tab-add" aria-label="Add an entry" onClick={onAdd}>
+      <button type="button" class="tab-add" aria-label="Add" onClick={onAdd}>
         <Icon name="Plus" size={24} />
       </button>
       {link(2)}

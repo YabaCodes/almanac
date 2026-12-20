@@ -1,9 +1,5 @@
-import { test, expect, type Page } from '@playwright/test';
-
-async function openCapture(page: Page) {
-  await page.getByRole('button', { name: 'Add an entry' }).click();
-  return page.getByLabel('What happened?');
-}
+import { test, expect } from '@playwright/test';
+import { openCapture } from './helpers';
 
 test('preview shows how a line will be filed', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2027-03-10T04:00:00Z')); // noon Taipei, a Wednesday

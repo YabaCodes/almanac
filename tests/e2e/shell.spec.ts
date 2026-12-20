@@ -8,7 +8,7 @@ test('opens on Today with the tab bar', async ({ page }) => {
   const nav = page.getByRole('navigation', { name: 'Main' });
   await expect(nav.getByRole('link', { name: 'Today' })).toHaveAttribute('aria-current', 'page');
   await expect(nav.getByRole('link', { name: '2027', exact: true })).toBeVisible();
-  await expect(nav.getByRole('button', { name: 'Add an entry' })).toBeVisible();
+  await expect(nav.getByRole('button', { name: 'Add', exact: true })).toBeVisible();
   await expect(nav.getByRole('link', { name: 'Atlas' })).toBeVisible();
   await expect(nav.getByRole('link', { name: 'Goals' })).toBeVisible();
 });
@@ -71,7 +71,7 @@ test.describe('wide screen', () => {
     await page.getByRole('link', { name: '2027', exact: true }).click();
     await expect(page).toHaveURL(/#\/year$/);
     await expect(page.getByRole('link', { name: '2027', exact: true })).toHaveAttribute('aria-current', 'page');
-    await expect(page.getByRole('button', { name: 'Add an entry' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Add', exact: true })).toBeVisible();
   });
 });
 

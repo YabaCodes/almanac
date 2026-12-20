@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
+import { openCapture } from './helpers';
 
 test('@sw opens and logs offline after the first visit', async ({ page, context }) => {
   await page.goto('/almanac/');
@@ -7,8 +8,7 @@ test('@sw opens and logs offline after the first visit', async ({ page, context 
   await context.setOffline(true);
   await page.reload();
   await expect(page.getByRole('link', { name: 'Today' })).toBeVisible();
-  await page.getByRole('button', { name: 'Add an entry' }).click();
-  await page.getByLabel('What happened?').fill('offline note');
+  await (await openCapture(page)).fill('offline note');
   await page.keyboard.press('Enter');
   await expect(page.getByRole('main')).toContainText('offline note');
 });
@@ -47,8 +47,7 @@ test('@sw repairs its cache after another app on the origin deletes it, and stil
   await context.setOffline(true);
   await page.reload();
   await expect(page.getByRole('link', { name: 'Today' })).toBeVisible();
-  await page.getByRole('button', { name: 'Add an entry' }).click();
-  await page.getByLabel('What happened?').fill('offline after repair');
+  await (await openCapture(page)).fill('offline after repair');
   await page.keyboard.press('Enter');
   await expect(page.getByRole('main')).toContainText('offline after repair');
 });

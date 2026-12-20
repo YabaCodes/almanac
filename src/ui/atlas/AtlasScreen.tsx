@@ -2,6 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useMemo, useState } from 'preact/hooks';
 import { listTrips } from '../../data/repo';
 import { planYear } from '../../domain/planYear';
+import { useAddIntent } from '../common/addIntent';
 import { SettingsButton } from '../common/SettingsButton';
 import { useToday } from '../hooks';
 import { TripSheet, type TripTarget } from '../trips/TripSheet';
@@ -19,6 +20,7 @@ export function AtlasScreen() {
   const onLine = trips.filter((t) => t.inYear);
   const [openId, setOpenId] = useState<string | null>(null);
   const [sheet, setSheet] = useState<TripTarget>(null);
+  useAddIntent('trip', () => setSheet({ day: today }));
   const open = trips.find((t) => t.id === openId) ?? null;
   const ready = rows !== undefined;
 

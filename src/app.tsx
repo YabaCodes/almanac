@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'preact/hooks';
 import { useToday } from './ui/hooks';
 import { navigate, useRoute, type Route } from './router';
 import { DayScreen } from './ui/day/DayScreen';
+import { AddMenu } from './ui/common/AddMenu';
 import { CaptureSheet } from './ui/capture/CaptureSheet';
 import { TabBar } from './ui/common/TabBar';
 import { ToastHost } from './ui/common/Toast';
@@ -27,28 +28,29 @@ function typing(): boolean {
   return document.querySelector('dialog[open]') !== null;
 }
 
-/** Desktop keys (1024 px and up): 1–4 switch tabs, K opens capture. Esc closes capture through its dialog. */
-function useDesktopKeys(openCapture: () => void) {
+/** Desktop keys (1024 px and up): 1–4 switch tabs, K opens the add menu. Esc closes it through its dialog. */
+function useDesktopKeys(openAdd: () => void) {
   useEffect(() => {
     const wide = window.matchMedia('(min-width: 1024px)');
     const onKey = (e: KeyboardEvent) => {
       if (!wide.matches || e.ctrlKey || e.metaKey || e.altKey || e.isComposing || typing()) return;
       if (e.key in KEY_TABS) { e.preventDefault(); navigate(KEY_TABS[e.key as keyof typeof KEY_TABS]); }
-      else if (e.key === 'k' || e.key === 'K') { e.preventDefault(); openCapture(); }
+      else if (e.key === 'k' || e.key === 'K') { e.preventDefault(); openAdd(); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [openCapture]);
+  }, [openAdd]);
 }
 
 export function App() {
   const route = useRoute();
   useTheme();
   const today = useToday();
+  const [adding, setAdding] = useState(false);
   const [capturing, setCapturing] = useState(false);
   const [noting, setNoting] = useState(false);
-  const openCapture = useCallback(() => setCapturing(true), []);
-  useDesktopKeys(openCapture);
+  const openAdd = useCallback(() => setAdding(true), []);
+  useDesktopKeys(openAdd);
   const year = planYear(today);
   const screen = (r: Route) =>
     r.name === 'habits' ? <HabitsScreen />
@@ -61,14 +63,15 @@ export function App() {
     : <SettingsScreen />;
   return (
     <>
-      <Rail route={route} year={year} onAdd={openCapture} onNote={() => setNoting(true)} />
+      <Rail route={route} year={year} onAdd={openAdd} onNote={() => setNoting(true)} />
       {/* Today, the year tab, Atlas and Goals lay their cards out in columns on wide screens. */}
       <main class={WIDE.has(route.name) ? 'screen wide' : 'screen'}>
         {screen(route)}
       </main>
       <ToastHost />
       <UpdateToast />
-      <TabBar route={route} year={year} onAdd={openCapture} />
+      <TabBar route={route} year={year} onAdd={openAdd} />
+      <AddMenu open={adding} onClose={() => setAdding(false)} onNote={() => setCapturing(true)} />
       <CaptureSheet open={capturing} onClose={() => setCapturing(false)} />
       <DayNoteSheet open={noting} day={today} onClose={() => setNoting(false)} />
     </>

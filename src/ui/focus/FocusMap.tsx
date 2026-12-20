@@ -1,6 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useMemo, useState } from 'preact/hooks';
 import { listPlans } from '../../data/plans';
+import { useAddIntent } from '../common/addIntent';
 import { SettingsButton } from '../common/SettingsButton';
 import { PillarSheet, type PillarTarget } from './PillarSheet';
 import { MAX_PILLARS, orbPosition, toPillars } from './pillars';
@@ -11,6 +12,7 @@ export function FocusMap({ year }: { year: number }) {
   const plans = useLiveQuery(() => listPlans('pillar'), []);
   const pillars = useMemo(() => toPillars(plans ?? []), [plans]);
   const [target, setTarget] = useState<PillarTarget>(null);
+  useAddIntent('pillar', () => setTarget({ mode: 'edit', id: null }));
   const canAdd = plans !== undefined && pillars.length < MAX_PILLARS;
 
   return (

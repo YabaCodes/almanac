@@ -1,0 +1,17 @@
+.add-menu { display: flex; flex-direction: column; gap: 8px; }
+.add-row {
+  appearance: none; font: inherit; color: var(--text); text-align: left; cursor: pointer;
+  width: 100%; min-height: 56px; padding: 8px 14px 8px 10px; border-radius: 16px;
+  display: flex; align-items: center; gap: 12px;
+  background: var(--surface); border: 1px solid var(--border); box-shadow: var(--rim);
+}
+.add-row:active { transform: scale(0.98); }
+.add-row:disabled { opacity: 0.5; cursor: default; transform: none; }
+.add-glyph { display: flex; width: 40px; height: 40px; border-radius: 12px; align-items: center; justify-content: center; background: var(--blue-soft); color: var(--blue); flex: none; }
+.add-text { display: flex; flex-direction: column; min-width: 0; }
+.add-label { font-weight: 600; }
+.add-sub { font-size: 13px; color: var(--muted); }
+.add-rule { width: 100%; border: 0; border-top: 1px solid var(--border); margin: 4px 0 0; }
+.add-note { background: none; border-color: transparent; box-shadow: none; }
+.add-note .add-glyph { background: none; color: var(--muted); }
+.add-note .add-label { font-weight: 500; color: var(--muted); }

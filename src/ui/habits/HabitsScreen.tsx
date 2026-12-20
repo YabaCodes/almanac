@@ -8,6 +8,7 @@ import { Icon } from '../common/Icon';
 import { SettingsButton } from '../common/SettingsButton';
 import { Sheet } from '../common/Sheet';
 import { showToast } from '../common/Toast';
+import { useAddIntent } from '../common/addIntent';
 import { useToday } from '../hooks';
 import { HabitForm, type HabitFormValues } from './HabitForm';
 import { describeRule, iconName } from './options';
@@ -20,6 +21,7 @@ export function HabitsScreen() {
   const schedules = useLiveQuery(() => allSchedules(), []);
   const [editing, setEditing] = useState<Editing>(null);
   const [confirming, setConfirming] = useState<Habit | null>(null);
+  useAddIntent('habit', () => setEditing({}));
 
   const active = (habits ?? []).filter((h) => h.archivedAt === null);
   const archived = (habits ?? []).filter((h) => h.archivedAt !== null);

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Locator } from '@playwright/test';
-import { seedPhotoMoment } from './helpers';
+import { openCapture, seedPhotoMoment } from './helpers';
 
 // A 400x300 JPEG stored sideways with EXIF orientation 6 (upright it is 300x400, red band on top).
 const PHOTO = 'tests/fixtures/photo.jpg';
@@ -14,7 +14,7 @@ async function loaded(img: Locator) {
 test('the capture sheet no longer takes photos or places', async ({ page }) => {
   await page.clock.setFixedTime(NOW);
   await page.goto('/almanac/');
-  await page.getByRole('button', { name: 'Add an entry' }).click();
+  await openCapture(page);
   const sheet = page.getByRole('dialog', { name: 'New entry' });
   await expect(sheet.getByLabel('What happened?')).toHaveAttribute('placeholder', 'Clear your head: e.g. dinner with @family #home');
   await expect(sheet.getByRole('button', { name: 'Add photo' })).toHaveCount(0);
