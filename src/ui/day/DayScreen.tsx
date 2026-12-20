@@ -9,7 +9,7 @@ import type { Entry, Habit } from '../../domain/types';
 import { hrefFor } from '../../router';
 import { SettingsButton } from '../common/SettingsButton';
 import { Sheet } from '../common/Sheet';
-import { useSetting, useToday } from '../hooks';
+import { useSetting } from '../hooks';
 import { Commitments } from './Commitments';
 import { DayLine } from '../today/DayLine';
 import { EditEntrySheet } from '../today/EditEntrySheet';
@@ -19,8 +19,8 @@ import { doneCount, selectRings, valueOf } from '../today/selection';
 import { WeeklyReviewCard } from '../review/WeeklyReviewCard';
 import { ResurfacedCard } from './ResurfacedCard';
 
-export function DayScreen({ day }: { day: string }) {
-  const today = useToday();
+/** One day: `today` comes from the app's one clock (App's `useToday`), so Today never disagrees with itself. */
+export function DayScreen({ day, today }: { day: string; today: string }) {
   const isToday = day === today;
   const isFuture = day > today;
   const [rollover] = useSetting<number>('rolloverHour', 4);
