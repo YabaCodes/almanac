@@ -166,9 +166,11 @@ test('signed in against a stub server: pushes, pulls, shows status, signs out', 
   expect(firstPull.url.searchParams.get('limit')).toBe('500');
   expect(firstPull.url.searchParams.has('synced_at')).toBe(false);
 
+  // An automatic sync (focus, online, after writes) may already have pulled again; count from here.
+  const pullsBefore = habitPulls;
   await card.getByRole('button', { name: 'Sync now' }).click();
-  await expect.poll(() => habitPulls).toBe(2);
-  const secondPull = calls.filter((c) => c.method === 'GET' && c.url.pathname === '/rest/v1/habits')[1];
+  await expect.poll(() => habitPulls).toBeGreaterThan(pullsBefore);
+  const secondPull = calls.filter((c) => c.method === 'GET' && c.url.pathname === '/rest/v1/habits')[pullsBefore];
   expect(secondPull.url.searchParams.get('synced_at')).toBe('gt.2026-12-31T23:55:00.123Z'); // cursor minus five minutes
 
   await page.goto('/almanac/#/habits');
