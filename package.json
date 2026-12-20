@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "dexie": "^4.4.7",
+    "dexie-react-hooks": "^4.4.0",
     "lucide-preact": "^1.94.0",
     "preact": "^11.3.0",
     "ulid": "^3.0.2"

@@ -70,3 +70,82 @@ body {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: 0.15s !important; animation-duration: 0.15s !important; }
 }
+
+/* ---------- shared controls ---------- */
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+.btn {
+  appearance: none; font: inherit; font-weight: 600; cursor: pointer;
+  min-height: 44px; padding: 0 16px; border-radius: 22px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  background: var(--panel); color: var(--text); border: 1px solid var(--line);
+}
+.btn-primary { background: var(--ink-4); color: var(--on-ink); border-color: transparent; }
+.btn-quiet { background: none; border-color: transparent; color: var(--muted); }
+.icon-btn {
+  appearance: none; border: 0; background: none; color: var(--muted); cursor: pointer;
+  width: 44px; height: 44px; border-radius: 22px; display: inline-flex; align-items: center; justify-content: center;
+}
+.icon-btn:disabled { opacity: 0.35; cursor: default; }
+:focus-visible { outline: 2px solid var(--ink-3); outline-offset: 2px; }
+
+/* ---------- habits screen ---------- */
+.screen-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+.screen-head h1 { margin: 0; }
+.empty { color: var(--muted); margin: 24px 0; }
+.habit-list { list-style: none; margin: 0 0 16px; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.habit-row { display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 14px; min-height: 64px; }
+.habit-glyph { display: flex; width: 40px; height: 40px; border-radius: 12px; align-items: center; justify-content: center; background: var(--tile-0); color: var(--ink-4); flex: none; }
+.habit-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.habit-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.habit-sub { font-size: 13px; color: var(--muted); }
+.habit-actions { display: flex; flex: none; }
+.habit-archived { opacity: 0.7; }
+.archived summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; color: var(--muted); font-weight: 600; }
+
+/* ---------- form ---------- */
+.habit-form { display: flex; flex-direction: column; gap: 18px; }
+.field { display: flex; flex-direction: column; gap: 6px; border: 0; padding: 0; margin: 0; min-width: 0; }
+.field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.field label, .field legend { font-size: 13px; font-weight: 600; color: var(--muted); padding: 0; }
+.field input[type='text'], .field input[type='number'] {
+  font: inherit; font-size: 16px; min-height: 44px; padding: 0 12px; width: 100%;
+  border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--text);
+}
+.field input[aria-invalid='true'] { border-color: var(--muted); }
+.field-error { margin: 0; font-size: 13px; color: var(--text); }
+.field-error::before { content: '! '; font-weight: 700; }
+.icon-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+.icon-choice, .seg-choice, .day-toggle { position: relative; display: flex; align-items: center; justify-content: center; min-height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--text); cursor: pointer; font-size: 13px; font-weight: 600; }
+.icon-choice input, .seg-choice input, .day-toggle input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.field label.icon-choice, .field label.seg-choice, .field label.day-toggle { color: var(--text); }
+.icon-choice:has(:checked), .seg-choice:has(:checked), .day-toggle:has(:checked) { background: var(--ink-4); color: var(--on-ink); border-color: transparent; }
+.field label.icon-choice:has(:checked), .field label.seg-choice:has(:checked), .field label.day-toggle:has(:checked) { color: var(--on-ink); }
+.icon-choice:has(:focus-visible), .seg-choice:has(:focus-visible), .day-toggle:has(:focus-visible) { outline: 2px solid var(--ink-3); outline-offset: 2px; }
+.seg { display: flex; flex-wrap: wrap; gap: 8px; }
+.seg-choice { padding: 0 14px; flex: 1 1 auto; }
+.day-row { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin-top: 8px; }
+.form-actions { display: flex; gap: 8px; justify-content: space-between; }
+
+/* ---------- sheet, confirm, toast ---------- */
+dialog.sheet {
+  margin: auto 0 0; width: 100%; max-width: 560px; max-height: 92dvh; padding: 0; border: 0;
+  border-radius: 20px 20px 0 0; background: var(--panel); color: var(--text);
+  left: 50%; translate: -50% 0;
+  animation: sheet-in 0.32s cubic-bezier(0.32, 0.72, 0, 1);
+}
+dialog.sheet::backdrop, dialog.confirm::backdrop { background: rgba(10, 12, 16, 0.45); }
+.sheet-body { padding: 8px 20px calc(24px + env(safe-area-inset-bottom)); overflow-y: auto; max-height: 92dvh; }
+.sheet-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.sheet-head h2 { margin: 0; font: 600 20px/1.2 var(--serif); }
+dialog.confirm { width: min(88vw, 360px); padding: 0; border: 0; border-radius: 20px; background: var(--panel); color: var(--text); }
+.confirm-body { padding: 20px; }
+.confirm-body p { margin: 0 0 16px; }
+.confirm-actions { display: flex; gap: 8px; justify-content: flex-end; }
+@keyframes sheet-in { from { transform: translateY(100%); } to { transform: none; } }
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { dialog.sheet { animation: fade-in 0.15s; } }
+
+.toast-host { position: fixed; left: 0; right: 0; bottom: calc(96px + env(safe-area-inset-bottom)); display: flex; justify-content: center; pointer-events: none; z-index: 10; }
+.toast { pointer-events: auto; display: flex; align-items: center; gap: 12px; padding: 4px 8px 4px 16px; min-height: 44px; border-radius: 22px; background: var(--text); color: var(--bg); animation: fade-in 0.15s; }
+.toast-action { appearance: none; border: 0; background: none; font: inherit; font-weight: 600; color: inherit; text-decoration: underline; min-height: 44px; padding: 0 12px; cursor: pointer; }

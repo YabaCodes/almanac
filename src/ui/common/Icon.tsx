@@ -1,6 +1,12 @@
-import { Sun, LayoutGrid, Plus, Map, Target } from 'lucide-preact';
+import {
+  Sun, LayoutGrid, Plus, Map, Target, Dumbbell, Languages, BookOpen, Footprints, Moon, Droplet,
+  PenLine, Brain, Leaf, Heart, Music, ChevronUp, ChevronDown, ChevronRight, Pencil, X,
+} from 'lucide-preact';
 
-const ICONS = { Sun, LayoutGrid, Plus, Map, Target } as const;
+const ICONS = {
+  Sun, LayoutGrid, Plus, Map, Target, Dumbbell, Languages, BookOpen, Footprints, Moon, Droplet,
+  PenLine, Brain, Leaf, Heart, Music, ChevronUp, ChevronDown, ChevronRight, Pencil, X,
+} as const;
 
 export type IconName = keyof typeof ICONS;
 
