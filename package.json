@@ -7,13 +7,14 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview --port 4173",
-    "test": "vitest run --passWithNoTests",
+    "test": "vitest run",
     "e2e": "playwright test",
-    "check": "tsc --noEmit && vitest run --passWithNoTests && npm run build && playwright test && node scripts/check-release.mjs"
+    "check": "tsc --noEmit && vitest run && npm run build && playwright test && node scripts/check-release.mjs"
   },
   "dependencies": {
     "lucide-preact": "^1.94.0",
-    "preact": "^11.3.0"
+    "preact": "^11.3.0",
+    "ulid": "^3.0.2"
   },
   "devDependencies": {
     "@playwright/test": "1.63.0",
