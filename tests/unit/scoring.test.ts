@@ -1,0 +1,76 @@
+import { describe, expect, test } from 'vitest';
+import { dayFraction, isDone, isScheduled, ruleOn, tileStep } from '../../src/domain/scoring';
+import type { Entry, Habit, HabitSchedule, ScheduleRule } from '../../src/domain/types';
+
+const T = '2027-01-01T00:00:00.000Z';
+let n = 0;
+const habit = (id: string, over: Partial<Habit> = {}): Habit => ({
+  id, name: id, icon: 'sun', color: null, kind: 'done', target: null, unit: null, sort: 0,
+  archivedAt: null, createdAt: T, updatedAt: T, deletedAt: null, ...over,
+});
+const rule = (h: Habit, effectiveFrom: string, r: ScheduleRule, updatedAt = T): HabitSchedule => ({
+  id: `s${n++}`, habitId: h.id, effectiveFrom, rule: r, createdAt: T, updatedAt, deletedAt: null,
+});
+const check = (h: Habit, day: string, value: number | null): Entry => ({
+  id: `e${n++}`, type: 'habit_check', day, time: null, tz: 'Asia/Taipei', text: '', tags: [], people: [],
+  place: null, photoIds: [], goalIds: [], habitId: h.id, value, extra: {},
+  createdAt: T, updatedAt: T, deletedAt: null,
+});
+
+const a = habit('a');
+const b = habit('b');
+const c = habit('c');
+const w = habit('w');
+const minutesHabit20 = habit('m', { kind: 'minutes', target: 20, unit: 'min' });
+const d = '2027-01-04'; // Monday
+const sched = [
+  rule(a, '2027-01-01', { type: 'daily' }),
+  rule(b, '2027-01-01', { type: 'daily' }),
+  rule(w, '2027-01-01', { type: 'perWeek', times: 3 }),
+];
+
+describe('scoring', () => {
+  test('tile steps', () => {
+    expect([null, 0, 0.2, 0.25, 0.4, 0.5, 0.6, 0.8, 1].map(tileStep)).toEqual([0, 0, 1, 1, 2, 2, 3, 3, 4]);
+  });
+  test('fractions', () => {
+    expect(dayFraction('2027-01-04', [a, b], sched, [check(a, '2027-01-04', 1)])).toBe(0.5);
+    expect(dayFraction('2027-01-05', [c], [rule(c, '2027-01-01', { type: 'weekdays', days: [1, 3, 5] })], [])).toBeNull();
+    expect(dayFraction('2027-01-04', [a, w], sched, [check(a, d, 1), check(w, d, 1)])).toBe(1);
+    expect(dayFraction('2027-01-04', [a, w], sched, [check(a, d, 1)])).toBe(1);
+    expect(isDone(minutesHabit20, 15)).toBe(false);
+    expect(dayFraction(d, [a], sched, [{ ...check(a, d, 1), deletedAt: '2027-01-04T10:00:00.000Z' }])).toBe(0);
+  });
+  test('a schedule change never rescores the past', () => {
+    const s = [rule(a, '2027-01-01', { type: 'daily' }), rule(a, '2027-03-01', { type: 'weekdays', days: [1, 2, 3, 4, 5] })];
+    expect(dayFraction('2027-02-07', [a], s, [])).toBe(0);
+    expect(dayFraction('2027-03-07', [a], s, [])).toBeNull();
+  });
+  test('archiving stops scheduling from that day only', () => {
+    const s = [rule(a, '2027-01-01', { type: 'daily' }), rule(a, '2027-06-01', { type: 'none' })];
+    expect(dayFraction('2027-05-31', [a], s, [])).toBe(0);
+    expect(dayFraction('2027-06-02', [a], s, [])).toBeNull();
+  });
+  test('ruleOn ties, deletions and gaps', () => {
+    const early = rule(a, '2027-01-01', { type: 'daily' }, '2027-01-01T00:00:00.000Z');
+    const late = rule(a, '2027-01-01', { type: 'none' }, '2027-01-02T00:00:00.000Z');
+    expect(ruleOn([late, early], 'a', d)).toEqual({ type: 'none' });
+    expect(ruleOn([early, late], 'a', d)).toEqual({ type: 'none' });
+    expect(ruleOn([{ ...late, deletedAt: T }, early], 'a', d)).toEqual({ type: 'daily' });
+    expect(ruleOn([early], 'a', '2026-12-31')).toEqual({ type: 'none' });
+    expect(ruleOn([early], 'other', d)).toEqual({ type: 'none' });
+  });
+  test('isScheduled and isDone', () => {
+    expect(isScheduled({ type: 'perWeek', times: 3 }, d)).toBe(false);
+    expect(isScheduled({ type: 'none' }, d)).toBe(false);
+    expect(isScheduled({ type: 'weekdays', days: [1] }, d)).toBe(true);
+    expect(isDone(minutesHabit20, 20)).toBe(true);
+    expect(isDone(habit('x', { kind: 'count' }), 5)).toBe(false); // no target
+    expect(isDone(a, null)).toBe(false);
+  });
+  test('ignores other entry types, unknown habits', () => {
+    const note = { ...check(a, d, 1), type: 'note' as const };
+    expect(dayFraction(d, [a], sched, [note])).toBe(0);
+    expect(dayFraction(d, [a], sched, [check(b, d, 1)])).toBe(0);
+  });
+});
