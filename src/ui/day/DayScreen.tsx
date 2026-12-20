@@ -4,14 +4,15 @@ import { allSchedules, entriesBetween, listHabits, setHabitValue } from '../../d
 import { addDays, dayOfYear, daysInYear, formatDay, weekday, weekdayName } from '../../domain/day';
 import { dayFraction, habitDay, isDone, ruleOn, tileStep } from '../../domain/scoring';
 import type { Entry, Habit } from '../../domain/types';
+import { hrefFor } from '../../router';
 import { SettingsButton } from '../common/SettingsButton';
 import { Sheet } from '../common/Sheet';
 import { useSetting, useToday } from '../hooks';
-import { DayLine } from './DayLine';
-import { EditEntrySheet } from './EditEntrySheet';
-import { EntryList } from './EntryList';
-import { HabitRing } from './HabitRing';
-import { doneCount, selectRings, valueOf } from './selection';
+import { DayLine } from '../today/DayLine';
+import { EditEntrySheet } from '../today/EditEntrySheet';
+import { EntryList } from '../today/EntryList';
+import { HabitRing } from '../today/HabitRing';
+import { doneCount, selectRings, valueOf } from '../today/selection';
 
 /** Monday of the week containing `day`. */
 function weekStart(day: string): string {
@@ -19,11 +20,13 @@ function weekStart(day: string): string {
   return addDays(day, -(w === 0 ? 6 : w - 1));
 }
 
-export function TodayScreen() {
+export function DayScreen({ day }: { day: string }) {
   const today = useToday();
+  const isToday = day === today;
+  const isFuture = day > today;
   const [rollover] = useSetting<number>('rolloverHour', 4);
-  const start = weekStart(today);
-  const habits = useLiveQuery(() => listHabits(), []);
+  const start = weekStart(day);
+  const habits = useLiveQuery(() => listHabits(!isToday), [isToday]);
   const schedules = useLiveQuery(() => allSchedules(), []);
   const week = useLiveQuery(() => entriesBetween(start, addDays(start, 6)), [start]);
   const [holding, setHolding] = useState<Habit | null>(null);
@@ -31,14 +34,15 @@ export function TodayScreen() {
   const [editing, setEditing] = useState<Entry | null>(null);
 
   const ready = habits !== undefined && schedules !== undefined && week !== undefined;
-  const year = Number(today.slice(0, 4));
-  const todays = (week ?? []).filter((e) => e.day === today);
+  const year = Number(day.slice(0, 4));
+  const todays = (week ?? []).filter((e) => e.day === day);
 
-  const shown = selectRings(habits ?? [], schedules ?? [], today);
-  const counts = doneCount(habits ?? [], schedules ?? [], todays, today);
+  // A past day lists every habit (archived included): an archived habit's schedule is `none` only from its archive day.
+  const shown = isFuture ? [] : selectRings(habits ?? [], schedules ?? [], day);
+  const counts = doneCount(habits ?? [], schedules ?? [], todays, day);
 
-  const step = tileStep(dayFraction(today, habits ?? [], schedules ?? [], todays));
-  const yearPct = (dayOfYear(today) / daysInYear(year)) * 100;
+  const step = tileStep(dayFraction(day, habits ?? [], schedules ?? [], todays));
+  const yearPct = (dayOfYear(day) / daysInYear(year)) * 100;
   const dayLineEntry = todays.find((e) => e.type === 'note' && e.extra.dayLine === true);
   const listed = todays.filter((e) => (e.type === 'note' || e.type === 'moment') && e !== dayLineEntry);
 
@@ -52,10 +56,10 @@ export function TodayScreen() {
   }
 
   function ringProps(h: Habit) {
-    // Scored against the goal today's check was logged with, like the tile and the header count.
-    const { value, goal } = habitDay(h, todays, today);
+    // Scored against the goal the day's check was logged with, like the tile and the header count.
+    const { value, goal } = habitDay(h, todays, day);
     const done = isDone(goal, value);
-    const rule = ruleOn(schedules ?? [], h.id, today);
+    const rule = ruleOn(schedules ?? [], h.id, day);
     const target = goal.target ?? 1;
     const unit = goal.kind === 'minutes' ? 'min' : goal.kind === 'count' ? h.unit ?? '' : '';
     let meta: string;
@@ -68,11 +72,11 @@ export function TodayScreen() {
 
   function tap(h: Habit, done: boolean) {
     const full = h.kind === 'done' ? 1 : (h.target ?? 1);
-    void setHabitValue(h.id, today, done ? null : full);
+    void setHabitValue(h.id, day, done ? null : full);
   }
 
   function openHold(h: Habit) {
-    const v = valueOf(todays, h.id, today);
+    const v = valueOf(todays, h.id, day);
     setHoldText(v === null ? '' : String(v));
     setHolding(h);
   }
@@ -81,8 +85,8 @@ export function TodayScreen() {
     if (!holding) return;
     const t = holdText.trim();
     const n = Number(t);
-    if (t === '') await setHabitValue(holding.id, today, null);
-    else if (Number.isFinite(n) && n >= 0) await setHabitValue(holding.id, today, n);
+    if (t === '') await setHabitValue(holding.id, day, null);
+    else if (Number.isFinite(n) && n >= 0) await setHabitValue(holding.id, day, n);
     else return;
     setHolding(null);
   }
@@ -91,29 +95,38 @@ export function TodayScreen() {
     <>
       <header class="today-head">
         <div>
-          <h1 class="today-date">{formatDay(today, 'long')}</h1>
+          {!isToday && (
+            <a class="day-back" href={hrefFor({ name: 'month', month: day.slice(0, 7) })}>
+              Back to {formatDay(day, 'long').split(' ')[1]}
+            </a>
+          )}
+          <h1 class="today-date">{formatDay(day, 'long')}</h1>
           <p class="today-sub">
-            {weekdayName(today)} · Day <span class="today-num">{dayOfYear(today)}</span> of {daysInYear(year)}
+            {weekdayName(day)} · Day <span class="today-num">{dayOfYear(day)}</span> of {daysInYear(year)}
           </p>
         </div>
         <div class="today-head-end">
           <SettingsButton />
           <span
             class="today-tile" data-testid="today-tile" data-step={step}
-            role="img" aria-label={step === 0 ? 'Today: nothing ticked yet' : `Today: step ${step} of 4`}
+            role="img" aria-label={`${isToday ? 'Today' : 'This day'}: ${step === 0 ? 'nothing ticked yet' : `step ${step} of 4`}`}
           />
         </div>
       </header>
-      <div class="year-line" role="img" aria-label={`${Math.round(yearPct)} percent of the year done`}>
-        <div style={{ width: `${yearPct}%` }} />
-      </div>
+      {isToday && (
+        <div class="year-line" role="img" aria-label={`${Math.round(yearPct)} percent of the year done`}>
+          <div style={{ width: `${yearPct}%` }} />
+        </div>
+      )}
 
-      {ready && shown.length === 0 && (habits ?? []).length === 0 && (
+      {ready && isToday && shown.length === 0 && (habits ?? []).length === 0 && (
         <section class="card empty-card">
           <p>Habits you tick off each day will live here.</p>
           <a class="btn btn-primary" href="#/habits">Add your first habits</a>
         </section>
       )}
+
+      {ready && isFuture && <p class="muted day-future">Nothing to tick yet</p>}
 
       {ready && shown.length > 0 && (
         <section aria-label="Habits" class="habits-section">
@@ -135,8 +148,8 @@ export function TodayScreen() {
         </section>
       )}
 
-      {ready && <DayLine key={today} day={today} entry={dayLineEntry} rollover={rollover} />}
-      <EntryList entries={listed} onOpen={setEditing} />
+      {ready && <DayLine key={day} day={day} isToday={isToday} entry={dayLineEntry} rollover={rollover} />}
+      <EntryList entries={listed} heading={isToday ? 'Today' : 'Entries'} onOpen={setEditing} />
 
       <EditEntrySheet entry={editing} onClose={() => setEditing(null)} />
 

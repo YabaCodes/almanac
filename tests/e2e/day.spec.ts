@@ -1,0 +1,79 @@
+import { test, expect, type Page } from '@playwright/test';
+import { createHabitViaUi } from './helpers';
+
+const iso = (offset: number) => {
+  const d = new Date();
+  d.setHours(d.getHours() - 4); // the 04:00 rollover
+  d.setDate(d.getDate() + offset);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+const longDate = (day: string) =>
+  new Date(`${day}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' });
+const monthName = (day: string) =>
+  new Date(`${day}T12:00:00`).toLocaleDateString('en-GB', { month: 'long' });
+
+/** A habit's schedule starts the day it was made, so move it back to let earlier days count it. */
+function backdateSchedules(page: Page, from: string): Promise<void> {
+  return page.evaluate((day) => new Promise<void>((resolve, reject) => {
+    const open = indexedDB.open('almanac');
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const db = open.result;
+      const tx = db.transaction('habitSchedules', 'readwrite');
+      const store = tx.objectStore('habitSchedules');
+      store.openCursor().onsuccess = (ev) => {
+        const cur = (ev.target as IDBRequest<IDBCursorWithValue | null>).result;
+        if (!cur) return;
+        cur.update({ ...cur.value, effectiveFrom: day });
+        cur.continue();
+      };
+      tx.oncomplete = () => { db.close(); resolve(); };
+      tx.onerror = () => reject(tx.error);
+    };
+  }), from);
+}
+
+test('an earlier day can be ticked without touching today', async ({ page }) => {
+  await createHabitViaUi(page, 'Train');
+  await backdateSchedules(page, iso(-30));
+  const y = iso(-1);
+  await page.goto(`/almanac/#/day/${y}`);
+  await page.reload(); // the schedule was edited behind the app's back
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(longDate(y));
+  await expect(page.getByRole('link', { name: `Back to ${monthName(y)}` })).toBeVisible();
+  await page.getByRole('button', { name: /^Train: not done/ }).click();
+  await expect(page.getByRole('button', { name: /^Train: done/ })).toBeVisible();
+  await page.goto('/almanac/#/today');
+  await expect(page.getByRole('button', { name: /^Train: not done/ })).toBeVisible();
+});
+
+test('a future day has no rings', async ({ page }) => {
+  await createHabitViaUi(page, 'Train');
+  await page.goto(`/almanac/#/day/${iso(1)}`);
+  await expect(page.getByText('Nothing to tick yet')).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Train:/ })).toHaveCount(0);
+});
+
+test('a habit archived today still shows yesterday', async ({ page }) => {
+  await createHabitViaUi(page, 'Train');
+  await backdateSchedules(page, iso(-30));
+  await page.goto('/almanac/#/habits');
+  await page.getByRole('button', { name: 'Edit Train' }).click();
+  await page.getByRole('button', { name: 'Archive' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Archive' }).click();
+  await page.getByText('Archived (1)').click();
+  await expect(page.getByRole('list', { name: 'Archived habits' })).toContainText('Train');
+  await page.goto(`/almanac/#/day/${iso(-1)}`);
+  await expect(page.getByRole('button', { name: /^Train: / })).toBeVisible();
+  await page.goto('/almanac/#/today');
+  await expect(page.getByRole('button', { name: /^Train: / })).toHaveCount(0);
+});
+
+test('the Today tab is current on today and on the root, but not on a day', async ({ page }) => {
+  await page.goto('/almanac/#/today');
+  await expect(page.getByRole('link', { name: 'Today' })).toHaveAttribute('aria-current', 'page');
+  await page.goto('/almanac/');
+  await expect(page.getByRole('link', { name: 'Today' })).toHaveAttribute('aria-current', 'page');
+  await page.goto(`/almanac/#/day/${iso(-1)}`);
+  await expect(page.locator('.tabbar [aria-current="page"]')).toHaveCount(0);
+});

@@ -1,21 +1,30 @@
 import { useState } from 'preact/hooks';
-import { useRoute } from './router';
+import { useToday } from './ui/hooks';
+import { useRoute, type Route } from './router';
+import { DayScreen } from './ui/day/DayScreen';
 import { CaptureSheet } from './ui/capture/CaptureSheet';
 import { TabBar } from './ui/common/TabBar';
 import { ToastHost } from './ui/common/Toast';
 import { UpdateToast } from './ui/common/UpdateToast';
 import { HabitsScreen } from './ui/habits/HabitsScreen';
 import { SettingsScreen } from './ui/settings/SettingsScreen';
-import { TodayScreen } from './ui/today/TodayScreen';
 import { YearScreen } from './ui/year/YearScreen';
 
 export function App() {
   const route = useRoute();
+  const today = useToday();
   const [capturing, setCapturing] = useState(false);
+  const screen = (r: Route) =>
+    r.name === 'habits' ? <HabitsScreen />
+    : r.name === 'today' ? <DayScreen day={today} />
+    : r.name === 'day' ? <DayScreen day={r.day} />
+    : r.name === 'year' ? <YearScreen />
+    : r.name === 'settings' ? <SettingsScreen />
+    : <DayScreen day={today} />; // 'month' arrives with the Month view
   return (
     <>
       <main class="screen">
-        {route === 'habits' ? <HabitsScreen /> : route === 'today' ? <TodayScreen /> : route === 'year' ? <YearScreen /> : <SettingsScreen />}
+        {screen(route)}
       </main>
       <ToastHost />
       <UpdateToast />

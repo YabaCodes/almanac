@@ -11,7 +11,7 @@ function labelAt(now: Date, rolloverHour: number): string {
   return t >= '18:00' || t < dayEnds ? 'How was today?' : 'One line about today';
 }
 
-export function DayLine({ day, entry, rollover }: { day: string; entry: Entry | undefined; rollover: number }) {
+export function DayLine({ day, isToday = true, entry, rollover }: { day: string; isToday?: boolean; entry: Entry | undefined; rollover: number }) {
   const [label, setLabel] = useState(() => labelAt(new Date(), rollover));
   const saved = entry?.text ?? '';
   const [text, setText] = useState(saved);
@@ -74,7 +74,7 @@ export function DayLine({ day, entry, rollover }: { day: string; entry: Entry | 
 
   return (
     <section class="card dayline" aria-label="Day line">
-      <label for="dayline-input" class="dayline-label">{label}</label>
+      <label for="dayline-input" class="dayline-label">{isToday ? label : 'One line about this day'}</label>
       <input
         id="dayline-input" type="text" enterkeyhint="done" autocomplete="off" value={text}
         onFocus={() => { focused.current = true; }}

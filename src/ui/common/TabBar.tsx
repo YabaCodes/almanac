@@ -2,8 +2,8 @@ import type { Route } from '../../router';
 import { Icon } from './Icon';
 
 export function TabBar({ route, onAdd }: { route: Route; onAdd: () => void }) {
-  const link = (to: Route, label: string, icon: 'Sun' | 'LayoutGrid') => (
-    <a class="tab" href={`#/${to}`} aria-current={route === to ? 'page' : undefined}>
+  const link = (to: 'today' | 'year', label: string, icon: 'Sun' | 'LayoutGrid') => (
+    <a class="tab" href={`#/${to}`} aria-current={route.name === to ? 'page' : undefined}>
       <Icon name={icon} />
       {label}
     </a>
