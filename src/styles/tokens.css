@@ -1,0 +1,42 @@
+:root {
+  --bg: #F5F3EE;
+  --panel: #FFFFFF;
+  --text: #17191E;
+  --muted: #6B6F76;
+  --line: #E6E2DA;
+  --tile-0: #E8E4DC;
+  --ink-1: #CBD5EA;
+  --ink-2: #94A9D6;
+  --ink-3: #5876B8;
+  --ink-4: #23408C;
+  --travel: #D27C45;
+  --milestone: #D9A23A;
+  --good: #0F766E;
+  --on-ink: #FFFFFF;
+  --nav-bg: rgba(255, 255, 255, 0.92);
+  --card-shadow: 0 6px 22px rgba(15, 23, 42, 0.055);
+  --card-border: transparent;
+  --serif: ui-serif, 'New York', Georgia, serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0E1014;
+    --panel: #171A21;
+    --text: #ECEDEF;
+    --muted: #9AA0A9;
+    --line: #272B34;
+    --tile-0: #1D2129;
+    --ink-1: #24324F;
+    --ink-2: #31508F;
+    --ink-3: #4C75CB;
+    --ink-4: #93B2F6;
+    --travel: #E39360;
+    --milestone: #E8B455;
+    --good: #4FD1A5;
+    --on-ink: #0E1014;
+    --nav-bg: rgba(23, 26, 33, 0.92);
+    --card-shadow: none;
+    --card-border: #232731;
+  }
+}

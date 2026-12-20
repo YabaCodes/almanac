@@ -1,0 +1,72 @@
+*, *::before, *::after { box-sizing: border-box; }
+
+html, body { margin: 0; height: 100%; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font: 15px/1.4 -apple-system, BlinkMacSystemFont, system-ui, 'Segoe UI', sans-serif;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+  -webkit-text-size-adjust: 100%;
+}
+
+#app { min-height: 100%; }
+
+.screen {
+  padding: calc(env(safe-area-inset-top) + 24px) 20px calc(110px + env(safe-area-inset-bottom));
+  max-width: 560px;
+  margin: 0 auto;
+}
+
+.screen h1 {
+  font: 600 28px/1.15 var(--serif);
+  margin: 0 0 8px;
+}
+
+.card {
+  background: var(--panel);
+  border: 1px solid var(--card-border);
+  border-radius: 20px;
+  box-shadow: var(--card-shadow);
+}
+
+.tabbar {
+  position: fixed;
+  left: 0; right: 0; bottom: 0;
+  height: calc(84px + env(safe-area-inset-bottom));
+  padding: 8px 8px env(safe-area-inset-bottom);
+  background: var(--nav-bg);
+  border-top: 1px solid var(--line);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  align-items: start;
+}
+
+.tab {
+  appearance: none; border: 0; background: none; padding: 0; font: inherit;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  min-height: 44px;
+  color: var(--muted);
+  font-size: 11px; font-weight: 500;
+  text-decoration: none;
+  cursor: pointer;
+}
+.tab[aria-current='page'] { color: var(--ink-4); font-weight: 600; }
+.tab[aria-disabled='true'] { opacity: 0.55; cursor: default; }
+
+.tab-add {
+  justify-self: center;
+  margin-top: -20px;
+  width: 56px; height: 56px; border-radius: 28px; border: 0;
+  background: var(--ink-4); color: var(--on-ink);
+  display: flex; align-items: center; justify-content: center;
+  box-shadow: 0 8px 20px rgba(35, 64, 140, 0.28);
+  cursor: pointer;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 0.15s !important; animation-duration: 0.15s !important; }
+}
