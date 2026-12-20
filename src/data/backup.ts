@@ -73,9 +73,19 @@ function validHabit(r: Row): boolean {
     && isNumOrNull(r.target) && isStrOrNull(r.unit) && isStrOrNull(r.color);
 }
 
+const isWholeIn = (v: unknown, min: number, max: number): boolean =>
+  typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max;
+
+/** A rule `isScheduled` and Today can read: weekdays need `days` (0–6), perWeek needs `times` (1–7). */
+function validRule(rule: unknown): boolean {
+  if (!isObj(rule) || !isStr(rule.type) || !RULE_TYPES.includes(rule.type)) return false;
+  if (rule.type === 'weekdays') return Array.isArray(rule.days) && rule.days.every((d) => isWholeIn(d, 0, 6));
+  if (rule.type === 'perWeek') return isWholeIn(rule.times, 1, 7);
+  return true;
+}
+
 function validSchedule(r: Row): boolean {
-  return isStr(r.id) && r.id !== '' && isStr(r.habitId) && isDay(r.effectiveFrom)
-    && isObj(r.rule) && isStr(r.rule.type) && RULE_TYPES.includes(r.rule.type)
+  return isStr(r.id) && r.id !== '' && isStr(r.habitId) && isDay(r.effectiveFrom) && validRule(r.rule)
     && isInstant(r.createdAt) && isInstant(r.updatedAt) && isInstantOrNull(r.deletedAt);
 }
 

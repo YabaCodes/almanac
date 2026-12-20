@@ -81,6 +81,16 @@ test.each([
   [only('habits', { ...goodHabit, name: 'Run\u0000' }), 'invalid-row'],
   [only('habitSchedules', { ...goodSchedule, effectiveFrom: '2027-04-31' }), 'invalid-row'],
   [only('habitSchedules', { ...goodSchedule, updatedAt: 'not a date' }), 'invalid-row'],
+  [only('habitSchedules', { ...goodSchedule, rule: { type: 'weekdays' } }), 'invalid-row'],
+  [only('habitSchedules', { ...goodSchedule, rule: { type: 'weekdays', days: 'mon' } }), 'invalid-row'],
+  [only('habitSchedules', { ...goodSchedule, rule: { type: 'weekdays', days: [1, 7] } }), 'invalid-row'],
+  [only('habitSchedules', { ...goodSchedule, rule: { type: 'weekdays', days: [1.5] } }), 'invalid-row'],
+  [only('habitSchedules', { ...goodSchedule, rule: { type: 'weekdays', days: ['1'] } }), 'invalid-row'],
+  [only('habitSchedules', { ...goodSchedule, rule: { type: 'perWeek' } }), 'invalid-row'],
+  [only('habitSchedules', { ...goodSchedule, rule: { type: 'perWeek', times: 0 } }), 'invalid-row'],
+  [only('habitSchedules', { ...goodSchedule, rule: { type: 'perWeek', times: 8 } }), 'invalid-row'],
+  [only('habitSchedules', { ...goodSchedule, rule: { type: 'perWeek', times: '3' } }), 'invalid-row'],
+  [only('habitSchedules', { ...goodSchedule, rule: { type: 'perWeek', times: 2.5 } }), 'invalid-row'],
 ])('a bad backup changes nothing (%s)', async (input, reason) => {
   await seed();
   const before = await snapshot(testDb);
@@ -110,6 +120,12 @@ test('settings are not part of a backup', async () => {
   await setSetting('rolloverHour', 2, testDb);
   const parsed = JSON.parse(await (await exportBackup(testDb)).text());
   expect(JSON.stringify(parsed)).not.toContain('rolloverHour');
+});
+
+test('every rule shape the app writes is accepted', async () => {
+  const rules = [{ type: 'daily' }, { type: 'weekdays', days: [0, 1, 3, 6] }, { type: 'perWeek', times: 1 }, { type: 'perWeek', times: 7 }, { type: 'none' }];
+  const input = wrap({ entries: [], habits: [goodHabit], habitSchedules: rules.map((rule, i) => ({ ...goodSchedule, id: `s${i}`, rule })) });
+  expect((await restoreBackup(input, testDb)).counts.habitSchedules).toBe(5);
 });
 
 test('good rows of every table are accepted, with real dates such as 29 February 2028', async () => {
