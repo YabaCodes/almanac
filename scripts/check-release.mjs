@@ -1,16 +1,68 @@
-// Release gate. For now: version agreement across package.json, src/version.ts and README line 1.
-import { readFileSync } from 'node:fs';
+// Release gate: version agreement, service-worker precache, script size budget, lazy sync.
+// Run after `npm run build` (needs dist/).
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { gzipSync } from 'node:zlib';
+
+const BASE = '/almanac/';
+const BUDGET = 153_600; // 150 KB gzip of script loaded by index.html
+const problems = [];
 
 const pkg = JSON.parse(readFileSync('package.json', 'utf8')).version;
 const src = /APP_VERSION\s*=\s*'([^']+)'/.exec(readFileSync('src/version.ts', 'utf8'))?.[1];
 const readme = readFileSync('README.md', 'utf8').split('\n')[0];
-
-const problems = [];
 if (src !== pkg) problems.push(`src/version.ts says ${src}, package.json says ${pkg}`);
 if (readme !== `# Almanac — v${pkg}`) problems.push(`README line 1 is "${readme}", expected "# Almanac — v${pkg}"`);
+
+let sizeLine = '';
+if (!existsSync('dist/sw.js') || !existsSync('dist/index.html')) {
+  problems.push('dist/ is missing index.html or sw.js: run `npm run build` first');
+} else {
+  const sw = readFileSync('dist/sw.js', 'utf8');
+  const cache = /const CACHE = '([^']+)'/.exec(sw)?.[1];
+  const expected = `almanac-v${pkg.replace(/\./g, '-')}`;
+  if (cache !== expected) problems.push(`dist/sw.js CACHE is "${cache}", expected "${expected}"`);
+
+  let precache = [];
+  try {
+    precache = JSON.parse(/const PRECACHE = (\[[\s\S]*?\]);/.exec(sw)?.[1] ?? 'null') ?? [];
+  } catch { /* handled below */ }
+  if (!precache.length) problems.push('dist/sw.js has no PRECACHE list');
+  for (const p of precache) {
+    if (!p.startsWith(BASE) || !existsSync(join('dist', p.slice(BASE.length)))) {
+      problems.push(`precached path ${p} does not exist in dist/`);
+    }
+  }
+  if (!precache.some((p) => /\/engine-[^/]*\.js$/.test(p))) {
+    problems.push('dist/sw.js PRECACHE has no engine-* chunk, so sync could not start offline');
+  }
+
+  // Scripts the first page load pulls in: <script src> and <link rel="modulepreload">.
+  const html = readFileSync('dist/index.html', 'utf8');
+  const urls = new Set();
+  for (const tag of html.match(/<(script|link)\b[^>]*>/g) ?? []) {
+    const isScript = tag.startsWith('<script');
+    if (!isScript && !/rel=["']?modulepreload/.test(tag)) continue;
+    const url = /(?:src|href)=["']?([^"'\s>]+)/.exec(tag)?.[1];
+    if (url) urls.add(url);
+  }
+  let total = 0;
+  for (const url of urls) {
+    const rel = url.startsWith(BASE) ? url.slice(BASE.length) : url.replace(/^\.?\//, '');
+    const file = join('dist', rel);
+    if (!existsSync(file)) { problems.push(`index.html loads ${url}, which is not in dist/`); continue; }
+    const buf = readFileSync(file);
+    total += gzipSync(buf).length;
+    if (buf.toString('utf8').includes('supabase')) problems.push(`${url} loads on first paint but contains "supabase"`);
+  }
+  if (!urls.size) problems.push('dist/index.html loads no scripts');
+  sizeLine = `First-load script: ${total.toLocaleString('en-GB')} bytes gzip of ${BUDGET.toLocaleString('en-GB')} allowed (${(total / 1024).toFixed(1)} KB, ${urls.size} files)`;
+  if (total > BUDGET) problems.push(`${sizeLine} — over budget`);
+}
 
 if (problems.length) {
   console.error('Release check failed:\n- ' + problems.join('\n- '));
   process.exit(1);
 }
+console.log(sizeLine);
 console.log(`Release check passed (v${pkg}).`);

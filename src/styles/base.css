@@ -148,6 +148,7 @@ dialog.confirm { width: min(88vw, 360px); padding: 0; border: 0; border-radius: 
 
 .toast-host { position: fixed; left: 0; right: 0; bottom: calc(96px + env(safe-area-inset-bottom)); display: flex; justify-content: center; pointer-events: none; z-index: 10; }
 .toast { pointer-events: auto; display: flex; align-items: center; gap: 12px; padding: 4px 8px 4px 16px; min-height: 44px; border-radius: 22px; background: var(--text); color: var(--bg); animation: fade-in 0.15s; }
+.update-toast-host { bottom: calc(148px + env(safe-area-inset-bottom)); }
 .toast-action { appearance: none; border: 0; background: none; font: inherit; font-weight: 600; color: inherit; text-decoration: underline; min-height: 44px; padding: 0 12px; cursor: pointer; }
 
 /* ---------- today ---------- */

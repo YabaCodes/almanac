@@ -5,6 +5,8 @@
 import { expect, test, type Page } from '@playwright/test';
 import { createHabitViaUi } from './helpers';
 
+test.use({ serviceWorkers: 'block' });
+
 interface Call { method: string; url: URL; headers: Record<string, string>; body: unknown }
 interface Reply { status: number; json?: unknown; headers?: Record<string, string> }
 type Handler = (call: Call) => Reply | undefined | Promise<Reply | undefined>;

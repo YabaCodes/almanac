@@ -1,10 +1,13 @@
 import { render } from 'preact';
 import { App } from './app';
+import { registerServiceWorker } from './pwa/register';
 import { loadSync } from './sync';
+import { offerUpdate } from './ui/common/UpdateToast';
 import './styles/tokens.css';
 import './styles/base.css';
 
 render(<App />, document.getElementById('app')!);
+registerServiceWorker(offerUpdate);
 
 // Sync, and supabase-js with it, loads only after the first render, when the main thread is free.
 const startSync = () => {
