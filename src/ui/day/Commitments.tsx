@@ -58,8 +58,8 @@ export function Commitments({ entries, day, today }: { entries: Entry[]; day: st
           return (
             <li
               key={e.id} class={`card commitment${overdue ? ' commitment-overdue' : ''}`} data-testid="commitment"
-              onPointerDown={(ev) => { if (c.status === 'open') origin.current = { id: e.id, x: ev.clientX, y: ev.clientY }; }}
-              onPointerUp={(ev) => swipeEnd(e, ev.clientX, ev.clientY)}
+              onPointerDown={(ev) => { if (c.status === 'open' && ev.pointerType === 'touch' && origin.current === null) origin.current = { id: e.id, x: ev.clientX, y: ev.clientY }; }}
+              onPointerUp={(ev) => { if (ev.pointerType === 'touch') swipeEnd(e, ev.clientX, ev.clientY); }}
               onPointerCancel={() => { origin.current = null; }}
             >
               <div class="commitment-body">

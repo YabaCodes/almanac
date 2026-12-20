@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 // Noon in Taipei on Thursday 17 December 2026.
 const NOW = new Date('2026-12-17T04:00:00Z');
@@ -70,24 +70,48 @@ test('a lone ! cannot be saved', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Save' })).toBeDisabled();
 });
 
-test('swiping right keeps, swiping left opens Move', async ({ page }) => {
+/** Dispatches a pointer gesture on `row` (Playwright's mouse is always a mouse pointer). */
+async function gesture(row: Locator, pointerType: string, from: [number, number], to: [number, number]) {
+  await row.evaluate((el, a) => {
+    const box = el.getBoundingClientRect();
+    const fire = (type: string, x: number, y: number) =>
+      el.dispatchEvent(new PointerEvent(type, {
+        bubbles: true, pointerId: 7, pointerType: a.pointerType, clientX: box.x + x, clientY: box.y + y,
+      }));
+    fire('pointerdown', a.from[0], a.from[1]);
+    fire('pointerup', a.to[0], a.to[1]);
+  }, { pointerType, from, to });
+}
+
+async function addRow(page: Page, text: string) {
   await page.clock.setFixedTime(NOW);
   await page.goto('/almanac/');
-  await capture(page, '!water plants');
+  await capture(page, `!${text}`);
   await page.keyboard.press('Enter');
-  const row = page.getByTestId('commitment').filter({ hasText: 'water plants' });
+  const row = page.getByTestId('commitment').filter({ hasText: text });
   await expect(row).toBeVisible();
-  const swipe = async (from: number, to: number) => {
-    const box = (await row.boundingBox())!;
-    const y = box.y + box.height / 2;
-    await page.mouse.move(box.x + from, y);
-    await page.mouse.down();
-    await page.mouse.move(box.x + to, y, { steps: 5 });
-    await page.mouse.up();
-  };
-  await swipe(250, 60);
+  return row;
+}
+
+test('swiping right with a finger keeps, swiping left opens Move', async ({ page }) => {
+  const row = await addRow(page, 'water plants');
+  await gesture(row, 'touch', [250, 20], [60, 20]);
   await expect(page.getByRole('dialog', { name: 'Move commitment' })).toBeVisible();
   await page.getByRole('button', { name: 'Cancel' }).click();
-  await swipe(40, 250);
+  await gesture(row, 'touch', [40, 20], [250, 20]);
   await expect(row).toHaveCount(0);
+});
+
+test('taps, vertical drags, short drags and mouse drags leave the commitment open', async ({ page }) => {
+  const row = await addRow(page, 'sort mail');
+  await gesture(row, 'touch', [100, 20], [100, 20]); // tap
+  await gesture(row, 'touch', [100, 10], [190, 120]); // 90 px across but mostly vertical
+  await gesture(row, 'touch', [100, 20], [170, 20]); // 70 px, under the threshold
+  await gesture(row, 'touch', [200, 20], [130, 20]); // 70 px left
+  await gesture(row, 'mouse', [40, 20], [160, 20]); // 120 px mouse drag
+  await gesture(row, 'pen', [160, 20], [40, 20]);
+  await expect(page.getByRole('dialog', { name: 'Move commitment' })).toHaveCount(0);
+  await expect(row).toBeVisible();
+  await expect(row).toContainText('Due Today');
+  await expect(row.getByRole('button', { name: 'Kept' })).toBeVisible();
 });
