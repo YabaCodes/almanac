@@ -30,19 +30,7 @@ export function SettingsScreen() {
   const [error, setError] = useState('');
   const fileInput = useRef<HTMLInputElement>(null);
 
-  async function doExport() {
-    setError('');
-    const blob = await exportBackup();
-    const name = `almanac-backup-${localDay(new Date(), currentTz(), rollover)}.json`;
-    const file = new File([blob], name, { type: 'application/json' });
-    if (navigator.canShare?.({ files: [file] })) {
-      try {
-        await navigator.share({ files: [file] });
-      } catch (err) {
-        if (!(err instanceof DOMException && err.name === 'AbortError')) setError("Couldn't export the backup.");
-      }
-      return;
-    }
+  function download(blob: Blob, name: string) {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -51,6 +39,29 @@ export function SettingsScreen() {
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  }
+
+  async function doExport() {
+    setError('');
+    try {
+      const blob = await exportBackup();
+      const name = `almanac-backup-${localDay(new Date(), currentTz(), rollover)}.json`;
+      const file = new File([blob], name, { type: 'application/json' });
+      if (navigator.canShare?.({ files: [file] })) {
+        try {
+          await navigator.share({ files: [file] });
+          return;
+        } catch (err) {
+          if (err instanceof DOMException && err.name === 'AbortError') return; // the share sheet was closed
+          // NotAllowedError (Safari: the tap's permission ran out while the backup was built) or any
+          // other share failure: save the file as a download instead.
+        }
+      }
+      download(blob, name);
+    } catch (err) {
+      console.error('Almanac export failed', err);
+      setError("Couldn't export the backup.");
+    }
   }
 
   function clearPicker() {

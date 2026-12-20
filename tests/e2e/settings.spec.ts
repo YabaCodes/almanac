@@ -9,6 +9,50 @@ test('export downloads a dated backup', async ({ page }) => {
   expect((await download).suggestedFilename()).toBe('almanac-backup-2027-01-05.json');
 });
 
+/** A share sheet that can take files, answering every share with `outcome` (a DOMException name). */
+async function fakeShare(page: import('@playwright/test').Page, outcome: 'NotAllowedError' | 'AbortError' | 'DataError') {
+  await page.addInitScript((name) => {
+    Object.defineProperty(navigator, 'canShare', { configurable: true, value: () => true });
+    Object.defineProperty(navigator, 'share', {
+      configurable: true, value: () => Promise.reject(new DOMException('share failed', name)),
+    });
+  }, outcome);
+}
+
+test.describe('export when the share sheet fails', () => {
+  for (const outcome of ['NotAllowedError', 'DataError'] as const) {
+    test(`${outcome} falls back to a download`, async ({ page }) => {
+      await page.clock.setFixedTime(new Date('2027-01-05T04:00:00Z'));
+      await fakeShare(page, outcome);
+      await page.goto('/almanac/#/settings');
+      const download = page.waitForEvent('download', { timeout: 5000 });
+      await page.getByRole('button', { name: 'Export backup' }).click();
+      expect((await download).suggestedFilename()).toBe('almanac-backup-2027-01-05.json');
+      await expect(page.getByRole('alert')).toHaveCount(0);
+    });
+  }
+
+  test('closing the share sheet does nothing', async ({ page }) => {
+    await fakeShare(page, 'AbortError');
+    await page.goto('/almanac/#/settings');
+    let downloads = 0;
+    page.on('download', () => { downloads++; });
+    await page.getByRole('button', { name: 'Export backup' }).click();
+    await page.waitForTimeout(500);
+    expect(downloads).toBe(0);
+    await expect(page.getByRole('alert')).toHaveCount(0);
+  });
+});
+
+test('an export that fails says so', async ({ page }) => {
+  await page.addInitScript(() => {
+    (window as unknown as { File: unknown }).File = function File() { throw new Error('no files here'); };
+  });
+  await page.goto('/almanac/#/settings');
+  await page.getByRole('button', { name: 'Export backup' }).click();
+  await expect(page.getByRole('alert')).toHaveText("Couldn't export the backup.");
+});
+
 test('day-ends-at defaults to 04:00 and is saved', async ({ page }) => {
   await page.goto('/almanac/#/settings');
   const select = page.getByLabel('Day ends at');
