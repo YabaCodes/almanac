@@ -13,7 +13,7 @@ import {
   createClient, isAuthError, isAuthRetryableFetchError, isAuthWeakPasswordError,
   type AuthError, type Session, type SupabaseClient,
 } from '@supabase/supabase-js';
-import { db as defaultDb, HELD_PREFIX, type AlmanacDB, type TableName } from '../data/db';
+import { db as defaultDb, HELD_PREFIX, restoreGeneration, type AlmanacDB, type TableName } from '../data/db';
 import { healDuplicateChecks, subscribeWrites } from '../data/repo';
 import type { Entry } from '../domain/types';
 import { fromRow, SYNC_TABLES, toRow, type LocalRow } from './mapping';
@@ -48,6 +48,19 @@ export function toMicros(ts: string): number {
 /** The pull's lower bound: the cursor minus the look-back, as an ISO string. */
 function lookback(cursor: string): string {
   return new Date(Math.floor(toMicros(cursor) / 1000) - LOOKBACK_MS).toISOString();
+}
+
+/** A backup was restored while this sync ran: what it fetched or sent describes rows that are gone. */
+export class RestoredDuringSync extends Error {
+  constructor() {
+    super('A backup was restored during this sync');
+    this.name = 'RestoredDuringSync';
+  }
+}
+
+/** Throws if a restore committed since `gen` was read. Call inside the transaction that would write. */
+async function assertNotRestored(database: AlmanacDB, gen: number): Promise<void> {
+  if ((await restoreGeneration(database)) !== gen) throw new RestoredDuringSync();
 }
 
 async function readCursor(database: AlmanacDB, key: string): Promise<string | null> {
@@ -96,6 +109,7 @@ async function pushChunk(
  * again until a later local edit queues a newer item; once accepted, the hold is cleared.
  */
 export async function pushOutbox(database: AlmanacDB, remote: Remote): Promise<number> {
+  const gen = await restoreGeneration(database);
   const last = await database.outbox.orderBy('seq').last();
   if (last?.seq === undefined) return 0;
   const maxSeq = last.seq;
@@ -134,6 +148,8 @@ export async function pushOutbox(database: AlmanacDB, remote: Remote): Promise<n
   }
   // Only what this push covered: items queued while it ran have larger seq numbers and stay.
   await database.transaction('rw', [database.outbox, database.meta], async () => {
+    // A restore meanwhile replaced the outbox: keep what it queued and record no holds for old rows.
+    await assertNotRestored(database, gen);
     const done = items.filter((i) => !keep.has(heldKey(i.table, i.rowId))).map((i) => i.seq!);
     await database.outbox.bulkDelete(done);
     await database.meta.bulkDelete(release);
@@ -160,9 +176,12 @@ function alreadyHas(local: LocalRow, remote: LocalRow): boolean {
   return Object.entries(remote).every(([k, v]) => sameValue(v, l[k]));
 }
 
-/** Applies one page in one transaction and moves the cursor forward. Returns the rows written. */
+/**
+ * Applies one page in one transaction and moves the cursor forward. Returns the rows written.
+ * If a restore committed since `gen` was read, nothing is applied and no cursor is written.
+ */
 async function applyPage(
-  database: AlmanacDB, table: TableName, rows: Record<string, unknown>[],
+  database: AlmanacDB, table: TableName, rows: Record<string, unknown>[], gen: number,
 ): Promise<number> {
   const lastSeen = rows[rows.length - 1].synced_at;
   if (typeof lastSeen !== 'string' || Number.isNaN(toMicros(lastSeen))) {
@@ -172,6 +191,7 @@ async function applyPage(
   const store = database.table<LocalRow, string>(table);
   const key = `cursor:${table}`;
   return database.transaction('rw', [store, database.outbox, database.meta], async () => {
+    await assertNotRestored(database, gen);
     const locals = await store.bulkGet(incoming.map((r) => r.id));
     // Newer or equal wins: on a tie the server's version is the one every device converges on.
     const changed = incoming.filter((r, i) => {
@@ -225,6 +245,7 @@ function nextSince(rows: Record<string, unknown>[]): string {
 
 /** Pulls every table from its cursor, page by page. Returns how many local rows changed. */
 export async function pullAll(database: AlmanacDB, remote: Remote, pageSize = PAGE_SIZE): Promise<number> {
+  const gen = await restoreGeneration(database);
   let applied = 0;
   for (const table of SYNC_TABLES) {
     const saved = await readCursor(database, `cursor:${table}`);
@@ -232,7 +253,7 @@ export async function pullAll(database: AlmanacDB, remote: Remote, pageSize = PA
     for (;;) {
       const rows = await remote.pull(table, since, pageSize);
       if (rows.length === 0) break;
-      applied += await applyPage(database, table, rows);
+      applied += await applyPage(database, table, rows, gen);
       if (rows.length < pageSize) break;
       since = nextSince(rows);
     }

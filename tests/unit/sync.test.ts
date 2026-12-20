@@ -201,6 +201,54 @@ test('after a restore the next sync pulls everything, so rows changed elsewhere 
   expect(remote.rows('entries').find((r) => r.id === e1.id)).toMatchObject({ text: 'v2', tags: ['kept'] });
 });
 
+test('a restore that lands while a pull is on the wire does not leave the device behind the server', async () => {
+  const e = await createEntry({ type: 'note', text: 'v1' }, T('09:00'), dbA);
+  await pushOutbox(dbA, remote); await pullAll(dbA, remote);
+  const backup = await (await exportBackup(dbA)).text(); // the backup holds v1
+  await updateEntry(e.id, { text: 'v2' }, T('10:00'), dbA);
+  await pushOutbox(dbA, remote); // server: v2
+  remote.advanceClock(10 * 60_000);
+  await createEntry({ type: 'note', text: 'x' }, T('11:00'), dbA);
+  await pushOutbox(dbA, remote); await pullAll(dbA, remote); // the cursor is now well past v2
+  remote.advanceClock(10 * 60_000);
+  await createEntry({ type: 'note', text: 'other' }, T('12:00'), dbA);
+  await pushOutbox(dbA, remote);
+
+  // A sync's pull is on the wire when the user confirms Replace.
+  const racing = {
+    push: remote.push.bind(remote),
+    pull: async (...args: Parameters<FakeRemote['pull']>) => {
+      const rows = await remote.pull(...args);
+      if (args[0] === 'entries') await restoreBackup(backup, dbA);
+      return rows;
+    },
+  };
+  await expect(pullAll(dbA, racing)).rejects.toThrow(/restored/i);
+  expect(await dbA.meta.get('cursor:entries')).toBeUndefined(); // the stale page wrote no cursor
+  expect((await dbA.entries.get(e.id))!.text).toBe('v1'); // nor any rows
+
+  // The next ordinary sync brings the device back to the server's newer version.
+  await pushOutbox(dbA, remote); await pullAll(dbA, remote);
+  expect((await dbA.entries.get(e.id))!.text).toBe('v2');
+  expect(remote.rows('entries').find((r) => r.id === e.id)!.text).toBe('v2');
+});
+
+test('a restore that lands while a push is on the wire keeps the restored outbox and records no holds', async () => {
+  await createEntry({ type: 'note', text: 'kept' }, T('09:00'), dbA);
+  const backup = await (await exportBackup(dbA)).text();
+  await createEntry({ type: 'note', text: 'poison' }, T('09:01'), dbA);
+  remote.rejectRow = (_t, r) => r.text === 'poison';
+  const release = remote.blockNextPush();
+  const pushing = pushOutbox(dbA, remote);
+  await new Promise((r) => setTimeout(r, 10)); // the push has read the outbox and is waiting
+  await restoreBackup(backup, dbA);
+  const restored = (await dbA.outbox.toArray()).map((o) => o.seq);
+  release();
+  await expect(pushing).rejects.toThrow(/restored/i);
+  expect(await heldRows(dbA)).toEqual([]);
+  expect((await dbA.outbox.toArray()).map((o) => o.seq)).toEqual(restored);
+});
+
 // ---------- last writer wins ----------
 
 test.each([['A first'], ['B first']])('later edit wins on both devices (%s)', async (order) => {

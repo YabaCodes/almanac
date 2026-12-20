@@ -1,5 +1,7 @@
 /** Export and all-or-nothing restore. Validation finishes before anything is written. */
-import { db as defaultDb, HELD_PREFIX, type AlmanacDB, type OutboxItem, type TableName } from './db';
+import {
+  db as defaultDb, HELD_PREFIX, RESTORE_GEN_KEY, restoreGeneration, type AlmanacDB, type OutboxItem, type TableName,
+} from './db';
 import { notifyWrites } from './repo';
 import { APP_VERSION } from '../version';
 
@@ -135,6 +137,8 @@ export async function restoreBackup(
     await database.meta.where('key').startsWith('cursor:').delete();
     await database.meta.where('key').startsWith(HELD_PREFIX).delete();
     await database.meta.delete('lastSyncedAt');
+    // A sync already running fetched data for the rows replaced here: this tells it to drop that.
+    await database.meta.put({ key: RESTORE_GEN_KEY, value: (await restoreGeneration(database)) + 1 });
     for (const t of TABLES) {
       await database[t].clear();
       await (database[t] as unknown as { bulkPut(rows: Row[]): Promise<unknown> }).bulkPut(tables[t]);

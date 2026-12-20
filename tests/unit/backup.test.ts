@@ -138,7 +138,17 @@ test('a restore forgets the sync position, so the next sync pulls everything aga
     { key: 'sync-held:entries:old', value: { seq: 1, code: '23514' } }, { key: 'rolloverHour', value: 2 },
   ]);
   await restoreBackup(wrap({ entries: [goodEntry], habits: [], habitSchedules: [] }), testDb);
-  expect((await testDb.meta.toArray()).map((m) => m.key)).toEqual(['rolloverHour']);
+  expect((await testDb.meta.toArray()).map((m) => m.key)).toEqual(['restore-gen', 'rolloverHour']);
+});
+
+test('each restore bumps the restore generation, so a sync already running drops what it fetched', async () => {
+  expect(await testDb.meta.get('restore-gen')).toBeUndefined();
+  await restoreBackup(wrap({ entries: [], habits: [], habitSchedules: [] }), testDb);
+  expect((await testDb.meta.get('restore-gen'))!.value).toBe(1);
+  await restoreBackup(wrap({ entries: [], habits: [], habitSchedules: [] }), testDb);
+  expect((await testDb.meta.get('restore-gen'))!.value).toBe(2);
+  await expect(restoreBackup('{not json', testDb)).rejects.toBeInstanceOf(BackupError);
+  expect((await testDb.meta.get('restore-gen'))!.value).toBe(2);
 });
 
 test('a refused restore keeps the sync position too', async () => {
