@@ -1,7 +1,7 @@
 import { beforeEach, expect, test } from 'vitest';
 import { AlmanacDB } from '../../src/data/db';
 import { createEntry, saveWeeklyReview } from '../../src/data/repo';
-import { resurfaceFor, reviewHighlights, reviewWeekDue, weekStartOf } from '../../src/domain/review';
+import { resurfaceFor, reviewCommitments, reviewHighlights, reviewWeekDue, weekStartOf } from '../../src/domain/review';
 import type { Entry } from '../../src/domain/types';
 
 let n = 0;
@@ -73,6 +73,15 @@ test('reviewHighlights picks up to four live moments with photos from the week, 
     .toEqual([sat, thu, tueEvening, tueMorning]);
   expect(reviewHighlights([noPhoto, mon])).toEqual([mon]);
   expect(reviewHighlights([noPhoto, deleted])).toEqual([]);
+});
+
+test('reviewCommitments: on its own Sunday the review leaves out what is due that Sunday; on Monday it is overdue and in', () => {
+  const c = (dueDay: string, status = 'open') =>
+    e({ type: 'commitment', day: '2026-12-21', extra: { to: 'self', dueDay, status, closedOn: null } });
+  const early = c('2026-12-10'), sat = c('2026-12-26'), sun = c('2026-12-27'), mon = c('2026-12-28'), kept = c('2026-12-24', 'kept');
+  const all = [sun, mon, kept, sat, early];
+  expect(reviewCommitments(all, '2026-12-21', '2026-12-27')).toEqual([early, sat]);
+  expect(reviewCommitments(all, '2026-12-21', '2026-12-28')).toEqual([early, sat, sun]);
 });
 
 let testDb: AlmanacDB;

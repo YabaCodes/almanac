@@ -74,9 +74,11 @@ test("the review shows the week's moments with photos between the tiles and the 
   await expect(highlights.getByRole('button')).toHaveCount(1);
   const thumb = highlights.getByRole('button', { name: 'Open photo from Tue 22 Dec' });
   await expect(thumb.locator('img')).toBeVisible();
-  const y = async (l: ReturnType<Page['locator']>) => (await l.boundingBox())!.y;
-  expect(await y(sheet.getByRole('list', { name: 'The week' }))).toBeLessThan(await y(highlights));
-  expect(await y(highlights)).toBeLessThan(await y(sheet.getByLabel('What went well?')));
+  // Measured together: the sheet may still be sliding up.
+  const tops = await sheet.evaluate((el) => ['[aria-label="The week"]', '[aria-label="Moments with photos"]', '#review-wentWell']
+    .map((sel) => el.querySelector(sel)!.getBoundingClientRect().top));
+  expect(tops[0]).toBeLessThan(tops[1]);
+  expect(tops[1]).toBeLessThan(tops[2]);
 
   await thumb.click();
   const viewer = page.getByRole('dialog', { name: 'Photo' });
@@ -84,6 +86,23 @@ test("the review shows the week's moments with photos between the tiles and the 
   await page.keyboard.press('Escape');
   await expect(viewer).toHaveCount(0);
   await expect(sheet).toBeVisible();
+});
+
+test('a review saved on its own Sunday leaves the commitments due that Sunday on Today', async ({ page }) => {
+  await seed(page);
+  await at(page, SUNDAY);
+  await capture(page, '!water plants');
+  const row = page.getByTestId('commitment').filter({ hasText: 'water plants' });
+  await expect(row).toContainText('Due Today');
+  await page.getByRole('button', { name: /Weekly review/ }).click();
+  const sheet = page.getByRole('dialog', { name: 'Weekly review' });
+  await expect(sheet.getByText('call mum')).toBeVisible(); // overdue since last Sunday: asked about
+  await expect(sheet.getByText('water plants')).toHaveCount(0); // due today: not overdue yet
+  await sheet.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /Weekly review/ })).toHaveCount(0);
+  await expect(row).toContainText('Due Today');
+  await expect(page.getByTestId('commitment')).toHaveCount(1); // call mum went to Monday
 });
 
 test('Release closes the commitment; Cancel saves nothing', async ({ page }) => {

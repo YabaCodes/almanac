@@ -123,7 +123,7 @@ export function DayScreen({ day, today }: { day: string; today: string }) {
         </div>
       )}
 
-      {dueWeek !== null && <WeeklyReviewCard weekStart={dueWeek} />}
+      {dueWeek !== null && <WeeklyReviewCard weekStart={dueWeek} today={today} />}
 
       {ready && isToday && shown.length === 0 && (habits ?? []).length === 0 && (
         <section class="card empty-card">

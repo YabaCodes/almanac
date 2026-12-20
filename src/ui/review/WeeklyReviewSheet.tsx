@@ -2,8 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useRef, useState } from 'preact/hooks';
 import { allSchedules, entriesBetween, listCommitments, listHabits, saveWeeklyReview } from '../../data/repo';
 import { addDays, formatDay, weekdayName } from '../../domain/day';
-import { commitmentsFor } from '../../domain/commitments';
-import { reviewHighlights } from '../../domain/review';
+import { reviewCommitments, reviewHighlights } from '../../domain/review';
 import { dayFraction, tileStep } from '../../domain/scoring';
 import { ConfirmDialog } from '../common/ConfirmDialog';
 import { Sheet } from '../common/Sheet';
@@ -18,8 +17,8 @@ const PROMPTS = [
 ] as const;
 
 /** `onTyped` hears whether any answer holds text, after every keystroke. */
-function ReviewForm({ weekStart, onClose, onTyped }: {
-  weekStart: string; onClose: () => void; onTyped: (typed: boolean) => void;
+function ReviewForm({ weekStart, today, onClose, onTyped }: {
+  weekStart: string; today: string; onClose: () => void; onTyped: (typed: boolean) => void;
 }) {
   const sunday = addDays(weekStart, 6);
   // Archived habits keep their colours on past days, like Year and Month.
@@ -32,7 +31,7 @@ function ReviewForm({ weekStart, onClose, onTyped }: {
   const [saving, setSaving] = useState(false);
   const [viewing, setViewing] = useState<PhotoRef | null>(null);
 
-  const open = commitmentsFor(all ?? [], sunday, sunday);
+  const open = reviewCommitments(all ?? [], weekStart, today);
   const highlights = reviewHighlights(week ?? []);
   const days = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
 
@@ -134,7 +133,9 @@ function ReviewForm({ weekStart, onClose, onTyped }: {
  * The review sheet. Escape or the close button ask before throwing typed answers away; Cancel and Save close it
  * at once.
  */
-export function WeeklyReviewSheet({ weekStart, open, onClose }: { weekStart: string; open: boolean; onClose: () => void }) {
+export function WeeklyReviewSheet({ weekStart, today, open, onClose }: {
+  weekStart: string; today: string; open: boolean; onClose: () => void;
+}) {
   const typed = useRef(false);
   const [confirming, setConfirming] = useState(false);
   const close = () => {
@@ -145,7 +146,7 @@ export function WeeklyReviewSheet({ weekStart, open, onClose }: { weekStart: str
   return (
     <>
       <Sheet open={open} onClose={() => (typed.current ? setConfirming(true) : close())} title="Weekly review" dismissOnBackdrop={false}>
-        <ReviewForm weekStart={weekStart} onClose={close} onTyped={(t) => { typed.current = t; }} />
+        <ReviewForm weekStart={weekStart} today={today} onClose={close} onTyped={(t) => { typed.current = t; }} />
       </Sheet>
       <ConfirmDialog
         open={confirming} message="Discard your answers?" confirmLabel="Discard" cancelLabel="Keep editing"

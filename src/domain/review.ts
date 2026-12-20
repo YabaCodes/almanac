@@ -1,4 +1,5 @@
 /** The weekly review and the resurfaced moment: which week is due, which old moment to show. Pure. */
+import { commitmentOf, commitmentsFor } from './commitments';
 import { addDays, parseDay, weekday } from './day';
 import type { Entry } from './types';
 
@@ -23,6 +24,16 @@ export function reviewWeekDue(today: string, reviews: Entry[]): string | null {
     return r.type === 'review' && r.deletedAt === null && x.period === 'week' && x.weekStart === start;
   });
   return done ? null : start;
+}
+
+/**
+ * The open commitments a weekly review asks about (carry forward or release): those due by the week's Sunday.
+ * Saved on that Sunday itself, the ones due that day are left out: they are not overdue yet and stay on Today.
+ */
+export function reviewCommitments(commitments: Entry[], weekStart: string, today: string): Entry[] {
+  const sunday = addDays(weekStart, 6);
+  const due = commitmentsFor(commitments, sunday, sunday);
+  return today <= sunday ? due.filter((c) => commitmentOf(c)!.dueDay < sunday) : due;
 }
 
 /** The weekly review's highlights: up to `limit` live moments with photos, newest first (by day, then time). */
