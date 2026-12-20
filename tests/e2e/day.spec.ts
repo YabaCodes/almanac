@@ -33,18 +33,31 @@ function backdateSchedules(page: Page, from: string): Promise<void> {
   }), from);
 }
 
-test('an earlier day can be ticked without touching today', async ({ page }) => {
+/** A day's cell in its own month's view. */
+async function monthCell(page: Page, day: string) {
+  await page.goto(`/almanac/#/month/${day.slice(0, 7)}`);
+  return page.locator(`[data-day="${day}"][data-in-month="true"]`);
+}
+
+test('an earlier day can be ticked without touching today: its Month cell changes, today\'s does not', async ({ page }) => {
   await createHabitViaUi(page, 'Train');
   await backdateSchedules(page, iso(-30));
   const y = iso(-1);
+  const t = iso(0);
   await page.goto(`/almanac/#/day/${y}`);
   await page.reload(); // the schedule was edited behind the app's back
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(longDate(y));
+  await expect(page.getByRole('button', { name: /^Train: not done/ })).toBeVisible();
   await expect(page.getByRole('link', { name: `Back to ${monthName(y)}` })).toBeVisible();
+  await expect(await monthCell(page, y)).toHaveAttribute('data-step', '0');
+  await expect(await monthCell(page, t)).toHaveAttribute('data-step', '0');
+  await page.goto(`/almanac/#/day/${y}`);
   await page.getByRole('button', { name: /^Train: not done/ }).click();
   await expect(page.getByRole('button', { name: /^Train: done/ })).toBeVisible();
   await page.goto('/almanac/#/today');
   await expect(page.getByRole('button', { name: /^Train: not done/ })).toBeVisible();
+  await expect(await monthCell(page, y)).toHaveAttribute('data-step', '4');
+  await expect(await monthCell(page, t)).toHaveAttribute('data-step', '0');
 });
 
 test("every day route links back to its month, today's date opened from Month too; the Today tab has no link", async ({ page }) => {
