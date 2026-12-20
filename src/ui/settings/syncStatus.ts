@@ -11,3 +11,9 @@ export function lastSyncedText(iso: string | null, now: Date, tz: string): strin
   if (hours < 24) return `Last synced ${hours} ${hours === 1 ? 'hour' : 'hours'} ago`;
   return `Last synced on ${formatDay(localDay(new Date(then), tz, 0), 'short')}`;
 }
+
+/** "1 item couldn't sync" while the server refuses rows; null when none are held. */
+export function heldText(n: number): string | null {
+  if (n <= 0) return null;
+  return `${n} ${n === 1 ? 'item' : 'items'} couldn't sync`;
+}

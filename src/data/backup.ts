@@ -1,5 +1,5 @@
 /** Export and all-or-nothing restore. Validation finishes before anything is written. */
-import { db as defaultDb, type AlmanacDB, type OutboxItem, type TableName } from './db';
+import { db as defaultDb, HELD_PREFIX, type AlmanacDB, type OutboxItem, type TableName } from './db';
 import { notifyWrites } from './repo';
 import { APP_VERSION } from '../version';
 
@@ -16,8 +16,10 @@ export class BackupError extends Error {
 
 const TABLES: TableName[] = ['entries', 'habits', 'habitSchedules'];
 const ENTRY_TYPES = ['habit_check', 'moment', 'commitment', 'milestone', 'trip', 'note', 'review'];
+const HABIT_KINDS = ['done', 'count', 'minutes'];
 const RULE_TYPES = ['daily', 'weekdays', 'perWeek', 'none'];
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const TIMESTAMPS = ['createdAt', 'updatedAt', 'deletedAt', 'archivedAt'];
 
 type Row = Record<string, unknown>;
 const isObj = (v: unknown): v is Row => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -25,28 +27,54 @@ const isStr = (v: unknown): v is string => typeof v === 'string';
 const isStrOrNull = (v: unknown): boolean => v === null || isStr(v);
 const isNumOrNull = (v: unknown): boolean => v === null || (typeof v === 'number' && Number.isFinite(v));
 const isStrArr = (v: unknown): boolean => Array.isArray(v) && v.every(isStr);
-const isDay = (v: unknown): boolean => isStr(v) && DAY.test(v);
+
+/** A real calendar date `YYYY-MM-DD` from year 1 on (the server refuses 2027-02-30 and year 0). */
+function isDay(v: unknown): boolean {
+  if (!isStr(v) || !DAY.test(v)) return false;
+  const [y, m, d] = v.split('-').map(Number);
+  const date = new Date(0);
+  date.setUTCFullYear(y, m - 1, d);
+  return y >= 1 && date.getUTCFullYear() === y && date.getUTCMonth() === m - 1 && date.getUTCDate() === d;
+}
+
+/** A parseable instant in years 1–9999, which `toISOString()` writes as `YYYY-…Z`. */
+function isInstant(v: unknown): boolean {
+  if (!isStr(v)) return false;
+  const t = Date.parse(v);
+  if (Number.isNaN(t)) return false;
+  const iso = new Date(t).toISOString();
+  return /^\d{4}-/.test(iso) && !iso.startsWith('0000');
+}
+const isInstantOrNull = (v: unknown): boolean => v === null || isInstant(v);
+
+/** Postgres text and jsonb cannot hold U+0000, so a row carrying it could never sync. */
+function hasNul(v: unknown): boolean {
+  if (typeof v === 'string') return v.includes('\u0000');
+  if (Array.isArray(v)) return v.some(hasNul);
+  if (isObj(v)) return Object.entries(v).some(([k, x]) => k.includes('\u0000') || hasNul(x));
+  return false;
+}
 
 function validEntry(r: Row): boolean {
   return isStr(r.id) && r.id !== '' && isStr(r.type) && ENTRY_TYPES.includes(r.type) && isDay(r.day)
     && isStr(r.tz) && isStr(r.text)
     && isStrArr(r.tags) && isStrArr(r.people) && isStrArr(r.photoIds) && isStrArr(r.goalIds)
-    && isStr(r.createdAt) && isStr(r.updatedAt) && isStrOrNull(r.deletedAt)
+    && isInstant(r.createdAt) && isInstant(r.updatedAt) && isInstantOrNull(r.deletedAt)
     && isStrOrNull(r.time) && isStrOrNull(r.habitId) && isNumOrNull(r.value)
     && isObj(r.extra) && (r.place === null || isObj(r.place));
 }
 
 function validHabit(r: Row): boolean {
-  return isStr(r.id) && r.id !== '' && isStr(r.name) && isStr(r.icon) && isStr(r.kind)
+  return isStr(r.id) && r.id !== '' && isStr(r.name) && isStr(r.icon) && isStr(r.kind) && HABIT_KINDS.includes(r.kind)
     && typeof r.sort === 'number' && Number.isFinite(r.sort)
-    && isStr(r.createdAt) && isStr(r.updatedAt) && isStrOrNull(r.deletedAt) && isStrOrNull(r.archivedAt)
+    && isInstant(r.createdAt) && isInstant(r.updatedAt) && isInstantOrNull(r.deletedAt) && isInstantOrNull(r.archivedAt)
     && isNumOrNull(r.target) && isStrOrNull(r.unit) && isStrOrNull(r.color);
 }
 
 function validSchedule(r: Row): boolean {
   return isStr(r.id) && r.id !== '' && isStr(r.habitId) && isDay(r.effectiveFrom)
     && isObj(r.rule) && isStr(r.rule.type) && RULE_TYPES.includes(r.rule.type)
-    && isStr(r.createdAt) && isStr(r.updatedAt) && isStrOrNull(r.deletedAt);
+    && isInstant(r.createdAt) && isInstant(r.updatedAt) && isInstantOrNull(r.deletedAt);
 }
 
 const VALIDATORS: Record<TableName, (r: Row) => boolean> = {
@@ -77,11 +105,18 @@ function parse(text: string): Record<TableName, Row[]> {
     if (!Array.isArray(rows)) throw new BackupError('invalid-row');
     const ids = new Set<string>();
     for (const r of rows) {
-      if (!isObj(r) || !VALIDATORS[t](r) || ids.has(r.id as string)) throw new BackupError('invalid-row');
+      if (!isObj(r) || !VALIDATORS[t](r) || hasNul(r) || ids.has(r.id as string)) throw new BackupError('invalid-row');
       ids.add(r.id as string);
     }
-    out[t] = rows as Row[];
+    out[t] = (rows as Row[]).map(normalise);
   }
+  return out;
+}
+
+/** Timestamps in the app's own `toISOString()` form, which sync and `stamp()` compare as strings. */
+function normalise(r: Row): Row {
+  const out = { ...r };
+  for (const f of TIMESTAMPS) if (isStr(out[f])) out[f] = new Date(out[f] as string).toISOString();
   return out;
 }
 
@@ -91,9 +126,15 @@ export async function restoreBackup(
   const text = typeof source === 'string' ? source : await source.text();
   const tables = parse(text);
   const at = new Date().toISOString();
-  await database.transaction('rw', [database.entries, database.habits, database.habitSchedules, database.outbox], async () => {
+  const stores = [database.entries, database.habits, database.habitSchedules, database.outbox, database.meta];
+  await database.transaction('rw', stores, async () => {
     // Pending items describe rows that are about to be replaced; every restored row is queued afresh below.
     await database.outbox.clear();
+    // The sync position described the replaced rows: forget it, so the next sync pulls everything and
+    // last-writer-wins brings back whatever changed elsewhere after this backup was made.
+    await database.meta.where('key').startsWith('cursor:').delete();
+    await database.meta.where('key').startsWith(HELD_PREFIX).delete();
+    await database.meta.delete('lastSyncedAt');
     for (const t of TABLES) {
       await database[t].clear();
       await (database[t] as unknown as { bulkPut(rows: Row[]): Promise<unknown> }).bulkPut(tables[t]);

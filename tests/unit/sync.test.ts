@@ -1,4 +1,5 @@
 import { beforeEach, expect, test } from 'vitest';
+import { exportBackup, restoreBackup } from '../../src/data/backup';
 import { AlmanacDB } from '../../src/data/db';
 import {
   createEntry, healDuplicateChecks, saveHabit, setHabitValue, softDeleteEntry, subscribeWrites, updateEntry,
@@ -6,6 +7,7 @@ import {
 import type { Entry, Habit, HabitSchedule } from '../../src/domain/types';
 import { pullAll, pushOutbox, resetCursors } from '../../src/sync/engine';
 import { fromRow, toRow } from '../../src/sync/mapping';
+import { toRemoteError } from '../../src/sync/remote';
 import { FakeRemote, micros, pgTimestamp, USER_ID } from './fakeRemote';
 
 let dbA: AlmanacDB;
@@ -102,6 +104,101 @@ test('a failed push keeps the whole outbox', async () => {
 test('an empty outbox pushes nothing', async () => {
   expect(await pushOutbox(dbA, remote)).toBe(0);
   expect(remote.pushCalls).toBe(0);
+});
+
+// ---------- rows the server refuses ----------
+
+const heldRows = async (d: AlmanacDB) =>
+  (await d.meta.where('key').startsWith('sync-held:').toArray()).map((m) => [m.key, m.value]);
+
+test('a row the server refuses is held, and the rest still reach the server', async () => {
+  await createEntry({ type: 'note', text: 'good' }, T('09:00'), dbA);
+  const bad = await createEntry({ type: 'note', text: 'poison' }, T('09:01'), dbA);
+  remote.rejectRow = (_t, r) => r.text === 'poison';
+  expect(await pushOutbox(dbA, remote)).toBe(1);
+  expect(remote.rows('entries').map((r) => r.text)).toEqual(['good']);
+  const left = await dbA.outbox.toArray();
+  expect(left.map((o) => o.rowId)).toEqual([bad.id]);
+  expect(await heldRows(dbA)).toEqual([[`sync-held:entries:${bad.id}`, { seq: left[0].seq, code: '23514' }]]);
+
+  const calls = remote.pushCalls;
+  expect(await pushOutbox(dbA, remote)).toBe(0); // held and unchanged: not sent again
+  expect(remote.pushCalls).toBe(calls);
+});
+
+test('a later edit of a held row is pushed and clears the hold', async () => {
+  const bad = await createEntry({ type: 'note', text: 'poison' }, T('09:00'), dbA);
+  remote.rejectRow = (_t, r) => r.text === 'poison';
+  await pushOutbox(dbA, remote);
+  await updateEntry(bad.id, { text: 'poison again' }, T('09:01'), dbA);
+  remote.rejectRow = (_t, r) => String(r.text).startsWith('poison');
+  expect(await pushOutbox(dbA, remote)).toBe(0);
+  const newest = (await dbA.outbox.toArray()).at(-1)!.seq;
+  expect(await heldRows(dbA)).toEqual([[`sync-held:entries:${bad.id}`, { seq: newest, code: '23514' }]]); // moved forward
+
+  await updateEntry(bad.id, { text: 'fixed' }, T('09:02'), dbA);
+  expect(await pushOutbox(dbA, remote)).toBe(1);
+  expect(remote.rows('entries').map((r) => r.text)).toEqual(['fixed']);
+  expect(await heldRows(dbA)).toEqual([]);
+  expect(await dbA.outbox.count()).toBe(0);
+});
+
+test('a held row overtaken by a newer server version is released', async () => {
+  const e = await entryOnBoth('shared');
+  await updateEntry(e.id, { text: 'poison' }, T('10:00'), dbA);
+  remote.rejectRow = (_t, r) => r.text === 'poison';
+  await pushOutbox(dbA, remote);
+  expect(await heldRows(dbA)).toHaveLength(1);
+  await updateEntry(e.id, { text: 'from B, later' }, T('10:05'), dbB);
+  await pushOutbox(dbB, remote);
+  await pullAll(dbA, remote);
+  expect((await dbA.entries.get(e.id))!.text).toBe('from B, later');
+  expect(await heldRows(dbA)).toEqual([]);
+  expect(await dbA.outbox.count()).toBe(0);
+});
+
+test('a network failure during the one-by-one retry keeps the whole outbox and records no hold', async () => {
+  for (const t of ['a', 'b']) await createEntry({ type: 'note', text: t }, at, dbA);
+  let calls = 0;
+  const flaky = {
+    pull: remote.pull.bind(remote),
+    push: async (..._args: Parameters<FakeRemote['push']>) => {
+      calls++;
+      if (calls === 1) throw toRemoteError({ code: '23514', message: 'check' }, 400);
+      throw toRemoteError({ code: '', message: 'FetchError: Failed to fetch' }, 0);
+    },
+  };
+  await expect(pushOutbox(dbA, flaky)).rejects.toMatchObject({ status: 0 });
+  expect(await dbA.outbox.count()).toBe(2);
+  expect(await heldRows(dbA)).toEqual([]);
+});
+
+// ---------- restore and sync ----------
+
+test('after a restore the next sync pulls everything, so rows changed elsewhere keep their newer version', async () => {
+  const e1 = await createEntry({ type: 'note', text: 'v1' }, T('09:00'), dbA);
+  await pushOutbox(dbA, remote);
+  await pullAll(dbB, remote);
+  const backup = await exportBackup(dbB);
+  await updateEntry(e1.id, { text: 'v2' }, T('10:00'), dbA);
+  await createEntry({ type: 'note', text: 'e2' }, T('10:01'), dbA);
+  await pushOutbox(dbA, remote);
+  await pullAll(dbB, remote);
+  remote.advanceClock(60 * 60_000); // an hour later: past the five-minute look-back
+  await createEntry({ type: 'note', text: 'an hour later' }, T('11:00'), dbA);
+  await pushOutbox(dbA, remote);
+  await pullAll(dbB, remote);
+
+  await restoreBackup(backup, dbB);
+  await pushOutbox(dbB, remote);
+  await pullAll(dbB, remote);
+  expect((await dbB.entries.toArray()).map((e) => e.text).sort()).toEqual(['an hour later', 'e2', 'v2']);
+
+  await updateEntry(e1.id, { tags: ['kept'] }, T('12:00'), dbB);
+  await pushOutbox(dbB, remote);
+  await pullAll(dbA, remote);
+  for (const d of [dbA, dbB]) expect(await d.entries.get(e1.id)).toMatchObject({ text: 'v2', tags: ['kept'] });
+  expect(remote.rows('entries').find((r) => r.id === e1.id)).toMatchObject({ text: 'v2', tags: ['kept'] });
 });
 
 // ---------- last writer wins ----------

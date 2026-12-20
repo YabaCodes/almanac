@@ -9,7 +9,7 @@
  * It also rejects what PostgREST would reject: unknown columns, and user_id / synced_at sent by the client.
  */
 import type { TableName } from '../../src/data/db';
-import type { Remote } from '../../src/sync/remote';
+import { toRemoteError, type Remote } from '../../src/sync/remote';
 
 type Row = Record<string, unknown>;
 interface Stored { row: Row; synced: number; visible: boolean }
@@ -51,6 +51,8 @@ export class FakeRemote implements Remote {
   /** Thrown by the next push (or pull) once, then cleared. */
   failNextPush: unknown = null;
   failNextPull: unknown = null;
+  /** Rows matching this are refused like a CHECK violation: the whole upsert fails with HTTP 400 / 23514. */
+  rejectRow: ((table: TableName, row: Row) => boolean) | null = null;
   private frozen = false;
   private frozenStarted = false;
 
@@ -64,6 +66,11 @@ export class FakeRemote implements Remote {
     if (!this.frozen || !this.frozenStarted) this.clock += 7; // odd step so fractions vary and get trimmed
     if (this.frozen) this.frozenStarted = true;
     return this.clock;
+  }
+
+  /** Moves the server clock forward, e.g. past the pull look-back. */
+  advanceClock(ms: number): void {
+    this.clock += ms * 1000;
   }
 
   /** Holds the next push open until the returned function is called. */
@@ -103,6 +110,10 @@ export class FakeRemote implements Remote {
       const id = row.id as string;
       if (ids.has(id)) throw new Error('ON CONFLICT DO UPDATE command cannot affect row a second time');
       ids.add(id);
+    }
+    if (this.rejectRow && rows.some((r) => this.rejectRow!(table, r))) {
+      // One bad row fails the whole statement; nothing in the batch is stored.
+      throw toRemoteError({ code: '23514', message: `new row for relation "${table}" violates check constraint` }, 400);
     }
     for (const row of rows) {
       const map = this.tables[table];

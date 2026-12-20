@@ -47,6 +47,16 @@ const goodEntry = {
   createdAt: '2027-01-01T00:00:00.000Z', updatedAt: '2027-01-01T00:00:00.000Z', deletedAt: null,
 };
 const wrap = (tables: unknown) => JSON.stringify({ app: 'almanac', format: 1, tables });
+const goodHabit = {
+  id: 'h1', name: 'Run', icon: 'footprints', color: null, kind: 'done', target: null, unit: null, sort: 1,
+  archivedAt: null, createdAt: '2027-01-01T00:00:00.000Z', updatedAt: '2027-01-01T00:00:00.000Z', deletedAt: null,
+};
+const goodSchedule = {
+  id: 's1', habitId: 'h1', effectiveFrom: '2027-01-01', rule: { type: 'daily' },
+  createdAt: '2027-01-01T00:00:00.000Z', updatedAt: '2027-01-01T00:00:00.000Z', deletedAt: null,
+};
+const only = (t: 'entries' | 'habits' | 'habitSchedules', row: unknown) =>
+  wrap({ entries: [], habits: [], habitSchedules: [], [t]: [row] });
 
 test.each([
   ['{not json', 'not-json'],
@@ -58,6 +68,19 @@ test.each([
   [wrap({ entries: [goodEntry, { ...goodEntry, id: 'e2', tags: 'a' }], habits: [], habitSchedules: [] }), 'invalid-row'],
   [wrap({ entries: [goodEntry], habits: [], habitSchedules: [{ id: 's' }] }), 'invalid-row'],
   [wrap({ entries: [goodEntry], habits: 'nope', habitSchedules: [] }), 'invalid-row'],
+  [only('entries', { ...goodEntry, updatedAt: 'yesterday' }), 'invalid-row'],
+  [only('entries', { ...goodEntry, createdAt: '' }), 'invalid-row'],
+  [only('entries', { ...goodEntry, deletedAt: '2027-13-01T00:00:00Z' }), 'invalid-row'],
+  [only('entries', { ...goodEntry, day: '2027-02-30' }), 'invalid-row'],
+  [only('entries', { ...goodEntry, day: '0000-01-01' }), 'invalid-row'],
+  [only('entries', { ...goodEntry, text: 'a\u0000b' }), 'invalid-row'],
+  [only('entries', { ...goodEntry, tags: ['ok', 'x\u0000'] }), 'invalid-row'],
+  [only('entries', { ...goodEntry, extra: { deep: { note: '\u0000' } } }), 'invalid-row'],
+  [only('habits', { ...goodHabit, kind: 'weird' }), 'invalid-row'],
+  [only('habits', { ...goodHabit, archivedAt: 'soon' }), 'invalid-row'],
+  [only('habits', { ...goodHabit, name: 'Run\u0000' }), 'invalid-row'],
+  [only('habitSchedules', { ...goodSchedule, effectiveFrom: '2027-04-31' }), 'invalid-row'],
+  [only('habitSchedules', { ...goodSchedule, updatedAt: 'not a date' }), 'invalid-row'],
 ])('a bad backup changes nothing (%s)', async (input, reason) => {
   await seed();
   const before = await snapshot(testDb);
@@ -87,4 +110,39 @@ test('settings are not part of a backup', async () => {
   await setSetting('rolloverHour', 2, testDb);
   const parsed = JSON.parse(await (await exportBackup(testDb)).text());
   expect(JSON.stringify(parsed)).not.toContain('rolloverHour');
+});
+
+test('good rows of every table are accepted, with real dates such as 29 February 2028', async () => {
+  const input = wrap({ entries: [{ ...goodEntry, day: '2028-02-29' }], habits: [goodHabit], habitSchedules: [goodSchedule] });
+  expect((await restoreBackup(input, testDb)).counts).toEqual({ entries: 1, habits: 1, habitSchedules: 1 });
+});
+
+test('a restore stores timestamps in the app\'s own form', async () => {
+  const input = wrap({
+    entries: [{ ...goodEntry, createdAt: '2027-01-01T08:00:00+08:00', updatedAt: '2027-01-01T00:00:00Z', deletedAt: '2027-01-02T00:00:00.5Z' }],
+    habits: [{ ...goodHabit, archivedAt: '2027-01-03T09:00:00+09:00' }],
+    habitSchedules: [{ ...goodSchedule, updatedAt: '2027-01-01T01:00:00.123+01:00' }],
+  });
+  await restoreBackup(input, testDb);
+  expect(await testDb.entries.get('e1')).toMatchObject({
+    createdAt: '2027-01-01T00:00:00.000Z', updatedAt: '2027-01-01T00:00:00.000Z', deletedAt: '2027-01-02T00:00:00.500Z', day: '2027-01-01',
+  });
+  expect((await testDb.habits.get('h1'))!.archivedAt).toBe('2027-01-03T00:00:00.000Z');
+  expect(await testDb.habitSchedules.get('s1')).toMatchObject({ updatedAt: '2027-01-01T00:00:00.123Z', effectiveFrom: '2027-01-01' });
+});
+
+test('a restore forgets the sync position, so the next sync pulls everything again', async () => {
+  await testDb.meta.bulkPut([
+    { key: 'cursor:entries', value: '2027-01-01T00:00:00.1+00:00' }, { key: 'cursor:habits', value: 'x' },
+    { key: 'cursor:habitSchedules', value: 'x' }, { key: 'lastSyncedAt', value: '2027-01-01T00:00:00.000Z' },
+    { key: 'sync-held:entries:old', value: { seq: 1, code: '23514' } }, { key: 'rolloverHour', value: 2 },
+  ]);
+  await restoreBackup(wrap({ entries: [goodEntry], habits: [], habitSchedules: [] }), testDb);
+  expect((await testDb.meta.toArray()).map((m) => m.key)).toEqual(['rolloverHour']);
+});
+
+test('a refused restore keeps the sync position too', async () => {
+  await testDb.meta.put({ key: 'cursor:entries', value: 'x' });
+  await expect(restoreBackup(only('habits', { ...goodHabit, kind: 'weird' }), testDb)).rejects.toBeInstanceOf(BackupError);
+  expect(await testDb.meta.get('cursor:entries')).toEqual({ key: 'cursor:entries', value: 'x' });
 });

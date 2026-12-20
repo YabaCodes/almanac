@@ -97,6 +97,37 @@ test('any other failure keeps the outbox and says it will retry', async () => {
   expect(await database.outbox.count()).toBe(0);
 });
 
+async function rowFromOtherDevice(text: string): Promise<void> {
+  const other = new AlmanacDB('almanac-test-' + crypto.randomUUID());
+  await createEntry({ type: 'note', text }, at, other);
+  const { pushOutbox } = await import('../../src/sync/engine');
+  await pushOutbox(other, remote);
+}
+
+test('a refused row does not stop sync: the good row is pushed, the pull runs, the row is held', async () => {
+  await rowFromOtherDevice('from the Mac');
+  await createEntry({ type: 'note', text: 'good' }, at, database);
+  const bad = await createEntry({ type: 'note', text: 'poison' }, at, database);
+  remote.rejectRow = (_t, r) => r.text === 'poison';
+  const result = await syncNow();
+  expect(result).toMatchObject({ pushed: 1, pulled: 1 });
+  expect(getState()).toMatchObject({ phase: 'idle', message: null });
+  expect((await database.entries.toArray()).map((e) => e.text).sort()).toEqual(['from the Mac', 'good', 'poison']);
+  expect(remote.rows('entries').map((r) => r.text).sort()).toEqual(['from the Mac', 'good']);
+  expect((await database.meta.get(`sync-held:entries:${bad.id}`))!.value).toMatchObject({ code: '23514' });
+  expect((await database.outbox.toArray()).map((o) => o.rowId)).toEqual([bad.id]);
+});
+
+test('a push that fails for another reason still pulls, keeps the outbox and reports the error', async () => {
+  await rowFromOtherDevice('from the Mac');
+  await createEntry({ type: 'note', text: 'mine' }, at, database);
+  remote.failNextPush = toRemoteError({ code: '', message: 'upstream error' }, 503);
+  expect(await syncNow()).toEqual({ error: "Couldn't sync. Will retry." });
+  expect((await database.entries.toArray()).map((e) => e.text).sort()).toEqual(['from the Mac', 'mine']);
+  expect(await database.outbox.count()).toBe(1);
+  expect(await database.meta.get('lastSyncedAt')).toBeUndefined();
+});
+
 test('syncNow is single-flight', async () => {
   await createEntry({ type: 'note', text: 'a' }, at, database);
   const release = remote.blockNextPush();

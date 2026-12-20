@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { lastSyncedText } from '../../src/ui/settings/syncStatus';
+import { heldText, lastSyncedText } from '../../src/ui/settings/syncStatus';
 
 const now = new Date('2027-01-14T10:00:00Z');
 const ago = (ms: number) => new Date(now.getTime() - ms).toISOString();
@@ -19,4 +19,12 @@ test.each([
   ['not a date', 'Not synced yet'],
 ])('%s → %s', (iso, text) => {
   expect(lastSyncedText(iso, now, 'Asia/Taipei')).toBe(text);
+});
+
+test.each([
+  [0, null],
+  [1, "1 item couldn't sync"],
+  [3, "3 items couldn't sync"],
+])('%s held rows → %s', (n, text) => {
+  expect(heldText(n)).toBe(text);
 });

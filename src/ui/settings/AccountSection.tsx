@@ -1,10 +1,12 @@
+import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { db, HELD_PREFIX } from '../../data/db';
 import { currentTz } from '../../domain/day';
 import { loadSync, type SyncModule } from '../../sync';
 import { ConfirmDialog } from '../common/ConfirmDialog';
 import { showToast } from '../common/Toast';
 import { useSetting } from '../hooks';
-import { lastSyncedText } from './syncStatus';
+import { heldText, lastSyncedText } from './syncStatus';
 
 type SyncState = ReturnType<SyncModule['getState']>;
 
@@ -54,6 +56,7 @@ function SignedIn({ sync, state }: { sync: SyncModule; state: SyncState }) {
   const [lastSynced] = useSetting<string | null>('lastSyncedAt', null);
   const now = useNow(30_000);
   const [confirming, setConfirming] = useState(false);
+  const held = heldText(useLiveQuery(() => db.meta.where('key').startsWith(HELD_PREFIX).count(), [], 0));
   const status = state.phase === 'syncing' ? 'Syncing…'
     : state.phase === 'error' && state.message ? state.message
     : lastSyncedText(lastSynced, now, currentTz());
@@ -68,6 +71,7 @@ function SignedIn({ sync, state }: { sync: SyncModule; state: SyncState }) {
     <>
       <p class="account-email">{state.email}</p>
       <p class="account-status" role="status">{status}</p>
+      {held && <p class="account-held">{held}</p>}
       <div class="account-actions">
         <button type="button" class="btn btn-primary" onClick={() => void run(false)}>Sync now</button>
         <button type="button" class="btn" onClick={() => void run(true)}>Full resync</button>

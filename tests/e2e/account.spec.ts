@@ -183,3 +183,30 @@ test('signed in against a stub server: pushes, pulls, shows status, signs out', 
   await page.goto('/almanac/#/habits');
   await expect(page.getByRole('listitem').filter({ hasText: 'Train' })).toBeVisible(); // data stays
 });
+
+test('a row the server refuses is named on the card while the rest syncs', async ({ page }) => {
+  const calls = await stubServer(page, (c) => {
+    const p = c.url.pathname;
+    if (p === '/auth/v1/token') return sessionReply();
+    if (p === '/rest/v1/habits' && c.method === 'POST') {
+      const rows = c.body as { name: string }[];
+      return rows.some((r) => r.name === 'Poison')
+        ? { status: 400, json: { code: '23514', message: 'new row for relation "habits" violates check constraint', details: null, hint: null } }
+        : { status: 201 };
+    }
+    if (p.startsWith('/rest/v1/') && c.method === 'POST') return { status: 201 };
+    if (p.startsWith('/rest/v1/') && c.method === 'GET') return { status: 200, json: [] };
+    return undefined;
+  });
+  await createHabitViaUi(page, 'Good');
+  await createHabitViaUi(page, 'Poison');
+  const card = await openAccount(page);
+  await card.getByLabel('Email').fill('yaba@example.com');
+  await card.getByLabel('Password').fill('the-password');
+  await card.getByRole('button', { name: 'Sign in' }).click();
+  await expect(card.getByText("1 item couldn't sync")).toBeVisible();
+  await expect(card.getByRole('status')).toHaveText('Last synced just now');
+  const accepted = calls.filter((c) => c.method === 'POST' && c.url.pathname === '/rest/v1/habits' && !(c.body as { name: string }[]).some((r) => r.name === 'Poison'));
+  expect(accepted.flatMap((c) => (c.body as { name: string }[]).map((r) => r.name))).toEqual(['Good']);
+  expect(calls.some((c) => c.method === 'GET' && c.url.pathname === '/rest/v1/entries')).toBe(true); // the pull still ran
+});

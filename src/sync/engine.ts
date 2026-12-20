@@ -13,11 +13,11 @@ import {
   createClient, isAuthError, isAuthRetryableFetchError, isAuthWeakPasswordError,
   type AuthError, type Session, type SupabaseClient,
 } from '@supabase/supabase-js';
-import { db as defaultDb, type AlmanacDB, type TableName } from '../data/db';
+import { db as defaultDb, HELD_PREFIX, type AlmanacDB, type TableName } from '../data/db';
 import { healDuplicateChecks, subscribeWrites } from '../data/repo';
 import type { Entry } from '../domain/types';
 import { fromRow, SYNC_TABLES, toRow, type LocalRow } from './mapping';
-import { RemoteError, SupabaseRemote, type Remote } from './remote';
+import { isRowRejection, RemoteError, SupabaseRemote, type Remote } from './remote';
 
 const PUSH_CHUNK = 200;
 const PAGE_SIZE = 500;
@@ -57,29 +57,88 @@ async function readCursor(database: AlmanacDB, key: string): Promise<string | nu
 
 // ---------- push ----------
 
-/** Pushes the current rows for every queued item, in chunks of 200, then deletes those items. */
+/** A row the server refused: its outbox items up to `seq` stay queued but are not sent again. */
+interface Held { seq: number; code: string }
+const heldKey = (table: TableName, id: string) => `${HELD_PREFIX}${table}:${id}`;
+
+/**
+ * Sends one chunk. If the server refuses the rows themselves, retries them one at a time so a single
+ * bad row cannot block the rest. Network, server and session failures still throw (whole outbox kept).
+ */
+async function pushChunk(
+  remote: Remote, table: TableName, rows: LocalRow[],
+): Promise<{ accepted: LocalRow[]; refused: [LocalRow, string][] }> {
+  const code = (e: RemoteError) => e.code || String(e.status ?? '');
+  try {
+    await remote.push(table, rows.map((r) => toRow(table, r)));
+    return { accepted: rows, refused: [] };
+  } catch (err) {
+    if (!isRowRejection(err)) throw err;
+    if (rows.length === 1) return { accepted: [], refused: [[rows[0], code(err)]] };
+  }
+  const accepted: LocalRow[] = [];
+  const refused: [LocalRow, string][] = [];
+  for (const row of rows) {
+    try {
+      await remote.push(table, [toRow(table, row)]);
+      accepted.push(row);
+    } catch (err) {
+      if (!isRowRejection(err)) throw err;
+      refused.push([row, code(err)]);
+    }
+  }
+  return { accepted, refused };
+}
+
+/**
+ * Pushes the current rows for every queued item, in chunks of 200, then deletes those items.
+ * A row the server refuses is held (`sync-held:<table>:<id>`): its items stay, and it is not sent
+ * again until a later local edit queues a newer item; once accepted, the hold is cleared.
+ */
 export async function pushOutbox(database: AlmanacDB, remote: Remote): Promise<number> {
   const last = await database.outbox.orderBy('seq').last();
   if (last?.seq === undefined) return 0;
   const maxSeq = last.seq;
   const items = await database.outbox.where('seq').belowOrEqual(maxSeq).toArray();
-  const ids = new Map<TableName, Set<string>>(SYNC_TABLES.map((t) => [t, new Set<string>()]));
-  for (const item of items) ids.get(item.table)?.add(item.rowId);
+  const holds = new Map((await database.meta.where('key').startsWith(HELD_PREFIX).toArray())
+    .map((m) => [m.key, m.value as Held]));
+  const latest = new Map<TableName, Map<string, number>>(SYNC_TABLES.map((t) => [t, new Map<string, number>()]));
+  for (const item of items) {
+    const seqs = latest.get(item.table);
+    if (seqs) seqs.set(item.rowId, Math.max(seqs.get(item.rowId) ?? 0, item.seq!));
+  }
 
+  const keep = new Set<string>(); // held keys whose items stay queued
+  const release: string[] = [];
+  const hold: { key: string; value: Held }[] = [];
   let pushed = 0;
   for (const table of SYNC_TABLES) {
-    const wanted = [...ids.get(table)!];
+    const wanted: string[] = [];
+    for (const [id, seq] of latest.get(table)!) {
+      const h = holds.get(heldKey(table, id));
+      if (h && seq <= h.seq) keep.add(heldKey(table, id)); // refused before, unchanged since
+      else wanted.push(id);
+    }
     if (wanted.length === 0) continue;
     const rows = (await database.table<LocalRow, string>(table).bulkGet(wanted))
       .filter((r): r is LocalRow => r !== undefined);
     for (let i = 0; i < rows.length; i += PUSH_CHUNK) {
-      const chunk = rows.slice(i, i + PUSH_CHUNK);
-      await remote.push(table, chunk.map((r) => toRow(table, r)));
-      pushed += chunk.length;
+      const { accepted, refused } = await pushChunk(remote, table, rows.slice(i, i + PUSH_CHUNK));
+      pushed += accepted.length;
+      for (const r of accepted) if (holds.has(heldKey(table, r.id))) release.push(heldKey(table, r.id));
+      for (const [r, code] of refused) {
+        keep.add(heldKey(table, r.id));
+        hold.push({ key: heldKey(table, r.id), value: { seq: latest.get(table)!.get(r.id)!, code } });
+      }
     }
   }
   // Only what this push covered: items queued while it ran have larger seq numbers and stay.
-  await database.outbox.where('seq').belowOrEqual(maxSeq).delete();
+  await database.transaction('rw', [database.outbox, database.meta], async () => {
+    const done = items.filter((i) => !keep.has(heldKey(i.table, i.rowId))).map((i) => i.seq!);
+    await database.outbox.bulkDelete(done);
+    await database.meta.bulkDelete(release);
+    await database.meta.bulkPut(hold);
+  });
   return pushed;
 }
 
@@ -120,6 +179,7 @@ async function applyPage(
       return !local || (r.updatedAt >= local.updatedAt && !alreadyHas(local, r));
     });
     if (changed.length > 0) await store.bulkPut(changed);
+    await releaseOvertaken(database, table, changed);
     if (table === 'entries') {
       const pairs = (changed as Entry[])
         .filter((e) => e.type === 'habit_check' && e.deletedAt === null && e.habitId !== null)
@@ -130,6 +190,23 @@ async function applyPage(
     if (saved === null || toMicros(lastSeen) > toMicros(saved)) await database.meta.put({ key, value: lastSeen });
     return changed.length;
   });
+}
+
+/**
+ * A refused local change that a newer server version has now replaced is moot: drop its hold and
+ * its held outbox items (newer edits, with larger seq numbers, stay queued).
+ */
+async function releaseOvertaken(database: AlmanacDB, table: TableName, applied: LocalRow[]): Promise<void> {
+  if (applied.length === 0) return;
+  const keys = applied.map((r) => heldKey(table, r.id));
+  const found = await database.meta.bulkGet(keys);
+  for (let i = 0; i < applied.length; i++) {
+    const h = found[i]?.value as Held | undefined;
+    if (!h) continue;
+    await database.outbox.where('rowId').equals(applied[i].id)
+      .filter((o) => o.table === table && o.seq! <= h.seq).delete();
+    await database.meta.delete(keys[i]);
+  }
 }
 
 /**
@@ -284,8 +361,16 @@ async function run(full: boolean): Promise<SyncResult> {
     }
     setState({ phase: 'syncing' });
     if (full) await resetCursors(d.database);
-    let pushed = await pushOutbox(d.database, d.remote);
+    let pushed = 0;
+    let pushFailure: unknown = null;
+    try {
+      pushed = await pushOutbox(d.database, d.remote);
+    } catch (err) {
+      if (err instanceof RemoteError && err.signedOut) throw err;
+      pushFailure = err; // still bring this device up to date, then report it
+    }
     const pulled = await pullAll(d.database, d.remote);
+    if (pushFailure) throw pushFailure;
     // Duplicate checks healed during the pull (and anything written meanwhile) go up now, not next time.
     if ((await d.database.outbox.count()) > 0) pushed += await pushOutbox(d.database, d.remote);
     const at = new Date().toISOString();

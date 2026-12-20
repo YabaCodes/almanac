@@ -24,6 +24,15 @@ export function toRemoteError(error: { code?: string; message?: string }, status
   return new RemoteError(error.message || `HTTP ${status}`, signedOut, status, error.code);
 }
 
+/**
+ * The server refused the rows themselves (HTTP 400/409/422, or Postgres class 22 data exception /
+ * 23 integrity violation), as opposed to the network, the server or the session failing.
+ */
+export function isRowRejection(err: unknown): err is RemoteError {
+  if (!(err instanceof RemoteError) || err.signedOut) return false;
+  return [400, 409, 422].includes(err.status ?? 0) || /^2[23]/.test(err.code ?? '');
+}
+
 export class SupabaseRemote implements Remote {
   constructor(private readonly client: Pick<SupabaseClient, 'from'>) {}
 
