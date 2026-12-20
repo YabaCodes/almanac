@@ -38,6 +38,7 @@ test('Commitment offers only Monthly and Every 2 months, and the saved one shows
   await expect(sheet.getByRole('button', { name: /^(Money|Progress|Monthly|Every 2 months)$/ })).toHaveText(['Monthly', 'Every 2 months']);
   await sheet.getByRole('button', { name: 'Monthly', exact: true }).click();
   const form = page.getByRole('dialog');
+  await expect(form.getByRole('heading', { name: 'Add monthly commitment' })).toBeVisible();
   await form.getByLabel('Title').fill('Call home');
   await form.getByRole('button', { name: 'Save' }).click();
   await expect(form).toBeHidden();

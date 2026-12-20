@@ -32,9 +32,11 @@ export function GoalsScreen() {
   const editing = target?.mode === 'edit' ? all.find((p) => p.id === target.id) ?? null : null;
   const close = () => setTarget(null);
   const sheetOpen = target !== null && (target.mode !== 'edit' || editing !== null);
+  const isCommitment = (t: GoalType) => t === 'monthly' || t === 'bimonthly';
   const title = target?.mode === 'pick' ? target.title ?? 'Add goal'
-    : target?.mode === 'add' ? `Add ${GOAL_TYPES.find((g) => g.type === target.type)?.label.toLowerCase()} goal`
-    : 'Edit goal';
+    : target?.mode === 'add'
+      ? `Add ${GOAL_TYPES.find((g) => g.type === target.type)?.label.toLowerCase()} ${isCommitment(target.type) ? 'commitment' : 'goal'}`
+      : editing && isCommitment(typeOf(editing)) ? 'Edit commitment' : 'Edit goal';
 
   return (
     <section class="goals" aria-labelledby="goals-title">
