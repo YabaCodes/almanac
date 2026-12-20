@@ -1,8 +1,6 @@
 import { habitDay, isDone, isScheduled, ruleOn } from '../../domain/scoring';
 import type { Entry, Habit, HabitSchedule } from '../../domain/types';
 
-export const MAX_RINGS = 6;
-
 /** Sum of live check values for a habit on a day (null when none). */
 export function valueOf(checks: Entry[], habitId: string, day: string): number | null {
   let v: number | null = null;
@@ -12,12 +10,15 @@ export function valueOf(checks: Entry[], habitId: string, day: string): number |
   return v;
 }
 
-/** Scheduled habits first, then perWeek habits, each in `sort` order, capped. */
+/**
+ * Every habit due today: scheduled habits first, then perWeek habits, each in `sort` order. No cap:
+ * Today is the only place to tick a habit, so a habit without a ring could never be logged.
+ */
 export function selectRings(habits: Habit[], schedules: HabitSchedule[], day: string): Habit[] {
   const bySort = (a: Habit, b: Habit) => a.sort - b.sort;
   const scheduled = habits.filter((h) => isScheduled(ruleOn(schedules, h.id, day), day)).sort(bySort);
   const weekly = habits.filter((h) => ruleOn(schedules, h.id, day).type === 'perWeek').sort(bySort);
-  return [...scheduled, ...weekly].slice(0, MAX_RINGS);
+  return [...scheduled, ...weekly];
 }
 
 /** Same population and rule as `dayFraction`: scheduled habits + perWeek habits done today. */

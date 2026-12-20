@@ -119,6 +119,20 @@ test('the header count matches the tile: a weekly habit not done today is not co
   await expect(page.getByTestId('today-tile')).toHaveAttribute('data-step', '4');
 });
 
+test('every habit due today has a ring that can be ticked, seven or more', async ({ page }) => {
+  const names = ['One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven'];
+  for (const name of names) await createHabitViaUi(page, name);
+  await page.goto('/almanac/#/today');
+  await expect(page.locator('.ring-name')).toHaveText(names);
+  await expect(page.getByText('0 of 7 done')).toBeVisible();
+  for (const name of names) {
+    await page.getByRole('button', { name: new RegExp(`^${name}: not done`) }).click();
+    await expect(page.getByRole('button', { name: new RegExp(`^${name}: done`) })).toBeVisible();
+  }
+  await expect(page.getByText('7 of 7 done')).toBeVisible();
+  await expect(page.getByTestId('today-tile')).toHaveAttribute('data-step', '4');
+});
+
 test('scheduled habits are listed before weekly ones', async ({ page }) => {
   await page.goto('/almanac/#/habits');
   await page.getByRole('button', { name: 'New habit' }).click();

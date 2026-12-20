@@ -16,11 +16,16 @@ const check = (habitId: string): Entry => ({
 });
 
 describe('selectRings', () => {
-  test('scheduled habits come before weekly ones, then cap at 6', () => {
-    const habits = [habit('w1', 0), ...['a', 'b', 'c', 'd', 'e', 'f'].map((id, i) => habit(id, i + 1))];
-    const schedules = [sched('w1', { type: 'perWeek', times: 3 }), ...['a', 'b', 'c', 'd', 'e', 'f'].map((id) => sched(id, { type: 'daily' }))];
-    expect(selectRings(habits, schedules, DAY).map((h) => h.id)).toEqual(['a', 'b', 'c', 'd', 'e', 'f']);
-    expect(selectRings(habits.slice(0, 3), schedules.slice(0, 3), DAY).map((h) => h.id)).toEqual(['a', 'b', 'w1']);
+  test('scheduled habits come before weekly ones', () => {
+    const habits = [habit('w1', 0), ...['a', 'b'].map((id, i) => habit(id, i + 1))];
+    const schedules = [sched('w1', { type: 'perWeek', times: 3 }), ...['a', 'b'].map((id) => sched(id, { type: 'daily' }))];
+    expect(selectRings(habits, schedules, DAY).map((h) => h.id)).toEqual(['a', 'b', 'w1']);
+  });
+  test('every habit due today gets a ring, however many there are', () => {
+    const ids = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
+    const habits = [habit('w1', 0), ...ids.map((id, i) => habit(id, i + 1))];
+    const schedules = [sched('w1', { type: 'perWeek', times: 3 }), ...ids.map((id) => sched(id, { type: 'daily' }))];
+    expect(selectRings(habits, schedules, DAY).map((h) => h.id)).toEqual([...ids, 'w1']);
   });
 });
 
