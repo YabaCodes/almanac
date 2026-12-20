@@ -10,6 +10,23 @@ export interface Remote {
   pull(table: TableName, since: string | null, limit: number): Promise<Record<string, unknown>[]>;
 }
 
+/** How long any one Supabase request may take before it fails (auth included). */
+export const REQUEST_TIMEOUT_MS = 30_000;
+
+/**
+ * `fetch` for the Supabase client: every request gives up after `ms` with a TimeoutError, so a dead
+ * connection fails the sync run (and lets sign-out finish) instead of hanging until the app relaunches.
+ * A signal the caller passed still works alongside it where the browser can combine signals.
+ */
+export function timeoutFetch(ms = REQUEST_TIMEOUT_MS): typeof fetch {
+  return (input, init) => {
+    const timeout = AbortSignal.timeout(ms);
+    const own = init?.signal;
+    const signal = !own ? timeout : typeof AbortSignal.any === 'function' ? AbortSignal.any([own, timeout]) : own;
+    return globalThis.fetch(input, { ...init, signal });
+  };
+}
+
 /**
  * A failed server call. `signedOut` means the server found no valid session (HTTP 401): keep the data
  * and wait for sign-in. A refusal under a valid session (403 / 42501) is not a sign-out; see `isAccountRefusal`.

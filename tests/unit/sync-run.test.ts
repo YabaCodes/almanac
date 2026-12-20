@@ -4,7 +4,8 @@ import { createEntry, notifyWrites } from '../../src/data/repo';
 import {
   fullResync, getState, isConfigured, startAutoSync, stopAutoSync, syncNow, useDepsForTests,
 } from '../../src/sync/engine';
-import { RemoteError, toRemoteError } from '../../src/sync/remote';
+import { createClient } from '@supabase/supabase-js';
+import { RemoteError, SupabaseRemote, timeoutFetch, toRemoteError } from '../../src/sync/remote';
 import { FakeRemote } from './fakeRemote';
 
 let database: AlmanacDB;
@@ -143,6 +144,33 @@ test('a push that fails for another reason still pulls, keeps the outbox and rep
   expect((await database.entries.toArray()).map((e) => e.text).sort()).toEqual(['from the Mac', 'mine']);
   expect(await database.outbox.count()).toBe(1);
   expect(await database.meta.get('lastSyncedAt')).toBeUndefined();
+});
+
+test('a request that never answers fails the run after its timeout instead of hanging it', async () => {
+  // A real supabase-js client whose pushes get no answer at all (a dead connection); reads answer at once.
+  vi.stubGlobal('fetch', (_input: unknown, init?: RequestInit) => {
+    if (init?.method === 'GET') {
+      return Promise.resolve(new Response('[]', { status: 200, headers: { 'content-type': 'application/json' } }));
+    }
+    return new Promise((_ok, fail) => init?.signal?.addEventListener('abort', () => fail(init.signal!.reason)));
+  });
+  const client = createClient('https://example.supabase.co', 'sb_publishable_test', {
+    auth: { persistSession: false, autoRefreshToken: false }, global: { fetch: timeoutFetch(50) },
+  });
+  useDepsForTests({ database, remote: new SupabaseRemote(client), hasSession: async () => true });
+  await createEntry({ type: 'note', text: 'a' }, at, database);
+  expect(await syncNow()).toEqual({ error: "Couldn't sync. Will retry." });
+  expect(await database.outbox.count()).toBe(1);
+});
+
+test('timeoutFetch gives up after its time with a TimeoutError, and keeps the caller\'s own signal', async () => {
+  vi.stubGlobal('fetch', (_input: unknown, init?: RequestInit) =>
+    new Promise((_ok, fail) => init?.signal?.addEventListener('abort', () => fail(init.signal!.reason))));
+  await expect(timeoutFetch(20)('https://example.supabase.co/rest/v1/entries')).rejects.toMatchObject({ name: 'TimeoutError' });
+  const own = new AbortController();
+  const pending = timeoutFetch(60_000)('https://example.supabase.co/rest/v1/entries', { signal: own.signal });
+  own.abort(new DOMException('stop', 'AbortError'));
+  await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
 });
 
 test('syncNow is single-flight', async () => {

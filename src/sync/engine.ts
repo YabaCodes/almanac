@@ -17,7 +17,7 @@ import { db as defaultDb, HELD_PREFIX, restoreGeneration, type AlmanacDB, type T
 import { healDuplicateChecks, subscribeWrites } from '../data/repo';
 import type { Entry } from '../domain/types';
 import { fromRow, SYNC_TABLES, toRow, type LocalRow } from './mapping';
-import { isAccountRefusal, isRowRejection, RemoteError, SupabaseRemote, type Remote } from './remote';
+import { isAccountRefusal, isRowRejection, RemoteError, SupabaseRemote, timeoutFetch, type Remote } from './remote';
 
 const PUSH_CHUNK = 200;
 const PAGE_SIZE = 500;
@@ -284,6 +284,7 @@ function getClient(): SupabaseClient | null {
     client = url && key
       ? createClient(url, key, {
           auth: { storageKey: STORAGE_KEY, persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
+          global: { fetch: timeoutFetch() }, // a request that never answers becomes a run error, not a hang
         })
       : null;
     if (client) {

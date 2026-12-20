@@ -49,7 +49,21 @@ test('the client is created once, with the almanac storage key and no URL sessio
   expect(mock.createClient).toHaveBeenCalledTimes(1);
   expect(mock.createClient).toHaveBeenCalledWith('https://example.supabase.co', 'sb_publishable_test', {
     auth: { storageKey: 'almanac-auth', persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
+    global: { fetch: expect.any(Function) },
   });
+});
+
+test('every Supabase request, auth included, carries a 30 s timeout', async () => {
+  engine.isConfigured();
+  const options = (mock.createClient.mock.calls[0] as unknown[])[2] as { global: { fetch: typeof fetch } };
+  const seen: (RequestInit | undefined)[] = [];
+  vi.stubGlobal('fetch', async (_input: unknown, init?: RequestInit) => { seen.push(init); return new Response('{}'); });
+  const timeout = vi.spyOn(AbortSignal, 'timeout');
+  await options.global.fetch('https://example.supabase.co/auth/v1/token', { method: 'POST', headers: { a: 'b' } });
+  expect(timeout).toHaveBeenCalledWith(30_000);
+  expect(seen[0]).toMatchObject({ method: 'POST', headers: { a: 'b' } });
+  expect(seen[0]!.signal).toBeInstanceOf(AbortSignal);
+  timeout.mockRestore();
 });
 
 test('signIn uses email and password', async () => {
