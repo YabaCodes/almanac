@@ -186,6 +186,26 @@ test('signed in against a stub server: pushes, pulls, shows status, signs out', 
   await expect(page.getByRole('listitem').filter({ hasText: 'Train' })).toBeVisible(); // data stays
 });
 
+test('a server that refuses a signed-in account says so on the card and keeps it signed in', async ({ page }) => {
+  await stubServer(page, (c) => {
+    const p = c.url.pathname;
+    if (p === '/auth/v1/token') return sessionReply();
+    if (p.startsWith('/rest/v1/') && c.method === 'POST') {
+      return { status: 403, json: { code: '42501', message: 'new row violates row-level security policy for table "habits"', details: null, hint: null } };
+    }
+    if (p.startsWith('/rest/v1/') && c.method === 'GET') return { status: 200, json: [] };
+    return undefined;
+  });
+  await createHabitViaUi(page, 'Train');
+  const card = await openAccount(page);
+  await card.getByLabel('Email').fill('yaba@example.com');
+  await card.getByLabel('Password').fill('the-password');
+  await card.getByRole('button', { name: 'Sign in' }).click();
+  await expect(card.getByRole('status')).toHaveText("The server refused this account's changes. Sign out and in again.");
+  await expect(card.getByText('yaba@example.com')).toBeVisible();
+  await expect(card.getByRole('button', { name: 'Sign out' })).toBeVisible();
+});
+
 test('a row the server refuses is named on the card while the rest syncs', async ({ page }) => {
   const calls = await stubServer(page, (c) => {
     const p = c.url.pathname;

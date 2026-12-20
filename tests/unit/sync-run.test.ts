@@ -67,9 +67,8 @@ test('offline skips without touching the server', async () => {
 });
 
 test.each([
-  ['Postgres 42501', { code: '42501', message: 'permission denied for table entries' }, 401],
-  ['HTTP 401', { code: 'PGRST301', message: 'JWT expired' }, 401],
-  ['HTTP 403', { code: '', message: 'forbidden' }, 403],
+  ['HTTP 401 (expired session)', { code: 'PGRST301', message: 'JWT expired' }, 401],
+  ['HTTP 401 with Postgres 42501 (no session reached the server)', { code: '42501', message: 'permission denied for table entries' }, 401],
 ])('a push refused with %s counts as signed out and keeps the outbox', async (_name, error, status) => {
   await createEntry({ type: 'note', text: 'a' }, at, database);
   remote.failNextPush = toRemoteError(error, status);
@@ -78,9 +77,27 @@ test.each([
   expect(getState().message).toBeNull();
 });
 
-test('a pull refused with 42501 counts as signed out', async () => {
+const REFUSED = "The server refused this account's changes. Sign out and in again.";
+
+test.each([
+  ['HTTP 403', { code: '', message: 'forbidden' }, 403],
+  ['Postgres 42501 (row-level security)', { code: '42501', message: 'new row violates row-level security policy for table "entries"' }, 403],
+])('a push refused with %s under a live session is an error with its own message, not a sign-out', async (_name, error, status) => {
+  await createEntry({ type: 'note', text: 'a' }, at, database);
+  remote.failNextPush = toRemoteError(error, status);
+  expect(await syncNow()).toEqual({ error: REFUSED });
+  expect(getState()).toMatchObject({ phase: 'error', message: REFUSED });
+  expect(await database.outbox.count()).toBe(1);
+  expect(await database.meta.get('lastSyncedAt')).toBeUndefined();
+
+  expect(await syncNow()).toMatchObject({ pushed: 1 }); // kept, and retried
+  expect(getState()).toMatchObject({ phase: 'idle', message: null });
+});
+
+test('a pull refused with 42501 under a live session is an error with its own message', async () => {
   remote.failNextPull = toRemoteError({ code: '42501', message: 'new row violates row-level security policy' }, 403);
-  expect(await syncNow()).toEqual({ skipped: 'signed-out' });
+  expect(await syncNow()).toEqual({ error: REFUSED });
+  expect(getState()).toMatchObject({ phase: 'error', message: REFUSED });
 });
 
 test('any other failure keeps the outbox and says it will retry', async () => {
@@ -150,10 +167,11 @@ test('fullResync clears the cursors and pulls everything again', async () => {
   expect(remote.pulls.map((p) => p.since)).toEqual([null, null, null]);
 });
 
-test('RemoteError knows which failures mean signed out', () => {
-  expect(toRemoteError({ code: '42501', message: 'x' }, 403).signedOut).toBe(true);
+test('RemoteError knows which failures mean signed out: only HTTP 401', () => {
+  expect(toRemoteError({ code: '42501', message: 'x' }, 403).signedOut).toBe(false);
   expect(toRemoteError({ code: 'PGRST303', message: 'x' }, 401).signedOut).toBe(true);
-  expect(toRemoteError({ code: '', message: 'x' }, 403).signedOut).toBe(true);
+  expect(toRemoteError({ code: '42501', message: 'x' }, 401).signedOut).toBe(true);
+  expect(toRemoteError({ code: '', message: 'x' }, 403).signedOut).toBe(false);
   expect(toRemoteError({ code: '', message: 'FetchError' }, 0).signedOut).toBe(false);
   expect(toRemoteError({ code: '23502', message: 'not null' }, 400).signedOut).toBe(false);
   expect(toRemoteError({ code: '', message: 'x' }, 500)).toBeInstanceOf(RemoteError);

@@ -10,7 +10,10 @@ export interface Remote {
   pull(table: TableName, since: string | null, limit: number): Promise<Record<string, unknown>[]>;
 }
 
-/** A failed server call. `signedOut` means the server refused the session: keep the data and wait for sign-in. */
+/**
+ * A failed server call. `signedOut` means the server found no valid session (HTTP 401): keep the data
+ * and wait for sign-in. A refusal under a valid session (403 / 42501) is not a sign-out; see `isAccountRefusal`.
+ */
 export class RemoteError extends Error {
   constructor(message: string, readonly signedOut: boolean, readonly status?: number, readonly code?: string) {
     super(message);
@@ -18,10 +21,17 @@ export class RemoteError extends Error {
   }
 }
 
-/** Postgres 42501 (insufficient privilege / row-level security) or HTTP 401–403 → signed out. */
+/** Only HTTP 401 (no valid session reached the server) counts as signed out. */
 export function toRemoteError(error: { code?: string; message?: string }, status: number): RemoteError {
-  const signedOut = error.code === '42501' || status === 401 || status === 403;
-  return new RemoteError(error.message || `HTTP ${status}`, signedOut, status, error.code);
+  return new RemoteError(error.message || `HTTP ${status}`, status === 401, status, error.code);
+}
+
+/**
+ * The server refused this account's request although it sent a session: HTTP 403 or Postgres 42501
+ * (insufficient privilege / row-level security). The run fails with its own message and keeps the outbox.
+ */
+export function isAccountRefusal(err: unknown): err is RemoteError {
+  return err instanceof RemoteError && !err.signedOut && (err.status === 403 || err.code === '42501');
 }
 
 /**

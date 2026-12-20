@@ -17,7 +17,7 @@ import { db as defaultDb, HELD_PREFIX, restoreGeneration, type AlmanacDB, type T
 import { healDuplicateChecks, subscribeWrites } from '../data/repo';
 import type { Entry } from '../domain/types';
 import { fromRow, SYNC_TABLES, toRow, type LocalRow } from './mapping';
-import { isRowRejection, RemoteError, SupabaseRemote, type Remote } from './remote';
+import { isAccountRefusal, isRowRejection, RemoteError, SupabaseRemote, type Remote } from './remote';
 
 const PUSH_CHUNK = 200;
 const PAGE_SIZE = 500;
@@ -28,6 +28,7 @@ const STORAGE_KEY = 'almanac-auth';
 const CURSOR_KEYS = SYNC_TABLES.map((t) => `cursor:${t}`);
 
 const RETRY_MESSAGE = "Couldn't sync. Will retry.";
+const REFUSED_MESSAGE = "The server refused this account's changes. Sign out and in again.";
 const OFFLINE_MESSAGE = "You're offline. Connect and try again.";
 
 // ---------- timestamps ----------
@@ -404,8 +405,9 @@ async function run(full: boolean): Promise<SyncResult> {
       return { skipped: 'signed-out' };
     }
     console.warn('Almanac sync failed', err);
-    setState({ phase: 'error', message: RETRY_MESSAGE });
-    return { error: RETRY_MESSAGE };
+    const message = isAccountRefusal(err) ? REFUSED_MESSAGE : RETRY_MESSAGE;
+    setState({ phase: 'error', message });
+    return { error: message };
   }
 }
 
