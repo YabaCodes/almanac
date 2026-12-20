@@ -21,6 +21,11 @@ export function registerServiceWorker(onUpdateReady: (apply: () => void) => void
     });
 
   const base = import.meta.env.BASE_URL;
+  // Other apps on this origin may have deleted Almanac's cache when they updated: on every load while
+  // online, ask the active worker to put back whatever is missing.
+  if (navigator.onLine !== false) {
+    void sw.ready.then((reg) => reg.active?.postMessage({ type: 'REPAIR' }));
+  }
   sw.register(`${base}sw.js`, { scope: base }).then((reg) => {
     if (reg.waiting && sw.controller) announce(reg.waiting);
     reg.addEventListener('updatefound', () => {
