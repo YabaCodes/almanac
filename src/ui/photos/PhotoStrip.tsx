@@ -1,7 +1,8 @@
 import { MAX_PHOTOS } from '../../photos/process';
 import { usePhotoUrl } from './usePhotoUrl';
 
-function Thumb({ id, entryId }: { id: string; entryId: string }) {
+/** One photo's thumbnail (nothing until it is on this device). */
+export function PhotoThumb({ id, entryId }: { id: string; entryId: string }) {
   const url = usePhotoUrl(id, entryId, 'thumb');
   return url ? <img src={url} alt="" /> : null;
 }
@@ -20,7 +21,7 @@ export function PhotoStrip({ entryId, photoIds, onOpen }: {
             type="button" class="photo-thumb" onClick={() => onOpen(id)}
             aria-label={shown.length === 1 ? 'Open photo' : `Open photo ${i + 1} of ${shown.length}`}
           >
-            <Thumb id={id} entryId={entryId} />
+            <PhotoThumb id={id} entryId={entryId} />
           </button>
         </li>
       ))}

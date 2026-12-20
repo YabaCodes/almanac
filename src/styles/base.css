@@ -344,6 +344,7 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
 .review-form textarea { width: 100%; min-height: 76px; padding: 10px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); font: inherit; color: var(--text); resize: vertical; }
 .review-tiles { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
 .review-tiles li { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.review-highlights { margin: 0; padding: 0; }
 .review-tile { display: block; width: 100%; height: 28px; border-radius: 6px; background: var(--tile-0); }
 .review-tile[data-step='1'] { background: var(--ink-1); }
 .review-tile[data-step='2'] { background: var(--ink-2); }

@@ -25,6 +25,16 @@ export function reviewWeekDue(today: string, reviews: Entry[]): string | null {
   return done ? null : start;
 }
 
+/** The weekly review's highlights: up to `limit` live moments with photos, newest first (by day, then time). */
+export function reviewHighlights(week: Entry[], limit = 4): Entry[] {
+  return week
+    .filter((e) => e.type === 'moment' && e.deletedAt === null && e.photoIds.length > 0)
+    .sort((a, b) =>
+      b.day.localeCompare(a.day) || (b.time ?? '').localeCompare(a.time ?? '')
+      || b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id))
+    .slice(0, limit);
+}
+
 /** The same day of the previous month, or null when that month lacks the day. */
 export function monthAgo(today: string): string | null {
   const { y, m, d } = parseDay(today);

@@ -54,6 +54,38 @@ test('Sunday shows the Weekly review card; saving closes the sheet and the card 
   await expect(page.getByText('Shipped it')).toHaveCount(0); // reviews are never listed
 });
 
+test("the review shows the week's moments with photos between the tiles and the prompts; tapping one opens it", async ({ page }) => {
+  // Tuesday 22 December, noon: a moment with a photo, filed on that day.
+  await page.clock.setFixedTime(new Date('2026-12-22T04:00:00Z'));
+  await page.goto('/almanac/');
+  await page.getByRole('button', { name: 'Add an entry' }).click();
+  await page.getByLabel('What happened?').fill('harbour lights');
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'Add photo' }).click();
+  await (await chooser).setFiles('tests/fixtures/photo.jpg');
+  await expect(page.getByRole('button', { name: 'Remove photo' })).toHaveCount(1);
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('Saved to Today')).toBeVisible();
+
+  await at(page, SUNDAY);
+  await page.getByRole('button', { name: /Weekly review/ }).click();
+  const sheet = page.getByRole('dialog', { name: 'Weekly review' });
+  const highlights = sheet.getByRole('list', { name: 'Moments with photos' });
+  await expect(highlights.getByRole('button')).toHaveCount(1);
+  const thumb = highlights.getByRole('button', { name: 'Open photo from Tue 22 Dec' });
+  await expect(thumb.locator('img')).toBeVisible();
+  const y = async (l: ReturnType<Page['locator']>) => (await l.boundingBox())!.y;
+  expect(await y(sheet.getByRole('list', { name: 'The week' }))).toBeLessThan(await y(highlights));
+  expect(await y(highlights)).toBeLessThan(await y(sheet.getByLabel('What went well?')));
+
+  await thumb.click();
+  const viewer = page.getByRole('dialog', { name: 'Photo' });
+  await expect(viewer.locator('img')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(viewer).toHaveCount(0);
+  await expect(sheet).toBeVisible();
+});
+
 test('Release closes the commitment; Cancel saves nothing', async ({ page }) => {
   await seed(page);
   await at(page, SUNDAY);

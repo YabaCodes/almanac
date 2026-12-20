@@ -1,7 +1,7 @@
 import { beforeEach, expect, test } from 'vitest';
 import { AlmanacDB } from '../../src/data/db';
 import { createEntry, saveWeeklyReview } from '../../src/data/repo';
-import { resurfaceFor, reviewWeekDue, weekStartOf } from '../../src/domain/review';
+import { resurfaceFor, reviewHighlights, reviewWeekDue, weekStartOf } from '../../src/domain/review';
 import type { Entry } from '../../src/domain/types';
 
 let n = 0;
@@ -57,6 +57,22 @@ test('resurfaceFor picks a moment with photos, then the latest created', () => {
   const newer = e({ day: '2026-12-20', createdAt: '2026-12-20T12:00:00.000Z' });
   expect(resurfaceFor('2026-12-27', [plain, old, newer])).toBe(old);
   expect(resurfaceFor('2026-12-27', [plain, newer])).toBe(newer);
+});
+
+test('reviewHighlights picks up to four live moments with photos from the week, newest first', () => {
+  const m = (day: string, time: string, photoIds: string[], over: Partial<Entry> = {}) => e({ day, time, photoIds, ...over });
+  const mon = m('2026-12-21', '09:00', ['p1']);
+  const tueEvening = m('2026-12-22', '18:00', ['p2', 'p3']);
+  const tueMorning = m('2026-12-22', '08:00', ['p4']);
+  const thu = m('2026-12-24', '12:00', ['p5']);
+  const sat = m('2026-12-26', '07:30', ['p6']);
+  const noPhoto = m('2026-12-27', '10:00', []);
+  const deleted = m('2026-12-27', '12:00', ['p7'], { deletedAt: '2026-12-27T05:00:00.000Z' });
+  const review = m('2026-12-27', '13:00', ['p8'], { type: 'review' });
+  expect(reviewHighlights([mon, tueEvening, tueMorning, thu, sat, noPhoto, deleted, review]))
+    .toEqual([sat, thu, tueEvening, tueMorning]);
+  expect(reviewHighlights([noPhoto, mon])).toEqual([mon]);
+  expect(reviewHighlights([noPhoto, deleted])).toEqual([]);
 });
 
 let testDb: AlmanacDB;

@@ -3,9 +3,12 @@ import { useState } from 'preact/hooks';
 import { allSchedules, entriesBetween, listCommitments, listHabits, saveWeeklyReview } from '../../data/repo';
 import { addDays, formatDay, weekdayName } from '../../domain/day';
 import { commitmentsFor } from '../../domain/commitments';
+import { reviewHighlights } from '../../domain/review';
 import { dayFraction, tileStep } from '../../domain/scoring';
 import { Sheet } from '../common/Sheet';
 import { showToast } from '../common/Toast';
+import { PhotoThumb } from '../photos/PhotoStrip';
+import { PhotoViewer, type PhotoRef } from '../photos/PhotoViewer';
 
 const PROMPTS = [
   { key: 'wentWell', label: 'What went well?' },
@@ -23,8 +26,10 @@ function ReviewForm({ weekStart, onClose }: { weekStart: string; onClose: () => 
   const [answers, setAnswers] = useState({ wentWell: '', learned: '', next: '' });
   const [released, setReleased] = useState<Set<string>>(new Set());
   const [saving, setSaving] = useState(false);
+  const [viewing, setViewing] = useState<PhotoRef | null>(null);
 
   const open = commitmentsFor(all ?? [], sunday, sunday);
+  const highlights = reviewHighlights(week ?? []);
   const days = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
 
   async function save() {
@@ -61,6 +66,20 @@ function ReviewForm({ weekStart, onClose }: { weekStart: string; onClose: () => 
           );
         })}
       </ul>
+      {highlights.length > 0 && (
+        <ul class="photo-strip review-highlights" aria-label="Moments with photos">
+          {highlights.map((m) => (
+            <li key={m.id}>
+              <button
+                type="button" class="photo-thumb" aria-label={`Open photo from ${formatDay(m.day, 'short')}`}
+                onClick={() => setViewing({ id: m.photoIds[0], entryId: m.id })}
+              >
+                <PhotoThumb id={m.photoIds[0]} entryId={m.id} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
       {PROMPTS.map((p) => (
         <div class="field" key={p.key}>
           <label for={`review-${p.key}`}>{p.label}</label>
@@ -98,6 +117,7 @@ function ReviewForm({ weekStart, onClose }: { weekStart: string; onClose: () => 
         <button type="button" class="btn btn-quiet" onClick={onClose}>Cancel</button>
         <button type="submit" class="btn btn-primary" disabled={saving}>Save</button>
       </div>
+      <PhotoViewer photo={viewing} onClose={() => setViewing(null)} />
     </form>
   );
 }
