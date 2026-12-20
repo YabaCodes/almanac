@@ -1,10 +1,11 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useState } from 'preact/hooks';
+import { useRef, useState } from 'preact/hooks';
 import { allSchedules, entriesBetween, listCommitments, listHabits, saveWeeklyReview } from '../../data/repo';
 import { addDays, formatDay, weekdayName } from '../../domain/day';
 import { commitmentsFor } from '../../domain/commitments';
 import { reviewHighlights } from '../../domain/review';
 import { dayFraction, tileStep } from '../../domain/scoring';
+import { ConfirmDialog } from '../common/ConfirmDialog';
 import { Sheet } from '../common/Sheet';
 import { showToast } from '../common/Toast';
 import { PhotoThumb } from '../photos/PhotoStrip';
@@ -16,7 +17,10 @@ const PROMPTS = [
   { key: 'next', label: 'One thing for next week' },
 ] as const;
 
-function ReviewForm({ weekStart, onClose }: { weekStart: string; onClose: () => void }) {
+/** `onTyped` hears whether any answer holds text, after every keystroke. */
+function ReviewForm({ weekStart, onClose, onTyped }: {
+  weekStart: string; onClose: () => void; onTyped: (typed: boolean) => void;
+}) {
   const sunday = addDays(weekStart, 6);
   // Archived habits keep their colours on past days, like Year and Month.
   const habits = useLiveQuery(() => listHabits(true), []);
@@ -85,7 +89,11 @@ function ReviewForm({ weekStart, onClose }: { weekStart: string; onClose: () => 
           <label for={`review-${p.key}`}>{p.label}</label>
           <textarea
             id={`review-${p.key}`} rows={3} value={answers[p.key]}
-            onInput={(e) => setAnswers({ ...answers, [p.key]: e.currentTarget.value })}
+            onInput={(e) => {
+              const next = { ...answers, [p.key]: e.currentTarget.value };
+              setAnswers(next);
+              onTyped(Object.values(next).some((a) => a.trim() !== ''));
+            }}
           />
         </div>
       ))}
@@ -122,10 +130,27 @@ function ReviewForm({ weekStart, onClose }: { weekStart: string; onClose: () => 
   );
 }
 
+/**
+ * The review sheet. Escape or the close button ask before throwing typed answers away; Cancel and Save close it
+ * at once.
+ */
 export function WeeklyReviewSheet({ weekStart, open, onClose }: { weekStart: string; open: boolean; onClose: () => void }) {
+  const typed = useRef(false);
+  const [confirming, setConfirming] = useState(false);
+  const close = () => {
+    typed.current = false;
+    setConfirming(false);
+    onClose();
+  };
   return (
-    <Sheet open={open} onClose={onClose} title="Weekly review" dismissOnBackdrop={false}>
-      <ReviewForm weekStart={weekStart} onClose={onClose} />
-    </Sheet>
+    <>
+      <Sheet open={open} onClose={() => (typed.current ? setConfirming(true) : close())} title="Weekly review" dismissOnBackdrop={false}>
+        <ReviewForm weekStart={weekStart} onClose={close} onTyped={(t) => { typed.current = t; }} />
+      </Sheet>
+      <ConfirmDialog
+        open={confirming} message="Discard your answers?" confirmLabel="Discard" cancelLabel="Keep editing"
+        onConfirm={close} onCancel={() => setConfirming(false)}
+      />
+    </>
   );
 }

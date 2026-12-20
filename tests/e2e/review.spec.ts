@@ -105,6 +105,32 @@ test('Release closes the commitment; Cancel saves nothing', async ({ page }) => 
   await expect(page.getByTestId('commitment')).toHaveCount(0);
 });
 
+test('closing the review with an answer typed asks before discarding it; with none it closes at once', async ({ page }) => {
+  await at(page, SUNDAY);
+  const card = page.getByRole('button', { name: /Weekly review/ });
+  await card.click();
+  const sheet = page.getByRole('dialog', { name: 'Weekly review' });
+  await sheet.getByLabel('What did I learn?').fill('Rest matters');
+  await page.keyboard.press('Escape');
+  const confirm = page.getByRole('alertdialog');
+  await expect(confirm).toContainText('Discard your answers?');
+  await confirm.getByRole('button', { name: 'Keep editing' }).click();
+  await expect(confirm).toHaveCount(0);
+  await expect(sheet.getByLabel('What did I learn?')).toHaveValue('Rest matters');
+
+  await sheet.getByRole('button', { name: 'Close' }).click();
+  await expect(confirm).toContainText('Discard your answers?');
+  await confirm.getByRole('button', { name: 'Discard' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(card).toBeVisible(); // nothing was saved
+
+  await card.click();
+  await expect(sheet.getByLabel('What did I learn?')).toHaveValue('');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(confirm).toHaveCount(0);
+});
+
 test('at 02:00 on Sunday it is still Saturday: no card; Monday shows it; Tuesday does not', async ({ page }) => {
   await seed(page);
   await at(page, SUNDAY_2AM);
