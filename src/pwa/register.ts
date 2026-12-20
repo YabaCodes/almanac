@@ -1,3 +1,6 @@
+/** A Home Screen app resumed from the background never reloads, so it looks for a new version itself, this often at most. */
+const UPDATE_CHECK_MS = 10 * 60_000;
+
 /**
  * Registers the service worker and reports when a new version is waiting.
  * `onUpdateReady(apply)` gets an `apply` that activates the waiting worker and reloads once.
@@ -27,6 +30,12 @@ export function registerServiceWorker(onUpdateReady: (apply: () => void) => void
     void sw.ready.then((reg) => reg.active?.postMessage({ type: 'REPAIR' }));
   }
   sw.register(`${base}sw.js`, { scope: base }).then((reg) => {
+    let lastCheck = Date.now(); // registering just checked
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState !== 'visible' || Date.now() - lastCheck < UPDATE_CHECK_MS) return;
+      lastCheck = Date.now();
+      reg.update().catch(() => { /* offline: the next resume tries again */ });
+    });
     if (reg.waiting && sw.controller) announce(reg.waiting);
     reg.addEventListener('updatefound', () => {
       const installing = reg.installing;
