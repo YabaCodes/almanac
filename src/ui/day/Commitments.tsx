@@ -11,7 +11,7 @@ const SWIPE_PX = 80;
 export function Commitments({ entries, day, today }: { entries: Entry[]; day: string; today: string }) {
   const [moving, setMoving] = useState<Entry | null>(null);
   const [moveTo, setMoveTo] = useState('');
-  const origin = useRef<{ id: string; x: number; y: number } | null>(null);
+  const origin = useRef<{ id: string; pointerId: number; x: number; y: number } | null>(null);
   if (entries.length === 0) return null;
 
   function keep(e: Entry) {
@@ -58,9 +58,9 @@ export function Commitments({ entries, day, today }: { entries: Entry[]; day: st
           return (
             <li
               key={e.id} class={`card commitment${overdue ? ' commitment-overdue' : ''}`} data-testid="commitment"
-              onPointerDown={(ev) => { if (c.status === 'open' && ev.pointerType === 'touch' && origin.current === null) origin.current = { id: e.id, x: ev.clientX, y: ev.clientY }; }}
-              onPointerUp={(ev) => { if (ev.pointerType === 'touch') swipeEnd(e, ev.clientX, ev.clientY); }}
-              onPointerCancel={() => { origin.current = null; }}
+              onPointerDown={(ev) => { if (c.status === 'open' && ev.pointerType === 'touch' && origin.current === null) origin.current = { id: e.id, pointerId: ev.pointerId, x: ev.clientX, y: ev.clientY }; }}
+              onPointerUp={(ev) => { if (ev.pointerType === 'touch' && ev.pointerId === origin.current?.pointerId) swipeEnd(e, ev.clientX, ev.clientY); }}
+              onPointerCancel={(ev) => { if (ev.pointerId === origin.current?.pointerId) origin.current = null; }}
             >
               <div class="commitment-body">
                 <span class="entry-text">{e.text}</span>

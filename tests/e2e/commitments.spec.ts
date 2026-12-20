@@ -70,7 +70,17 @@ test('a lone ! cannot be saved', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Save' })).toBeDisabled();
 });
 
-/** Dispatches a pointer gesture on `row` (Playwright's mouse is always a mouse pointer). */
+/** Dispatches one pointer event on `row` (Playwright's mouse is always a mouse pointer). */
+async function pointer(row: Locator, type: 'pointerdown' | 'pointerup', pointerType: string, pointerId: number, x: number) {
+  await row.evaluate((el, a) => {
+    const box = el.getBoundingClientRect();
+    el.dispatchEvent(new PointerEvent(a.type, {
+      bubbles: true, pointerId: a.pointerId, pointerType: a.pointerType, clientX: box.x + a.x, clientY: box.y + 20,
+    }));
+  }, { type, pointerType, pointerId, x });
+}
+
+/** A whole gesture by one pointer; `to` may differ in y. */
 async function gesture(row: Locator, pointerType: string, from: [number, number], to: [number, number]) {
   await row.evaluate((el, a) => {
     const box = el.getBoundingClientRect();
@@ -113,5 +123,16 @@ test('taps, vertical drags, short drags and mouse drags leave the commitment ope
   await expect(page.getByRole('dialog', { name: 'Move commitment' })).toHaveCount(0);
   await expect(row).toBeVisible();
   await expect(row).toContainText('Due Today');
+  await expect(row.getByRole('button', { name: 'Kept' })).toBeVisible();
+});
+
+test('a second finger lifting does not count as the first finger swiping', async ({ page }) => {
+  const row = await addRow(page, 'fold laundry');
+  await pointer(row, 'pointerdown', 'touch', 1, 100);
+  await pointer(row, 'pointerdown', 'touch', 2, 250);
+  await pointer(row, 'pointerup', 'touch', 2, 250);
+  await pointer(row, 'pointerup', 'touch', 1, 100);
+  await expect(page.getByRole('dialog', { name: 'Move commitment' })).toHaveCount(0);
+  await expect(row).toBeVisible();
   await expect(row.getByRole('button', { name: 'Kept' })).toBeVisible();
 });
