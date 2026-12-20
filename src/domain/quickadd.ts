@@ -9,13 +9,13 @@ export interface ParsedCapture {
   people: string[];
 }
 
-const WEEKDAY_WORDS: Record<string, number> = {};
+const WEEKDAY_WORDS: Record<string, number> = Object.create(null);
 ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'].forEach((name, i) => {
   WEEKDAY_WORDS[name] = i;
   WEEKDAY_WORDS[name.slice(0, 3)] = i;
 });
 
-const MONTH_WORDS: Record<string, number> = { sept: 9 };
+const MONTH_WORDS: Record<string, number> = Object.assign(Object.create(null), { sept: 9 });
 ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'].forEach(
   (name, i) => {
     MONTH_WORDS[name] = i + 1;

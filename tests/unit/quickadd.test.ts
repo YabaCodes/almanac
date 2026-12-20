@@ -101,4 +101,17 @@ describe('parseQuickAdd', () => {
   test('a day word plus a tag still saves', () => {
     expect(parseQuickAdd('#idea yesterday', T)).toMatchObject({ text: '#idea', tags: ['idea'], day: '2027-03-09' });
   });
+
+  test.each(['constructor', 'toString', '__proto__', 'valueOf', 'hasOwnProperty'])(
+    'a line ending in the object key %s is left alone',
+    (word) => {
+      expect(parseQuickAdd(`refactor the ${word}`, T)).toMatchObject({ day: T, text: `refactor the ${word}` });
+      expect(parseQuickAdd(`3 ${word}`, T)).toMatchObject({ day: T, text: `3 ${word}` });
+      expect(parseQuickAdd(`${word} 3`, T)).toMatchObject({ day: T, text: `${word} 3` });
+    },
+  );
+
+  test('#moment with punctuation is a tag, not a type token', () => {
+    expect(parseQuickAdd('#moment, hello', T)).toMatchObject({ type: 'note', text: '#moment, hello', tags: ['moment'] });
+  });
 });
