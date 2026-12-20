@@ -113,5 +113,4 @@ test('preview chips keep their own styling', async ({ page }) => {
   expect(await css(strong, 'background-color')).toBe(await token('--ink-4'));
   expect(await css(plain, 'background-color')).toBe(await token('--tile-0'));
   expect(Math.round((await plain.boundingBox())!.height)).toBeLessThan(44);
-  await page.screenshot({ path: '.superpowers/sdd/2026-12-20-almanac-v0.1/shots/task9-fix-capture-light.png' });
 });
