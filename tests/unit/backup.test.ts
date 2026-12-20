@@ -183,3 +183,13 @@ test('restore accepts a backup containing a commitment entry', async () => {
   await restoreBackup(file, other);
   expect((await other.entries.get(c.id))?.extra).toMatchObject({ dueDay: '2027-01-05', status: 'open' });
 });
+
+test('restore accepts a place with a city, a place from before v0.3 without one, and rejects a malformed place', async () => {
+  const place = { name: 'Café X', lat: 25, lng: 121.2, country: 'TW', city: 'Taoyuan' };
+  const { city: _city, ...old } = place;
+  await restoreBackup(new Blob([only('entries', { ...goodEntry, place })]), testDb);
+  expect((await testDb.entries.get('e1'))?.place).toEqual(place);
+  await restoreBackup(new Blob([only('entries', { ...goodEntry, place: old })]), testDb);
+  await expect(restoreBackup(new Blob([only('entries', { ...goodEntry, place: { name: 1 } })]), testDb)).rejects.toBeInstanceOf(BackupError);
+  await expect(restoreBackup(new Blob([only('entries', { ...goodEntry, place: { ...place, lat: 'x' } })]), testDb)).rejects.toBeInstanceOf(BackupError);
+});

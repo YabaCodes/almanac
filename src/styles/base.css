@@ -226,6 +226,14 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
   border: 1px solid var(--line); background: var(--panel); color: var(--text);
 }
 .capture-taken[aria-pressed='true'] { background: var(--ink-4); border-color: var(--ink-4); color: var(--on-ink); }
+.capture-photo-remove-inline { min-width: 44px; min-height: 44px; padding: 0; justify-content: center; }
+.place-options, .edit-place { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.edit-place-name { font-weight: 600; overflow-wrap: anywhere; }
+.field-label { font-size: 13px; font-weight: 600; color: var(--muted); }
+.place-picker { gap: 10px; }
+.place-heading { margin: 0; font-size: 13px; font-weight: 600; color: var(--muted); }
+.place-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.place-option { appearance: none; width: 100%; min-height: 44px; padding: 8px 14px; text-align: left; font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 12px; cursor: pointer; overflow-wrap: anywhere; }
 .capture-photo-list { list-style: none; margin: 0; padding: 0; display: flex; gap: 8px; }
 .capture-photo { position: relative; width: 72px; height: 72px; border-radius: 12px; overflow: hidden; background: var(--tile-0); flex: none; }
 /* A 44 px target in the corner, drawn as a small dark disc so it reads on any photo. */

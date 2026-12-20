@@ -1,7 +1,8 @@
 /** Shared data shapes. Timestamps are ISO strings from `toISOString()`. */
 
 export type EntryType = 'habit_check' | 'moment' | 'commitment' | 'milestone' | 'trip' | 'note' | 'review';
-export interface Place { name: string; lat: number; lng: number; country: string }
+/** `country` is the upper-case ISO 3166-1 alpha-2 code. Rows saved before v0.3 have no `city`: read them as null. */
+export interface Place { name: string; lat: number; lng: number; country: string; city: string | null }
 export interface Entry {
   id: string; type: EntryType; day: string; time: string | null; tz: string; text: string;
   tags: string[]; people: string[]; place: Place | null; photoIds: string[]; goalIds: string[];

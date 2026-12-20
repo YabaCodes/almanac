@@ -483,7 +483,7 @@ test('healDuplicateChecks keeps the latest live check per habit and day, and que
 
 const entry: Entry = {
   id: '01JTEST', type: 'moment', day: '2027-01-03', time: '07:15', tz: 'Europe/Lisbon', text: 'hello',
-  tags: ['a'], people: ['b'], place: { name: 'Lisbon', lat: 38.7, lng: -9.1, country: 'PT' }, photoIds: ['p1'],
+  tags: ['a'], people: ['b'], place: { name: 'Lisbon', lat: 38.7, lng: -9.1, country: 'PT', city: 'Lisbon' }, photoIds: ['p1'],
   goalIds: ['g1'], habitId: null, value: null, extra: { k: 1 },
   createdAt: '2027-01-03T07:15:00.000Z', updatedAt: '2027-01-03T07:16:00.000Z', deletedAt: null,
 };
@@ -499,7 +499,7 @@ const schedule: HabitSchedule = {
 test('toRow writes snake_case columns and never user_id or synced_at', () => {
   expect(toRow('entries', entry)).toEqual({
     id: '01JTEST', type: 'moment', day: '2027-01-03', time: '07:15', tz: 'Europe/Lisbon', text: 'hello',
-    tags: ['a'], people: ['b'], place: { name: 'Lisbon', lat: 38.7, lng: -9.1, country: 'PT' }, photo_ids: ['p1'],
+    tags: ['a'], people: ['b'], place: { name: 'Lisbon', lat: 38.7, lng: -9.1, country: 'PT', city: 'Lisbon' }, photo_ids: ['p1'],
     goal_ids: ['g1'], habit_id: null, value: null, extra: { k: 1 },
     created_at: '2027-01-03T07:15:00.000Z', updated_at: '2027-01-03T07:16:00.000Z', deleted_at: null,
   });

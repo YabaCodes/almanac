@@ -28,6 +28,7 @@ const isObj = (v: unknown): v is Row => typeof v === 'object' && v !== null && !
 const isStr = (v: unknown): v is string => typeof v === 'string';
 const isStrOrNull = (v: unknown): boolean => v === null || isStr(v);
 const isNumOrNull = (v: unknown): boolean => v === null || (typeof v === 'number' && Number.isFinite(v));
+const isFiniteNum = (v: unknown): boolean => typeof v === 'number' && Number.isFinite(v);
 const isStrArr = (v: unknown): boolean => Array.isArray(v) && v.every(isStr);
 
 /** A real calendar date `YYYY-MM-DD` from year 1 on (the server refuses 2027-02-30 and year 0). */
@@ -57,13 +58,18 @@ function hasNul(v: unknown): boolean {
   return false;
 }
 
+function validPlace(p: unknown): boolean {
+  return isObj(p) && isStr(p.name) && isStr(p.country) && isFiniteNum(p.lat) && isFiniteNum(p.lng)
+    && (p.city === undefined || p.city === null || isStr(p.city)); // rows from before v0.3 have no city
+}
+
 function validEntry(r: Row): boolean {
   return isStr(r.id) && r.id !== '' && isStr(r.type) && ENTRY_TYPES.includes(r.type) && isDay(r.day)
     && isStr(r.tz) && isStr(r.text)
     && isStrArr(r.tags) && isStrArr(r.people) && isStrArr(r.photoIds) && isStrArr(r.goalIds)
     && isInstant(r.createdAt) && isInstant(r.updatedAt) && isInstantOrNull(r.deletedAt)
     && isStrOrNull(r.time) && isStrOrNull(r.habitId) && isNumOrNull(r.value)
-    && isObj(r.extra) && (r.place === null || isObj(r.place));
+    && isObj(r.extra) && (r.place === null || validPlace(r.place));
 }
 
 function validHabit(r: Row): boolean {

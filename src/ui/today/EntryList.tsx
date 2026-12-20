@@ -19,7 +19,7 @@ export function EntryList({ entries: all, heading, onOpen }: { entries: Entry[];
             <div class="card entry-card">
               <button type="button" class="entry-open" onClick={() => onOpen(e)}>
                 {e.text !== '' && <span class="entry-text">{e.text}</span>}
-                <span class="entry-meta">{e.time ?? ''} · {e.type === 'moment' ? 'Moment' : 'Note'}</span>
+                <span class="entry-meta">{e.time ?? ''} · {e.type === 'moment' ? 'Moment' : 'Note'}{e.place ? ` · ${e.place.name}` : ''}</span>
               </button>
               <PhotoStrip entryId={e.id} photoIds={e.photoIds} onOpen={(id) => setViewing({ id, entryId: e.id })} />
             </div>

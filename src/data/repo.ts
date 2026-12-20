@@ -2,14 +2,15 @@
 import { addDays, currentTz, localDay, localTime } from '../domain/day';
 import { newId } from '../domain/ids';
 import { resurfaceDays, type ReviewAnswers } from '../domain/review';
-import type { Entry, EntryType, Habit, HabitSchedule, ScheduleRule } from '../domain/types';
+import type { Entry, EntryType, Habit, HabitSchedule, Place, ScheduleRule } from '../domain/types';
 import { MAX_PHOTOS } from '../photos/process';
+import { recentPlaces } from '../places/photon';
 import { db as defaultDb, type AlmanacDB, type PhotoFullRow, type PhotoRow, type TableName } from './db';
 
 export interface NewEntry {
   /** `day` and `time` default to the save moment's (by the rollover); a moment filed on its photo's day passes both. */
   type: EntryType; text: string; day?: string; time?: string; tags?: string[]; people?: string[];
-  habitId?: string | null; value?: number | null; extra?: Record<string, unknown>;
+  habitId?: string | null; value?: number | null; extra?: Record<string, unknown>; place?: Place | null;
 }
 export type HabitInput = Pick<Habit, 'name' | 'icon' | 'kind' | 'target' | 'unit'> & { id?: string; rule?: ScheduleRule };
 /** A prepared photo as `createMoment` takes it (with its full JPEG); the repo adds ids, timestamps and the entry link. */
@@ -68,7 +69,7 @@ async function buildEntry(input: NewEntry, photoIds: string[], at: Date, databas
   const now = at.toISOString();
   return {
     id: newId(), type: input.type, day: input.day ?? localDay(at, tz, hour), time: input.time ?? localTime(at, tz), tz,
-    text: input.text, tags: input.tags ?? [], people: input.people ?? [], place: null, photoIds, goalIds: [],
+    text: input.text, tags: input.tags ?? [], people: input.people ?? [], place: input.place ?? null, photoIds, goalIds: [],
     habitId: input.habitId ?? null, value: input.value ?? null, extra: input.extra ?? {},
     createdAt: now, updatedAt: now, deletedAt: null,
   };
@@ -140,7 +141,7 @@ function mutateEntry(
 
 export function updateEntry(
   id: string,
-  patch: Partial<Pick<Entry, 'text' | 'day' | 'tags' | 'people' | 'value' | 'extra'>>,
+  patch: Partial<Pick<Entry, 'text' | 'day' | 'tags' | 'people' | 'value' | 'extra' | 'place'>>,
   at: Date = new Date(), database: AlmanacDB = defaultDb,
 ): Promise<Entry> {
   return mutateEntry(id, () => patch, at, database);
@@ -286,6 +287,12 @@ export async function entriesBetween(from: string, to: string, database: Almanac
 }
 
 /** Every live commitment, any status and due day (the Day view filters with `commitmentsFor`). */
+/** The places of the newest live entries that have one, for the picker's quick list. */
+export async function listRecentPlaces(limit = 5, database: AlmanacDB = defaultDb): Promise<Place[]> {
+  const rows = await database.entries.orderBy('updatedAt').reverse().filter((e) => e.place !== null && e.deletedAt === null).limit(60).toArray();
+  return recentPlaces(rows, limit);
+}
+
 export async function listCommitments(database: AlmanacDB = defaultDb): Promise<Entry[]> {
   const rows = await database.entries.where('type').equals('commitment').toArray();
   return rows.filter((e) => e.deletedAt === null);

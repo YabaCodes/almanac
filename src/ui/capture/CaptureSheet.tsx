@@ -1,11 +1,14 @@
+import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { createEntry, createMoment } from '../../data/repo';
+import { createEntry, createMoment, listRecentPlaces } from '../../data/repo';
+import type { Place } from '../../domain/types';
 import { addDays, formatDay, wallClockDay } from '../../domain/day';
 import { dueLabel } from '../../domain/commitments';
 import { parseQuickAdd } from '../../domain/quickadd';
 import { MAX_PHOTOS, preparePhoto, type PreparedPhoto } from '../../photos/process';
 import { Icon } from '../common/Icon';
 import { Sheet } from '../common/Sheet';
+import { PlacePicker } from '../places/PlacePicker';
 import { showToast } from '../common/Toast';
 import { useSetting, useToday } from '../hooks';
 import { useBytesUrl } from '../photos/usePhotoUrl';
@@ -44,6 +47,9 @@ export function CaptureSheet({ open, onClose }: { open: boolean; onClose: () => 
   const [preparing, setPreparing] = useState(false);
   const [photoNote, setPhotoNote] = useState<PhotoNote>('');
   const [useTakenDay, setUseTakenDay] = useState(false);
+  const [place, setPlace] = useState<Place | null>(null);
+  const [pickingPlace, setPickingPlace] = useState(false);
+  const recent = useLiveQuery(() => listRecentPlaces(), [], []);
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
   const inFlight = useRef(false);
@@ -85,6 +91,8 @@ export function CaptureSheet({ open, onClose }: { open: boolean; onClose: () => 
     setPreparing(false);
     setPhotoNote('');
     setUseTakenDay(false);
+    setPlace(null);
+    setPickingPlace(false);
     setFailed(false);
   }
 
@@ -137,20 +145,20 @@ export function CaptureSheet({ open, onClose }: { open: boolean; onClose: () => 
       if (parsed?.type === 'commitment' && parsed.dueDay !== null) {
         const { text: body, day: filed, tags, people } = parsed;
         const to = parsed.to ?? 'self';
-        await createEntry({ type: 'commitment', text: body, day: filed, tags, people, extra: { to, dueDay: parsed.dueDay, status: 'open', closedOn: null } });
+        await createEntry({ type: 'commitment', text: body, day: filed, tags, people, extra: { to, dueDay: parsed.dueDay, status: 'open', closedOn: null }, place });
         showToast(`Saved: due ${dueLabel(parsed.dueDay, today)}`);
       } else if (withPhotos) {
         await createMoment(
           {
             type: 'moment', text: parsed?.text ?? '', day, time: onTakenDay ? taken!.time : undefined,
-            tags: parsed?.tags ?? [], people: parsed?.people ?? [],
+            tags: parsed?.tags ?? [], people: parsed?.people ?? [], place,
           },
           photos.map(({ full, thumb, width, height, takenAt }) => ({ full, thumb, width, height, takenAt })),
         );
         showToast(`Saved to ${dayChip(day, today)}`);
       } else if (parsed) {
         const { type: kind, text: body, day: filed, tags, people } = parsed;
-        await createEntry({ type: kind, text: body, day: filed, tags, people });
+        await createEntry({ type: kind, text: body, day: filed, tags, people, place });
         showToast(`Saved to ${dayChip(filed, today)}`);
       }
       clear();
@@ -172,7 +180,7 @@ export function CaptureSheet({ open, onClose }: { open: boolean; onClose: () => 
   else if (hasText && !parsed) hint = 'Add a few words to save';
 
   return (
-    <Sheet open={open} onClose={close} title="New entry" dismissOnBackdrop={!hasText && photos.length === 0 && !preparing}>
+    <Sheet open={open} onClose={close} title="New entry" dismissOnBackdrop={!hasText && photos.length === 0 && !preparing && place === null}>
       <form class="habit-form" onSubmit={(e) => { e.preventDefault(); void save(); }}>
         <div class="field">
           <label for="capture-text">What happened?</label>
@@ -196,6 +204,14 @@ export function CaptureSheet({ open, onClose }: { open: boolean; onClose: () => 
             >
               <Icon name="Camera" size={20} />Add photo
             </button>
+            <button type="button" class="btn" onClick={() => setPickingPlace(true)} disabled={saving}>
+              {place ? `📍 ${place.name}` : <><Icon name="MapPin" size={20} />Add place</>}
+            </button>
+            {place && (
+              <button type="button" class="capture-photo-remove-inline btn btn-quiet" aria-label="Remove place" onClick={() => setPlace(null)}>
+                <Icon name="X" size={16} />
+              </button>
+            )}
             {offeredDay !== null && (
               <button type="button" class="capture-taken" aria-pressed={useTakenDay} onClick={() => setUseTakenDay((v) => !v)}>
                 Taken {formatDay(offeredDay, 'short')} · Use that day
@@ -239,6 +255,10 @@ export function CaptureSheet({ open, onClose }: { open: boolean; onClose: () => 
           <button type="submit" class="btn btn-primary" disabled={!savable || preparing || saving}>Save</button>
         </div>
       </form>
+      <PlacePicker
+        open={pickingPlace} onClose={() => setPickingPlace(false)} recent={recent}
+        onPick={(p) => { setPlace(p); setPickingPlace(false); }}
+      />
     </Sheet>
   );
 }
