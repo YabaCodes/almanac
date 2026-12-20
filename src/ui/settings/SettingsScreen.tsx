@@ -123,7 +123,7 @@ export function SettingsScreen() {
             {HOURS.map((h) => <option key={h} value={String(h)}>{pad(h)}</option>)}
           </select>
         </div>
-        <p>Anything you log before this time counts towards the previous day.</p>
+        <p>Anything you log before this time counts towards the previous day. This applies on this device only.</p>
       </section>
 
       <section class="card settings-section" aria-labelledby="set-backup">

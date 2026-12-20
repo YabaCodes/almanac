@@ -70,6 +70,7 @@ test('day-ends-at defaults to 04:00 and is saved', async ({ page }) => {
   }))).toBe(2);
   await page.reload();
   await expect(page.getByLabel('Day ends at')).toHaveValue('2');
+  await expect(page.getByRole('region', { name: 'Day' })).toContainText('This applies on this device only.');
 });
 
 test('settings shows the account sign-in, habits link and version', async ({ page }) => {
