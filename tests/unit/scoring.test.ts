@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { dayFraction, isDone, isScheduled, ruleOn, tileStep } from '../../src/domain/scoring';
+import { dayFraction, habitDay, isDone, isScheduled, ruleOn, tileStep } from '../../src/domain/scoring';
 import type { Entry, Habit, HabitSchedule, ScheduleRule } from '../../src/domain/types';
 
 const T = '2027-01-01T00:00:00.000Z';
@@ -72,5 +72,36 @@ describe('scoring', () => {
     const note = { ...check(a, d, 1), type: 'note' as const };
     expect(dayFraction(d, [a], sched, [note])).toBe(0);
     expect(dayFraction(d, [a], sched, [check(b, d, 1)])).toBe(0);
+  });
+  test('raising a target keeps a past day at step 4', () => {
+    const read20 = habit('r', { kind: 'count', target: 20, unit: 'pages' });
+    const s = [rule(read20, '2027-01-01', { type: 'daily' })];
+    const logged = { ...check(read20, d, 20), extra: { kind: 'count', target: 20 } };
+    expect(tileStep(dayFraction(d, [read20], s, [logged]))).toBe(4);
+    expect(tileStep(dayFraction(d, [{ ...read20, target: 30 }], s, [logged]))).toBe(4);
+  });
+  test('changing kind keeps past ticks done', () => {
+    const train = habit('t');
+    const s = [rule(train, '2027-01-01', { type: 'daily' })];
+    const ticked = { ...check(train, d, 1), extra: { kind: 'done', target: null } };
+    expect(dayFraction(d, [{ ...train, kind: 'minutes', target: 30 }], s, [ticked])).toBe(1);
+    expect(dayFraction(d, [{ ...train, kind: 'count', target: 5 }], s, [ticked])).toBe(1);
+  });
+  test('a check with no snapshot, or a broken one, is scored against the habit as it is now', () => {
+    const read30 = habit('r', { kind: 'count', target: 30 });
+    const s = [rule(read30, '2027-01-01', { type: 'daily' })];
+    expect(dayFraction(d, [read30], s, [check(read30, d, 20)])).toBe(0);
+    expect(dayFraction(d, [read30], s, [{ ...check(read30, d, 20), extra: { kind: 'bogus', target: 20 } }])).toBe(0);
+    expect(dayFraction(d, [read30], s, [{ ...check(read30, d, 20), extra: { kind: 'count', target: 'x' } }])).toBe(0);
+    expect(dayFraction(d, [read30], s, [{ ...check(read30, d, 30), extra: {} }])).toBe(1);
+  });
+  test('habitDay sums live checks and takes the goal from the newest one', () => {
+    const read = habit('r', { kind: 'count', target: 30 });
+    const older = { ...check(read, d, 5), updatedAt: '2027-01-04T01:00:00.000Z', extra: { kind: 'count', target: 10 } };
+    const newer = { ...check(read, d, 7), updatedAt: '2027-01-04T02:00:00.000Z', extra: { kind: 'count', target: 12 } };
+    const gone = { ...check(read, d, 100), deletedAt: T, extra: { kind: 'count', target: 1 } };
+    expect(habitDay(read, [older, newer, gone], d)).toEqual({ value: 12, goal: { kind: 'count', target: 12 } });
+    expect(habitDay(read, [], d)).toEqual({ value: null, goal: { kind: 'count', target: 30 } });
+    expect(habitDay(read, [older], '2027-01-05')).toEqual({ value: null, goal: { kind: 'count', target: 30 } });
   });
 });

@@ -77,6 +77,23 @@ test('one live habit check per habit and day', async () => {
   expect((await entriesForDay('2027-01-03', testDb)).length).toBe(1);
 });
 
+test('each check keeps the kind and target it was logged against', async () => {
+  const h = await saveHabit({ name: 'Read', icon: 'book-open', kind: 'count', target: 20, unit: 'pages' }, at, testDb);
+  await setHabitValue(h.id, '2027-01-03', 20, at, testDb);
+  const first = (await entriesForDay('2027-01-03', testDb))[0];
+  expect(first.extra).toEqual({ kind: 'count', target: 20 });
+
+  await saveHabit({ name: 'Read', icon: 'book-open', kind: 'count', target: 30, unit: 'pages', id: h.id }, at, testDb);
+  expect((await testDb.entries.get(first.id))!.extra).toEqual({ kind: 'count', target: 20 }); // the past is untouched
+  await setHabitValue(h.id, '2027-01-04', 12, at, testDb);
+  expect((await entriesForDay('2027-01-04', testDb))[0].extra).toEqual({ kind: 'count', target: 30 });
+
+  await setHabitValue(h.id, '2027-01-03', 25, at, testDb); // a changed value is logged against today's goal
+  expect((await testDb.entries.get(first.id))!).toMatchObject({ value: 25, extra: { kind: 'count', target: 30 } });
+  await setHabitValue(h.id, '2027-01-03', null, at, testDb);
+  expect((await testDb.entries.get(first.id))!.extra).toEqual({ kind: 'count', target: 30 });
+});
+
 test('new habit gets a schedule from today; same-day schedule edits replace', async () => {
   const h = await saveHabit(habitInput, new Date('2027-01-01T17:30:00Z'), testDb);
   let s = await allSchedules(testDb);

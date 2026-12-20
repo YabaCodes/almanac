@@ -1,5 +1,5 @@
 /** View-models for the Year screen: the whole year as one grid, one column per month. */
-import { dayFraction, isDone, tileStep } from './scoring';
+import { dayFraction, habitDay, isDone, tileStep } from './scoring';
 import type { Entry, Habit, HabitSchedule } from './types';
 
 export type YearFilter = { kind: 'all' } | { kind: 'habit'; habitId: string } | { kind: 'moments' };
@@ -67,11 +67,8 @@ export function buildYearGrid(input: Input & { filter: YearFilter }): YearGridVM
       else {
         const habit = habits.find((h) => h.id === filter.habitId);
         if (habit) {
-          let value: number | null = null;
-          for (const e of list) {
-            if (e.type === 'habit_check' && e.habitId === habit.id) value = (value ?? 0) + (e.value ?? 0);
-          }
-          step = isDone(habit, value) ? 4 : 0;
+          const { value, goal } = habitDay(habit, list, day);
+          step = isDone(goal, value) ? 4 : 0;
         }
       }
       cells.push({ day, state: 'past', step, moment: filter.kind === 'all' && isMoment, today: day === today });

@@ -2,7 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'preact/hooks';
 import { allSchedules, entriesBetween, listHabits, setHabitValue } from '../../data/repo';
 import { addDays, dayOfYear, daysInYear, formatDay, weekday, weekdayName } from '../../domain/day';
-import { dayFraction, isDone, ruleOn, tileStep } from '../../domain/scoring';
+import { dayFraction, habitDay, isDone, ruleOn, tileStep } from '../../domain/scoring';
 import type { Entry, Habit } from '../../domain/types';
 import { Sheet } from '../common/Sheet';
 import { useToday } from '../hooks';
@@ -16,11 +16,6 @@ import { doneCount, selectRings, valueOf } from './selection';
 function weekStart(day: string): string {
   const w = weekday(day);
   return addDays(day, -(w === 0 ? 6 : w - 1));
-}
-
-function unitLabel(h: Habit): string {
-  if (h.kind === 'minutes') return 'min';
-  return h.unit ?? '';
 }
 
 export function TodayScreen() {
@@ -48,21 +43,24 @@ export function TodayScreen() {
   function weeklyDone(h: Habit): number {
     let n = 0;
     for (let i = 0; i < 7; i++) {
-      if (isDone(h, valueOf(week ?? [], h.id, addDays(start, i)))) n++;
+      const { value, goal } = habitDay(h, week ?? [], addDays(start, i));
+      if (isDone(goal, value)) n++;
     }
     return n;
   }
 
   function ringProps(h: Habit) {
-    const value = valueOf(todays, h.id, today);
-    const done = isDone(h, value);
+    // Scored against the goal today's check was logged with, like the tile and the header count.
+    const { value, goal } = habitDay(h, todays, today);
+    const done = isDone(goal, value);
     const rule = ruleOn(schedules ?? [], h.id, today);
-    const target = h.target ?? 1;
+    const target = goal.target ?? 1;
+    const unit = goal.kind === 'minutes' ? 'min' : goal.kind === 'count' ? h.unit ?? '' : '';
     let meta: string;
     if (rule.type === 'perWeek') meta = `${weeklyDone(h)} of ${rule.times} this week`;
-    else if (h.kind === 'done') meta = done ? 'Done' : 'Not yet';
-    else meta = `${value ?? 0} / ${target}${unitLabel(h) ? ` ${unitLabel(h)}` : ''}`;
-    const fill = h.kind === 'done' ? (done ? 1 : 0) : (value ?? 0) / target;
+    else if (goal.kind === 'done') meta = done ? 'Done' : 'Not yet';
+    else meta = `${value ?? 0} / ${target}${unit ? ` ${unit}` : ''}`;
+    const fill = goal.kind === 'done' ? (done ? 1 : 0) : (value ?? 0) / target;
     return { done, meta, fill };
   }
 

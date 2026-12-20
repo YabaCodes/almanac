@@ -109,25 +109,32 @@ function newestFirst(a: Entry, b: Entry): number {
   return a.id < b.id ? 1 : a.id > b.id ? -1 : 0;
 }
 
+/**
+ * Sets (or with null, soft-deletes) the one live check for a habit and day. Every check it writes keeps the
+ * habit's kind and target of that moment in `extra` (see `checkGoal`), so a later edit of the habit
+ * leaves the days already logged as they were.
+ */
 export async function setHabitValue(
   habitId: string, day: string, value: number | null, at: Date = new Date(), database: AlmanacDB = defaultDb,
 ): Promise<void> {
   const tz = currentTz();
-  await write(database, ['entries'], async () => {
+  await write(database, ['entries', 'habits'], async () => {
     const rows = await database.entries.where('[habitId+day]').equals([habitId, day]).toArray();
     const live = rows.filter((r) => r.type === 'habit_check' && r.deletedAt === null).sort(newestFirst)[0];
+    const habit = await database.habits.get(habitId);
+    const goal = habit ? { kind: habit.kind, target: habit.target } : {};
     if (value === null) {
       if (!live) return;
       await database.entries.put({ ...live, deletedAt: at.toISOString(), updatedAt: stamp(at, live.updatedAt) });
       await queue(database, 'entries', live.id, at);
     } else if (live) {
-      await database.entries.put({ ...live, value, updatedAt: stamp(at, live.updatedAt) });
+      await database.entries.put({ ...live, value, extra: { ...live.extra, ...goal }, updatedAt: stamp(at, live.updatedAt) });
       await queue(database, 'entries', live.id, at);
     } else {
       const now = at.toISOString();
       const entry: Entry = {
         id: newId(), type: 'habit_check', day, time: localTime(at, tz), tz, text: '', tags: [], people: [],
-        place: null, photoIds: [], goalIds: [], habitId, value, extra: {},
+        place: null, photoIds: [], goalIds: [], habitId, value, extra: { ...goal },
         createdAt: now, updatedAt: now, deletedAt: null,
       };
       await database.entries.add(entry);

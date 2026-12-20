@@ -33,6 +33,11 @@ describe('doneCount', () => {
   test('a weekly habit done today is counted', () => {
     expect(doneCount(habits, schedules, [check('d'), check('w')], DAY)).toEqual({ done: 2, total: 2 });
   });
+  test('a past goal snapshot decides done, not the habit as edited since', () => {
+    const read: Habit = { ...habit('r', 2), kind: 'count', target: 30 };
+    const logged = { ...check('r'), value: 20, extra: { kind: 'count', target: 20 } };
+    expect(doneCount([read], [sched('r', { type: 'daily' })], [logged], DAY)).toEqual({ done: 1, total: 1 });
+  });
   test('nothing counts with no habits', () => {
     expect(doneCount([], [], [], DAY)).toEqual({ done: 0, total: 0 });
   });

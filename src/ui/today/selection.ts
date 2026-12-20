@@ -1,4 +1,4 @@
-import { isDone, isScheduled, ruleOn } from '../../domain/scoring';
+import { habitDay, isDone, isScheduled, ruleOn } from '../../domain/scoring';
 import type { Entry, Habit, HabitSchedule } from '../../domain/types';
 
 export const MAX_RINGS = 6;
@@ -28,7 +28,8 @@ export function doneCount(
   let total = 0;
   for (const h of habits) {
     const rule = ruleOn(schedules, h.id, day);
-    const finished = isDone(h, valueOf(checks, h.id, day));
+    const { value, goal } = habitDay(h, checks, day);
+    const finished = isDone(goal, value);
     if (isScheduled(rule, day)) { total++; if (finished) done++; }
     else if (rule.type === 'perWeek' && finished) { total++; done++; }
   }

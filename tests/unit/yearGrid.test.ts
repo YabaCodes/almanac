@@ -67,6 +67,16 @@ describe('buildYearGrid', () => {
     expect(m.some((c) => c.moment)).toBe(false);
   });
 
+  test('the habit filter scores a past day against the goal it was logged with', () => {
+    const read = habit('r', { kind: 'count', target: 30 }); // raised from 20 after the 10th was logged
+    const input = {
+      ...base, habits: [read], schedules: [daily(read)],
+      entries: [check(read, '2027-09-10', { value: 20, extra: { kind: 'count', target: 20 } }), check(read, '2027-09-11', { value: 20 })],
+    };
+    const cells = buildYearGrid({ ...input, filter: { kind: 'habit', habitId: 'r' } }).months[8].cells;
+    expect([cells[9].step, cells[10].step]).toEqual([4, 0]);
+  });
+
   test('an archived habit still colours the past', () => {
     const gone = habit('g', { archivedAt: '2027-09-12T00:00:00.000Z' });
     const vm = buildYearGrid({

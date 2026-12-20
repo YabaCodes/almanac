@@ -1,6 +1,6 @@
 /** Which habits count on a day, and how that becomes a tile colour. */
 import { weekday } from './day';
-import type { Entry, Habit, HabitSchedule, ScheduleRule } from './types';
+import type { Entry, Habit, HabitKind, HabitSchedule, ScheduleRule } from './types';
 
 const NONE: ScheduleRule = { type: 'none' };
 
@@ -25,17 +25,51 @@ export function isScheduled(rule: ScheduleRule, day: string): boolean {
   return false;
 }
 
-export function isDone(habit: Habit, value: number | null): boolean {
+/** What a habit asks for on a day: its kind and target. */
+export type HabitGoal = Pick<Habit, 'kind' | 'target'>;
+
+const KINDS: HabitKind[] = ['done', 'count', 'minutes'];
+
+/**
+ * The goal a check was logged against: `extra.kind` / `extra.target`, written with every check
+ * (`setHabitValue`), so editing a habit later never rescores the days already logged. Null if absent or unreadable.
+ */
+export function checkGoal(check: Entry): HabitGoal | null {
+  const { kind, target } = check.extra ?? {};
+  if (typeof kind !== 'string' || !KINDS.includes(kind as HabitKind)) return null;
+  if (target !== null && !(typeof target === 'number' && Number.isFinite(target))) return null;
+  return { kind: kind as HabitKind, target };
+}
+
+const newer = (a: Entry, b: Entry) => a.updatedAt > b.updatedAt || (a.updatedAt === b.updatedAt && a.id > b.id);
+
+/**
+ * A habit on a day: the sum of its live checks (null when none) and the goal they are scored against,
+ * which is the newest live check's snapshot, else the habit's kind and target as they are now.
+ */
+export function habitDay(habit: Habit, checks: Entry[], day: string): { value: number | null; goal: HabitGoal } {
+  let value: number | null = null;
+  let newest: Entry | null = null;
+  for (const e of checks) {
+    if (e.type !== 'habit_check' || e.deletedAt !== null || e.habitId !== habit.id || e.day !== day) continue;
+    value = (value ?? 0) + (e.value ?? 0);
+    if (checkGoal(e) && (!newest || newer(e, newest))) newest = e;
+  }
+  const goal = (newest && checkGoal(newest)) ?? { kind: habit.kind, target: habit.target };
+  return { value, goal };
+}
+
+export function isDone(goal: HabitGoal, value: number | null): boolean {
   if (value === null) return false;
-  if (habit.kind === 'done') return value >= 1;
-  return habit.target !== null && value >= habit.target;
+  if (goal.kind === 'done') return value >= 1;
+  return goal.target !== null && value >= goal.target;
 }
 
 /**
  * Share of the day's habits that are done, or null when nothing counts.
  * Denominator: habits scheduled that day, plus perWeek habits done that day,
  * so a weekly habit can only raise a day. Several live checks for one habit
- * and day add up.
+ * and day add up; each day is scored against the goal its checks were logged with.
  */
 export function dayFraction(
   day: string,
@@ -46,12 +80,8 @@ export function dayFraction(
   let total = 0;
   let done = 0;
   for (const habit of habits) {
-    let value: number | null = null;
-    for (const e of checks) {
-      if (e.type !== 'habit_check' || e.deletedAt !== null || e.habitId !== habit.id || e.day !== day) continue;
-      value = (value ?? 0) + (e.value ?? 0);
-    }
-    const finished = isDone(habit, value);
+    const { value, goal } = habitDay(habit, checks, day);
+    const finished = isDone(goal, value);
     const rule = ruleOn(schedules, habit.id, day);
     if (isScheduled(rule, day)) {
       total++;
