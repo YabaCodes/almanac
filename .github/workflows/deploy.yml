@@ -21,8 +21,12 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - run: npm ci
+      # Nothing deploys unless the full check passes, WebKit included.
+      - run: npx playwright install --with-deps webkit chromium
+      - run: npm run check
       # Supabase URL and publishable key come from .env.production (public by design; row-level security protects the data).
-      - run: npm ci && npm run build
+      - run: npm run build
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
