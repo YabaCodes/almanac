@@ -167,6 +167,19 @@ test('fullResync clears the cursors and pulls everything again', async () => {
   expect(remote.pulls.map((p) => p.since)).toEqual([null, null, null]);
 });
 
+test('fullResync clears held rows, so a row the server refused before is sent again', async () => {
+  const bad = await createEntry({ type: 'note', text: 'refused once' }, at, database);
+  remote.rejectRow = (_t, r) => r.text === 'refused once';
+  await syncNow();
+  expect(await database.meta.get(`sync-held:entries:${bad.id}`)).toBeDefined();
+  remote.rejectRow = null; // the server side was fixed
+  expect(await syncNow()).toMatchObject({ pushed: 0 }); // held and unchanged: not resent by a normal sync
+  expect(await fullResync()).toMatchObject({ pushed: 1 });
+  expect(await database.meta.where('key').startsWith('sync-held:').count()).toBe(0);
+  expect(await database.outbox.count()).toBe(0);
+  expect(remote.rows('entries').map((r) => r.text)).toEqual(['refused once']);
+});
+
 test('RemoteError knows which failures mean signed out: only HTTP 401', () => {
   expect(toRemoteError({ code: '42501', message: 'x' }, 403).signedOut).toBe(false);
   expect(toRemoteError({ code: 'PGRST303', message: 'x' }, 401).signedOut).toBe(true);

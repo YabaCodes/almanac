@@ -226,13 +226,14 @@ test('signed in, the restore prompt says that newer account data comes back on t
   );
 });
 
-test('a row the server refuses is named on the card while the rest syncs', async ({ page }) => {
+test('a row the server refuses is named on the card while the rest syncs; Full resync retries it', async ({ page }) => {
+  let refuse = true;
   const calls = await stubServer(page, (c) => {
     const p = c.url.pathname;
     if (p === '/auth/v1/token') return sessionReply();
     if (p === '/rest/v1/habits' && c.method === 'POST') {
       const rows = c.body as { name: string }[];
-      return rows.some((r) => r.name === 'Poison')
+      return refuse && rows.some((r) => r.name === 'Poison')
         ? { status: 400, json: { code: '23514', message: 'new row for relation "habits" violates check constraint', details: null, hint: null } }
         : { status: 201 };
     }
@@ -251,4 +252,10 @@ test('a row the server refuses is named on the card while the rest syncs', async
   const accepted = calls.filter((c) => c.method === 'POST' && c.url.pathname === '/rest/v1/habits' && !(c.body as { name: string }[]).some((r) => r.name === 'Poison'));
   expect(accepted.flatMap((c) => (c.body as { name: string }[]).map((r) => r.name))).toEqual(['Good']);
   expect(calls.some((c) => c.method === 'GET' && c.url.pathname === '/rest/v1/entries')).toBe(true); // the pull still ran
+
+  refuse = false; // the server side is fixed
+  await card.getByRole('button', { name: 'Full resync' }).click();
+  await expect(card.getByText("1 item couldn't sync")).toHaveCount(0);
+  const resent = calls.filter((c) => c.method === 'POST' && c.url.pathname === '/rest/v1/habits').at(-1)!;
+  expect((resent.body as { name: string }[]).map((r) => r.name)).toEqual(['Poison']);
 });

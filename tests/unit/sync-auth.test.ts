@@ -104,10 +104,11 @@ test('currentEmail reads the session, and falls back to the stored one when a re
   expect(await engine.currentEmail()).toBeNull();
 });
 
-test('signOut signs this device out locally and forgets the sync position', async () => {
+test('signOut signs this device out locally and forgets the sync position and held rows', async () => {
   await database.meta.bulkPut([
     { key: 'cursor:entries', value: 'x' }, { key: 'cursor:habits', value: 'x' },
     { key: 'cursor:habitSchedules', value: 'x' }, { key: 'lastSyncedAt', value: 'x' }, { key: 'rolloverHour', value: 3 },
+    { key: 'sync-held:entries:e1', value: { seq: 1, code: '23514' } }, { key: 'sync-held:habits:h1', value: { seq: 2, code: '42501' } },
   ]);
   await engine.signOut();
   expect(mock.auth.signOut).toHaveBeenCalledWith({ scope: 'local' });

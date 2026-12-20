@@ -267,6 +267,11 @@ export async function resetCursors(database: AlmanacDB): Promise<void> {
   await database.meta.bulkDelete(CURSOR_KEYS);
 }
 
+/** Forgets which rows the server refused, so the next push sends them again. */
+async function clearHolds(database: AlmanacDB): Promise<void> {
+  await database.meta.where('key').startsWith(HELD_PREFIX).delete();
+}
+
 // ---------- client and dependencies ----------
 
 let client: SupabaseClient | null | undefined;
@@ -382,7 +387,11 @@ async function run(full: boolean): Promise<SyncResult> {
       return { skipped: 'signed-out' };
     }
     setState({ phase: 'syncing' });
-    if (full) await resetCursors(d.database);
+    if (full) {
+      // "Full resync" starts over: every table from the beginning, and refused rows get another try.
+      await resetCursors(d.database);
+      await clearHolds(d.database);
+    }
     let pushed = 0;
     let pushFailure: unknown = null;
     try {
@@ -433,7 +442,7 @@ export function syncNow(): Promise<SyncResult> {
   return exclusive(false);
 }
 
-/** "Full resync": forget the cursors and sync, as one run. */
+/** "Full resync": forget the cursors and the held rows, and sync, as one run. */
 export function fullResync(): Promise<SyncResult> {
   return exclusive(true);
 }
@@ -566,7 +575,9 @@ export async function signOut(): Promise<void> {
     }
   }
   if (current) await current; // a run in flight must not save a cursor after the reset
-  await deps().database.meta.bulkDelete([...CURSOR_KEYS, 'lastSyncedAt']);
+  const database = deps().database;
+  await database.meta.bulkDelete([...CURSOR_KEYS, 'lastSyncedAt']);
+  await clearHolds(database); // a refusal was for this account; the next one gets a fresh try
   setState({ email: null, accountChecked: true, phase: 'idle', message: null });
 }
 
