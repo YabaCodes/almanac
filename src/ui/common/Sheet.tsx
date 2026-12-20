@@ -2,10 +2,14 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useId, useRef } from 'preact/hooks';
 import { Icon } from './Icon';
 
-interface SheetProps { open: boolean; onClose: () => void; title: string; children: ComponentChildren }
+interface SheetProps {
+  open: boolean; onClose: () => void; title: string; children: ComponentChildren;
+  /** False keeps the sheet open on a backdrop tap (Escape and the close button still close it). */
+  dismissOnBackdrop?: boolean;
+}
 
 /** Bottom sheet on a native modal <dialog>: focus is trapped, Escape and a backdrop tap close it. */
-export function Sheet({ open, onClose, title, children }: SheetProps) {
+export function Sheet({ open, onClose, title, children, dismissOnBackdrop = true }: SheetProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   useEffect(() => {
@@ -20,7 +24,7 @@ export function Sheet({ open, onClose, title, children }: SheetProps) {
       class="sheet"
       aria-labelledby={titleId}
       onCancel={(e) => { e.preventDefault(); onClose(); }}
-      onClick={(e) => { if (e.target === ref.current) onClose(); }}
+      onClick={(e) => { if (dismissOnBackdrop && e.target === ref.current) onClose(); }}
     >
       {open && (
         <div class="sheet-body">

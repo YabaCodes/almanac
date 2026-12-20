@@ -1,4 +1,6 @@
+import { useState } from 'preact/hooks';
 import { useRoute, type Route } from './router';
+import { CaptureSheet } from './ui/capture/CaptureSheet';
 import { TabBar } from './ui/common/TabBar';
 import { ToastHost } from './ui/common/Toast';
 import { HabitsScreen } from './ui/habits/HabitsScreen';
@@ -13,13 +15,15 @@ const TITLES: Record<Route, string> = {
 
 export function App() {
   const route = useRoute();
+  const [capturing, setCapturing] = useState(false);
   return (
     <>
       <main class="screen">
         {route === 'habits' ? <HabitsScreen /> : route === 'today' ? <TodayScreen /> : <h1>{TITLES[route]}</h1>}
       </main>
       <ToastHost />
-      <TabBar route={route} />
+      <TabBar route={route} onAdd={() => setCapturing(true)} />
+      <CaptureSheet open={capturing} onClose={() => setCapturing(false)} />
     </>
   );
 }
