@@ -1,4 +1,4 @@
-# Almanac — v0.1.0
+# Almanac — v0.1.1
 
 A personal offline-first iPhone PWA for habits, days and moments.
 
@@ -11,6 +11,11 @@ npm run check    # type check, unit tests, build, e2e, release check
 ```
 
 Local e2e without WebKit: `ALMANAC_E2E=chromium npm run check`.
+
+## v0.1.1
+
+- The Settings gear is on Today, Year and Habits.
+- A first install is never announced as an update.
 
 ## v0.1.0 release notes
 
