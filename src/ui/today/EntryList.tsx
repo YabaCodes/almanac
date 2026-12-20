@@ -1,6 +1,10 @@
+import { useState } from 'preact/hooks';
 import type { Entry } from '../../domain/types';
+import { PhotoStrip } from '../photos/PhotoStrip';
+import { PhotoViewer } from '../photos/PhotoViewer';
 
 export function EntryList({ entries, heading, onOpen }: { entries: Entry[]; heading: string; onOpen: (e: Entry) => void }) {
+  const [viewing, setViewing] = useState<string | null>(null);
   if (entries.length === 0) return null;
   return (
     <section aria-label="Notes and moments" class="entries">
@@ -11,13 +15,17 @@ export function EntryList({ entries, heading, onOpen }: { entries: Entry[]; head
       <ul class="entry-list">
         {entries.map((e) => (
           <li key={e.id}>
-            <button type="button" class="card entry-card" onClick={() => onOpen(e)}>
-              <span class="entry-text">{e.text}</span>
-              <span class="entry-meta">{e.time ?? ''} · {e.type === 'moment' ? 'Moment' : 'Note'}</span>
-            </button>
+            <div class="card entry-card">
+              <button type="button" class="entry-open" onClick={() => onOpen(e)}>
+                {e.text !== '' && <span class="entry-text">{e.text}</span>}
+                <span class="entry-meta">{e.time ?? ''} · {e.type === 'moment' ? 'Moment' : 'Note'}</span>
+              </button>
+              <PhotoStrip photoIds={e.photoIds} onOpen={setViewing} />
+            </div>
           </li>
         ))}
       </ul>
+      <PhotoViewer photoId={viewing} onClose={() => setViewing(null)} />
     </section>
   );
 }

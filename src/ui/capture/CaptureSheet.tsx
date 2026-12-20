@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { createEntry } from '../../data/repo';
+import { createEntry, createMoment } from '../../data/repo';
 import { addDays, formatDay } from '../../domain/day';
 import { dueLabel } from '../../domain/commitments';
 import { parseQuickAdd } from '../../domain/quickadd';
+import { MAX_PHOTOS, preparePhoto, type PreparedPhoto } from '../../photos/process';
+import { Icon } from '../common/Icon';
 import { Sheet } from '../common/Sheet';
 import { showToast } from '../common/Toast';
 import { useToday } from '../hooks';
+import { useBytesUrl } from '../photos/usePhotoUrl';
 
 function dayChip(day: string, today: string): string {
   if (day === today) return 'Today';
@@ -14,17 +17,53 @@ function dayChip(day: string, today: string): string {
   return formatDay(day, 'short');
 }
 
-/** The centre + sheet: one line becomes a note or a moment. Nothing typed is ever lost to a stray tap. */
+interface Attached extends PreparedPhoto { key: string }
+type PhotoNote = '' | 'failed' | 'full';
+
+function AttachedPhoto({ photo, onRemove }: { photo: Attached; onRemove: () => void }) {
+  const url = useBytesUrl(photo.thumb, photo.key);
+  return (
+    <li class="capture-photo">
+      {url && <img src={url} alt="" />}
+      <button type="button" class="capture-photo-remove" aria-label="Remove photo" onClick={onRemove}>
+        <span><Icon name="X" size={14} /></span>
+      </button>
+    </li>
+  );
+}
+
+/**
+ * The centre + sheet: one line becomes a note, a moment or a commitment; photos make it a moment.
+ * Nothing typed or attached is ever lost to a stray tap.
+ */
 export function CaptureSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const today = useToday();
   const [text, setText] = useState('');
+  const [photos, setPhotos] = useState<Attached[]>([]);
+  const [preparing, setPreparing] = useState(false);
+  const [photoNote, setPhotoNote] = useState<PhotoNote>('');
+  const [useTakenDay, setUseTakenDay] = useState(false);
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
   const inFlight = useRef(false);
   const input = useRef<HTMLInputElement>(null);
+  const picker = useRef<HTMLInputElement>(null);
+  /** Bumped when the sheet is cleared, so a photo still being prepared for the old line is dropped. */
+  const session = useRef(0);
+  const nextKey = useRef(0);
 
   const parsed = parseQuickAdd(text, today);
   const hasText = text.trim() !== '';
+  const commitmentLine = text.trimStart().startsWith('!');
+  const withPhotos = photos.length > 0 && !commitmentLine; // a commitment ignores photos
+  const takenDay = withPhotos && photos[0].takenAt ? photos[0].takenAt.slice(0, 10) : null;
+  const lineDay = parsed?.day ?? today;
+  /** The first photo's capture day (its local date, no rollover), offered when it differs from the line's day. */
+  const offeredDay = takenDay !== null && takenDay !== lineDay ? takenDay : null;
+  const day = offeredDay !== null && useTakenDay ? offeredDay : lineDay;
+  // A line that is only a day word stays unsavable, photos or not; photos alone (no text) save.
+  const savable = parsed !== null || (withPhotos && !hasText);
+  const type = parsed?.type === 'commitment' ? 'commitment' : withPhotos ? 'moment' : parsed?.type ?? null;
 
   useEffect(() => {
     if (!open) return;
@@ -33,28 +72,79 @@ export function CaptureSheet({ open, onClose }: { open: boolean; onClose: () => 
     return () => clearTimeout(t);
   }, [open]);
 
-  function close() {
+  function clear() {
+    session.current++;
     setText('');
+    setPhotos([]);
+    setPreparing(false);
+    setPhotoNote('');
+    setUseTakenDay(false);
     setFailed(false);
+  }
+
+  function close() {
+    clear();
     onClose();
   }
 
+  /** Prepares picked files one at a time (a phone cannot hold several decoded 12 MP photos at once). */
+  async function addFiles(files: File[]) {
+    const mine = session.current;
+    let room = MAX_PHOTOS - photos.length;
+    setPhotoNote('');
+    setPreparing(true);
+    try {
+      for (const file of files) {
+        if (room <= 0) {
+          setPhotoNote('full');
+          break;
+        }
+        try {
+          const prepared = await preparePhoto(file);
+          if (session.current !== mine) return;
+          const key = String(nextKey.current++);
+          setPhotos((list) => [...list, { ...prepared, key }]);
+          room--;
+        } catch (err) {
+          if (session.current !== mine) return;
+          console.warn('Almanac could not use a photo', err);
+          setPhotoNote('failed');
+        }
+      }
+    } finally {
+      if (session.current === mine) setPreparing(false);
+    }
+  }
+
+  function removePhoto(key: string) {
+    if (photos[0]?.key === key) setUseTakenDay(false);
+    setPhotos((list) => list.filter((p) => p.key !== key));
+    setPhotoNote('');
+  }
+
   async function save() {
-    if (!parsed || inFlight.current) return;
+    if (!savable || preparing || inFlight.current) return;
     inFlight.current = true;
     setSaving(true);
     setFailed(false);
     try {
-      const { type, text: body, day, tags, people } = parsed;
-      if (type === 'commitment' && parsed.dueDay !== null) {
+      if (parsed?.type === 'commitment' && parsed.dueDay !== null) {
+        const { text: body, day: filed, tags, people } = parsed;
         const to = parsed.to ?? 'self';
-        await createEntry({ type, text: body, day, tags, people, extra: { to, dueDay: parsed.dueDay, status: 'open', closedOn: null } });
+        await createEntry({ type: 'commitment', text: body, day: filed, tags, people, extra: { to, dueDay: parsed.dueDay, status: 'open', closedOn: null } });
         showToast(`Saved: due ${dueLabel(parsed.dueDay, today)}`);
-      } else {
-        await createEntry({ type, text: body, day, tags, people });
+      } else if (withPhotos) {
+        await createMoment(
+          { type: 'moment', text: parsed?.text ?? '', day, tags: parsed?.tags ?? [], people: parsed?.people ?? [] },
+          photos.map(({ full, thumb, width, height, takenAt }) => ({ full, thumb, width, height, takenAt })),
+        );
         showToast(`Saved to ${dayChip(day, today)}`);
+      } else if (parsed) {
+        const { type: kind, text: body, day: filed, tags, people } = parsed;
+        await createEntry({ type: kind, text: body, day: filed, tags, people });
+        showToast(`Saved to ${dayChip(filed, today)}`);
       }
-      setText('');
+      clear();
       onClose();
     } catch {
       setFailed(true);
@@ -64,8 +154,16 @@ export function CaptureSheet({ open, onClose }: { open: boolean; onClose: () => 
     }
   }
 
+  let hint = '';
+  if (failed) hint = "Couldn't save. Your text is still here.";
+  else if (preparing) hint = 'Preparing photo…';
+  else if (photoNote === 'failed') hint = "Couldn't use that photo";
+  else if (photoNote === 'full') hint = `Up to ${MAX_PHOTOS} photos per moment`;
+  else if (commitmentLine && photos.length > 0) hint = "Commitments don't keep photos";
+  else if (hasText && !parsed) hint = 'Add a few words to save';
+
   return (
-    <Sheet open={open} onClose={close} title="New entry" dismissOnBackdrop={!hasText}>
+    <Sheet open={open} onClose={close} title="New entry" dismissOnBackdrop={!hasText && photos.length === 0 && !preparing}>
       <form class="habit-form" onSubmit={(e) => { e.preventDefault(); void save(); }}>
         <div class="field">
           <label for="capture-text">What happened?</label>
@@ -81,29 +179,55 @@ export function CaptureSheet({ open, onClose }: { open: boolean; onClose: () => 
             }}
           />
         </div>
+        <div class="capture-photos">
+          <div class="capture-photo-actions">
+            <button
+              type="button" class="btn" onClick={() => picker.current?.click()}
+              disabled={commitmentLine || photos.length >= MAX_PHOTOS || preparing || saving}
+            >
+              <Icon name="Camera" size={20} />Add photo
+            </button>
+            {offeredDay !== null && (
+              <button type="button" class="capture-taken" aria-pressed={useTakenDay} onClick={() => setUseTakenDay((v) => !v)}>
+                Taken {formatDay(offeredDay, 'short')} · Use that day
+              </button>
+            )}
+          </div>
+          <input
+            ref={picker} type="file" accept="image/*" multiple class="sr-only" tabIndex={-1} aria-hidden="true"
+            onChange={(e) => {
+              const files = [...(e.currentTarget.files ?? [])];
+              e.currentTarget.value = ''; // the same photo can be picked again after a Remove
+              if (files.length > 0) void addFiles(files);
+            }}
+          />
+          {photos.length > 0 && (
+            <ul class="capture-photo-list">
+              {photos.map((p) => <AttachedPhoto key={p.key} photo={p} onRemove={() => removePhoto(p.key)} />)}
+            </ul>
+          )}
+        </div>
         <div class="capture-preview" data-testid="capture-preview" aria-live="polite">
-          {parsed && (
+          {savable && type && (
             <>
-              <span class="chip chip-strong">{parsed.type === 'moment' ? 'Moment' : parsed.type === 'commitment' ? 'Commitment' : 'Note'}</span>
-              {parsed.type === 'commitment' ? (
+              <span class="chip chip-strong">{type === 'moment' ? 'Moment' : type === 'commitment' ? 'Commitment' : 'Note'}</span>
+              {type === 'commitment' && parsed ? (
                 <>
                   <span class="chip">Due {dueLabel(parsed.dueDay ?? today, today)}</span>
                   <span class="chip">To {parsed.to}</span>
                 </>
               ) : (
-                <span class="chip">{dayChip(parsed.day, today)}</span>
+                <span class="chip">{dayChip(day, today)}</span>
               )}
-              {parsed.people.map((p) => <span class="chip" key={`p-${p}`}>@{p}</span>)}
-              {parsed.tags.map((t) => <span class="chip" key={`t-${t}`}>#{t}</span>)}
+              {parsed?.people.map((p) => <span class="chip" key={`p-${p}`}>@{p}</span>)}
+              {parsed?.tags.map((t) => <span class="chip" key={`t-${t}`}>#{t}</span>)}
             </>
           )}
         </div>
-        <p class="capture-hint" aria-live="polite">
-          {failed ? "Couldn't save. Your text is still here." : hasText && !parsed ? 'Add a few words to save' : ''}
-        </p>
+        <p class="capture-hint" aria-live="polite">{hint}</p>
         <div class="form-actions">
           <button type="button" class="btn btn-quiet" onClick={close}>Cancel</button>
-          <button type="submit" class="btn btn-primary" disabled={!parsed || saving}>Save</button>
+          <button type="submit" class="btn btn-primary" disabled={!savable || preparing || saving}>Save</button>
         </div>
       </form>
     </Sheet>

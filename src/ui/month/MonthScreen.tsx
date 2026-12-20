@@ -7,9 +7,16 @@ import { hrefFor, navigate } from '../../router';
 import { Icon } from '../common/Icon';
 import { SettingsButton } from '../common/SettingsButton';
 import { useToday } from '../hooks';
+import { usePhotoUrl } from '../photos/usePhotoUrl';
 import { doneCount } from '../today/selection';
 
 const WEEKDAY_LETTERS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+
+/** The day's first photo, behind the day number. */
+function CellPhoto({ id }: { id: string }) {
+  const url = usePhotoUrl(id, 'thumb');
+  return url ? <img class="mg-photo" src={url} alt="" /> : null;
+}
 
 export function MonthScreen({ month }: { month: string }) {
   const today = useToday();
@@ -65,9 +72,10 @@ export function MonthScreen({ month }: { month: string }) {
                 key={c.day} class="mg-cell" href={hrefFor({ name: 'day', day: c.day })}
                 data-day={c.day} data-step={c.step} data-in-month={c.inMonth ? 'true' : 'false'}
                 data-future={c.future ? 'true' : undefined} data-today={c.today ? 'true' : undefined}
-                data-moment={c.moment ? 'true' : undefined}
+                data-moment={c.moment ? 'true' : undefined} data-photo={c.photoId ? 'true' : undefined}
                 aria-label={label(c.day, c.future)}
               >
+                {c.photoId && <CellPhoto id={c.photoId} />}
                 <span class="mg-num" aria-hidden="true">{Number(c.day.slice(8, 10))}</span>
               </a>
             ))}

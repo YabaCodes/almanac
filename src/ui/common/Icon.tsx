@@ -1,11 +1,11 @@
 import {
   Sun, LayoutGrid, Plus, Map, Target, Dumbbell, Languages, BookOpen, Footprints, Moon, Droplet,
-  PenLine, Brain, Leaf, Heart, Music, ChevronUp, ChevronDown, ChevronRight, ChevronLeft, Pencil, X, Settings,
+  PenLine, Brain, Leaf, Heart, Music, ChevronUp, ChevronDown, ChevronRight, ChevronLeft, Pencil, X, Settings, Camera,
 } from 'lucide-preact';
 
 const ICONS = {
   Sun, LayoutGrid, Plus, Map, Target, Dumbbell, Languages, BookOpen, Footprints, Moon, Droplet,
-  PenLine, Brain, Leaf, Heart, Music, ChevronUp, ChevronDown, ChevronRight, ChevronLeft, Pencil, X, Settings,
+  PenLine, Brain, Leaf, Heart, Music, ChevronUp, ChevronDown, ChevronRight, ChevronLeft, Pencil, X, Settings, Camera,
 } as const;
 
 export type IconName = keyof typeof ICONS;

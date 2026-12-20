@@ -138,6 +138,7 @@ export function SettingsScreen() {
           />
         </div>
         {error && <p class="settings-error" role="alert">{error}</p>}
+        <p>Photos aren't in the backup file. They stay on this device and in your account.</p>
       </section>
 
       <section class="card settings-section" aria-labelledby="set-about">

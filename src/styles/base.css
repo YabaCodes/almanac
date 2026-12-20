@@ -195,7 +195,13 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
 .dayline-label { font-size: 15px; font-weight: 600; }
 .dayline input { width: 100%; height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); padding: 0 14px; font: inherit; color: var(--text); }
 .entry-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
-.entry-card { appearance: none; width: 100%; min-height: 44px; padding: 12px 16px; text-align: left; display: flex; flex-direction: column; gap: 3px; font: inherit; color: inherit; cursor: pointer; }
+.entry-card { display: flex; flex-direction: column; }
+.entry-open { appearance: none; border: 0; background: none; width: 100%; min-height: 44px; padding: 12px 16px; text-align: left; display: flex; flex-direction: column; gap: 3px; font: inherit; color: inherit; cursor: pointer; }
+.photo-strip { list-style: none; margin: -4px 0 0; padding: 0 16px 14px; display: flex; gap: 8px; }
+.photo-thumb { appearance: none; border: 0; padding: 0; display: block; width: 64px; height: 64px; border-radius: 12px; overflow: hidden; background: var(--tile-0); cursor: pointer; }
+.photo-thumb img, .capture-photo img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.photo-view { display: flex; justify-content: center; min-height: 120px; border-radius: 12px; background: var(--tile-0); overflow: hidden; }
+.photo-view img { display: block; max-width: 100%; max-height: 72dvh; object-fit: contain; }
 .entry-text { font-weight: 600; overflow-wrap: anywhere; }
 .entry-meta { font-size: 13px; color: var(--muted); }
 
@@ -210,6 +216,27 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
 .chip { display: inline-flex; align-items: center; min-height: 28px; padding: 0 12px; border-radius: 14px; font-size: 13px; font-weight: 600; background: var(--tile-0); color: var(--text); }
 .chip-strong { background: var(--ink-4); color: var(--on-ink); }
 .capture-hint { margin: -6px 0 0; min-height: 18px; font-size: 13px; color: var(--muted); }
+.capture-photos { display: flex; flex-direction: column; gap: 10px; margin-top: -6px; }
+.capture-photo-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.capture-photo-actions .btn:disabled { opacity: 0.45; cursor: default; }
+.capture-taken {
+  appearance: none; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+  min-height: 44px; padding: 0 14px; border-radius: 22px;
+  border: 1px solid var(--line); background: var(--panel); color: var(--text);
+}
+.capture-taken[aria-pressed='true'] { background: var(--ink-4); border-color: var(--ink-4); color: var(--on-ink); }
+.capture-photo-list { list-style: none; margin: 0; padding: 0; display: flex; gap: 8px; }
+.capture-photo { position: relative; width: 72px; height: 72px; border-radius: 12px; overflow: hidden; background: var(--tile-0); flex: none; }
+/* A 44 px target in the corner, drawn as a small dark disc so it reads on any photo. */
+.capture-photo-remove {
+  appearance: none; border: 0; padding: 0; background: none; cursor: pointer;
+  position: absolute; top: 0; right: 0; width: 44px; height: 44px;
+  display: flex; align-items: flex-start; justify-content: flex-end;
+}
+.capture-photo-remove span {
+  margin: 4px; width: 22px; height: 22px; border-radius: 11px; display: flex; align-items: center; justify-content: center;
+  background: rgba(10, 12, 16, 0.6); color: #fff;
+}
 
 /* ---------- year screen ---------- */
 .year-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
@@ -303,4 +330,8 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
   border-radius: 3px; background: var(--ink-4);
 }
 .mg-cell[data-moment='true'][data-step='3']::after, .mg-cell[data-moment='true'][data-step='4']::after { background: var(--on-ink); }
+/* The day's first photo, inset so the tile colour still frames it; the number stays readable on top. */
+.mg-photo { position: absolute; inset: 3px; width: calc(100% - 6px); height: calc(100% - 6px); object-fit: cover; border-radius: 7px; }
+.mg-photo + .mg-num { position: relative; color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7); }
+.mg-cell:has(.mg-photo)::after { display: none; }
 .ms-open { display: inline-flex; align-items: center; min-height: 44px; margin-top: 8px; font-weight: 600; color: var(--ink-4); }
