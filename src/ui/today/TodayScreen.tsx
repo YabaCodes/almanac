@@ -4,6 +4,7 @@ import { allSchedules, entriesBetween, listHabits, setHabitValue } from '../../d
 import { addDays, dayOfYear, daysInYear, formatDay, weekday, weekdayName } from '../../domain/day';
 import { dayFraction, habitDay, isDone, ruleOn, tileStep } from '../../domain/scoring';
 import type { Entry, Habit } from '../../domain/types';
+import { SettingsButton } from '../common/SettingsButton';
 import { Sheet } from '../common/Sheet';
 import { useSetting, useToday } from '../hooks';
 import { DayLine } from './DayLine';
@@ -95,10 +96,13 @@ export function TodayScreen() {
             {weekdayName(today)} · Day <span class="today-num">{dayOfYear(today)}</span> of {daysInYear(year)}
           </p>
         </div>
-        <span
-          class="today-tile" data-testid="today-tile" data-step={step}
-          role="img" aria-label={step === 0 ? 'Today: nothing ticked yet' : `Today: step ${step} of 4`}
-        />
+        <div class="today-head-end">
+          <SettingsButton />
+          <span
+            class="today-tile" data-testid="today-tile" data-step={step}
+            role="img" aria-label={step === 0 ? 'Today: nothing ticked yet' : `Today: step ${step} of 4`}
+          />
+        </div>
       </header>
       <div class="year-line" role="img" aria-label={`${Math.round(yearPct)} percent of the year done`}>
         <div style={{ width: `${yearPct}%` }} />

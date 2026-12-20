@@ -2,8 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useMemo, useState } from 'preact/hooks';
 import { allSchedules, entriesBetween, listHabits } from '../../data/repo';
 import { buildYearGrid, monthSummary, type YearFilter } from '../../domain/yearGrid';
-import { navigate } from '../../router';
-import { Icon } from '../common/Icon';
+import { SettingsButton } from '../common/SettingsButton';
 import { useToday } from '../hooks';
 import { MonthSummary } from './MonthSummary';
 import { YearGrid } from './YearGrid';
@@ -52,9 +51,7 @@ export function YearScreen() {
             {vm ? `${vm.stats.daysLogged} days logged · ${vm.stats.moments} moments` : '\u00a0'}
           </p>
         </div>
-        <button type="button" class="icon-btn year-gear" aria-label="Settings" onClick={() => navigate('settings')}>
-          <Icon name="Settings" size={22} />
-        </button>
+        <SettingsButton />
       </header>
 
       <div class="chips" role="group" aria-label="Colour the year by">

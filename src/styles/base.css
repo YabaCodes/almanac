@@ -92,6 +92,7 @@ body {
 /* ---------- habits screen ---------- */
 .screen-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
 .screen-head h1 { margin: 0; }
+.screen-head-end { display: flex; align-items: center; gap: 8px; }
 .empty { color: var(--muted); margin: 24px 0; }
 .habit-list { list-style: none; margin: 0 0 16px; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 .habit-row { display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 14px; min-height: 64px; }
@@ -153,6 +154,7 @@ dialog.confirm { width: min(88vw, 360px); padding: 0; border: 0; border-radius: 
 
 /* ---------- today ---------- */
 .today-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; }
+.today-head-end { display: flex; flex-direction: column; align-items: flex-end; gap: 10px; flex: none; }
 .today-date { font: 500 36px/1.05 var(--serif); letter-spacing: -0.01em; margin: 0; }
 .screen h1.today-date { font: 500 36px/1.05 var(--serif); margin: 0; }
 .today-sub { margin: 6px 0 0; font-size: 13px; color: var(--muted); }
@@ -205,7 +207,7 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
 .year-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
 .screen h1.year-title { font: 500 40px/1.05 var(--serif); letter-spacing: -0.01em; margin: 0; }
 .year-stats { margin: 6px 0 0; font-size: 13px; color: var(--muted); }
-.year-gear { border: 1px solid var(--line); background: var(--panel); color: var(--text); }
+.gear-btn { flex: none; border: 1px solid var(--line); background: var(--panel); color: var(--text); }
 
 .chips { display: flex; gap: 8px; overflow-x: auto; margin: 4px -20px 0; padding: 0 20px; scrollbar-width: none; }
 .chips::-webkit-scrollbar { display: none; }

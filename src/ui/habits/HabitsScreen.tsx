@@ -5,6 +5,7 @@ import { ruleOn } from '../../domain/scoring';
 import type { Habit } from '../../domain/types';
 import { ConfirmDialog } from '../common/ConfirmDialog';
 import { Icon } from '../common/Icon';
+import { SettingsButton } from '../common/SettingsButton';
 import { Sheet } from '../common/Sheet';
 import { showToast } from '../common/Toast';
 import { useToday } from '../hooks';
@@ -56,10 +57,13 @@ export function HabitsScreen() {
     <>
       <div class="screen-head">
         <h1>Habits</h1>
-        <button type="button" class="btn btn-primary" onClick={() => setEditing({})}>
-          <Icon name="Plus" size={18} />
-          New habit
-        </button>
+        <div class="screen-head-end">
+          <button type="button" class="btn btn-primary" onClick={() => setEditing({})}>
+            <Icon name="Plus" size={18} />
+            New habit
+          </button>
+          <SettingsButton />
+        </div>
       </div>
 
       {ready && active.length === 0 && (

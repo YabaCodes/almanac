@@ -32,3 +32,12 @@ test('aria-current moves to Year after clicking it', async ({ page }) => {
   await expect(page.getByRole('link', { name: 'Year' })).toHaveAttribute('aria-current', 'page');
   await expect(page.getByRole('link', { name: 'Today' })).not.toHaveAttribute('aria-current', 'page');
 });
+
+for (const screen of ['today', 'year', 'habits'] as const) {
+  test(`the gear on ${screen} opens Settings`, async ({ page }) => {
+    await page.goto(`/almanac/#/${screen}`);
+    await page.getByRole('button', { name: 'Settings' }).click();
+    await expect(page).toHaveURL(/#\/settings$/);
+    await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
+  });
+}
