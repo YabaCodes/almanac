@@ -8,6 +8,7 @@ import { ToastHost } from './ui/common/Toast';
 import { UpdateToast } from './ui/common/UpdateToast';
 import { HabitsScreen } from './ui/habits/HabitsScreen';
 import { SettingsScreen } from './ui/settings/SettingsScreen';
+import { MonthScreen } from './ui/month/MonthScreen';
 import { YearScreen } from './ui/year/YearScreen';
 
 export function App() {
@@ -19,8 +20,8 @@ export function App() {
     : r.name === 'today' ? <DayScreen day={today} />
     : r.name === 'day' ? <DayScreen day={r.day} />
     : r.name === 'year' ? <YearScreen />
-    : r.name === 'settings' ? <SettingsScreen />
-    : <DayScreen day={today} />; // 'month' arrives with the Month view
+    : r.name === 'month' ? <MonthScreen month={r.month} />
+    : <SettingsScreen />;
   return (
     <>
       <main class="screen">

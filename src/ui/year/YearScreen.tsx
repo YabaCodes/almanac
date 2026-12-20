@@ -2,6 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useMemo, useState } from 'preact/hooks';
 import { allSchedules, entriesBetween, listHabits } from '../../data/repo';
 import { buildYearGrid, monthSummary, type YearFilter } from '../../domain/yearGrid';
+import { navigate } from '../../router';
 import { SettingsButton } from '../common/SettingsButton';
 import { useToday } from '../hooks';
 import { MonthSummary } from './MonthSummary';
@@ -34,6 +35,10 @@ export function YearScreen() {
     [ready, month, year, today, everHabits, schedules, entries],
   );
 
+  const monthKey = `${year}-${String(month + 1).padStart(2, '0')}`;
+  // A second tap on the selected month opens it; a tap on another month only selects it.
+  const selectMonth = (i: number) => (i === month ? navigate({ name: 'month', month: monthKey }) : setPicked(i));
+
   const chips: { label: string; value: YearFilter }[] = [
     { label: 'All', value: ALL },
     ...active.map((h) => ({ label: h.name, value: { kind: 'habit', habitId: h.id } as YearFilter })),
@@ -65,14 +70,14 @@ export function YearScreen() {
         })}
       </div>
 
-      {vm && <YearGrid vm={vm} year={year} selected={month} onSelect={setPicked} />}
+      {vm && <YearGrid vm={vm} year={year} selected={month} onSelect={selectMonth} />}
 
       <div class="yg-legend" aria-label="Legend">
         <span>Less <i data-step="0" /><i data-step="1" /><i data-step="2" /><i data-step="3" /><i data-step="4" /> More</span>
         <span><i class="yg-legend-dot" /> Moment</span>
       </div>
 
-      {summary && <MonthSummary {...summary} />}
+      {summary && <MonthSummary {...summary} month={monthKey} />}
     </>
   );
 }

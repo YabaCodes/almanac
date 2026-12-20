@@ -30,3 +30,19 @@ test('the gear opens Settings', async ({ page }) => {
   await page.getByRole('button', { name: 'Settings' }).click();
   await expect(page).toHaveURL(/#\/settings$/);
 });
+
+test('tapping the selected month opens it; another month only selects', async ({ page }) => {
+  const now = new Date();
+  now.setHours(now.getHours() - 4);
+  const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  await page.goto('/almanac/#/year');
+  const other = now.getMonth() === 0 ? /^February/ : /^January/;
+  await page.getByRole('button', { name: other }).click();
+  await expect(page).toHaveURL(/#\/year$/);
+  await page.getByRole('link', { name: 'Open month' }).click();
+  await expect(page).toHaveURL(/#\/month\/\d{4}-\d{2}$/);
+  await page.goto('/almanac/#/year');
+  await page.reload(); // a fresh Year starts on the current month
+  await page.getByRole('button', { name: /selected$/ }).click();
+  await expect(page).toHaveURL(new RegExp(`#/month/${month}$`));
+});
