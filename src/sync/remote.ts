@@ -22,17 +22,24 @@ export interface Remote {
 /** The private Supabase Storage bucket that holds every photo. */
 const PHOTO_BUCKET = 'photos';
 
-/** How long any one Supabase request may take before it fails (auth included). */
+/** How long any one Supabase request may take before it fails (auth included), photo files aside. */
 export const REQUEST_TIMEOUT_MS = 30_000;
+/** How long one photo upload or download may take: a full image is hundreds of KB on a slow uplink. */
+export const STORAGE_TIMEOUT_MS = 120_000;
+
+function isStorageRequest(input: RequestInfo | URL): boolean {
+  const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+  return url.includes('/storage/v1/');
+}
 
 /**
- * `fetch` for the Supabase client: every request gives up after `ms` with a TimeoutError, so a dead
- * connection fails the sync run (and lets sign-out finish) instead of hanging until the app relaunches.
- * A signal the caller passed still works alongside it where the browser can combine signals.
+ * `fetch` for the Supabase client: every request gives up after `ms` (photo files after `storageMs`) with a
+ * TimeoutError, so a dead connection fails the sync run (and lets sign-out finish) instead of hanging until the
+ * app relaunches. A signal the caller passed still works alongside it where the browser can combine signals.
  */
-export function timeoutFetch(ms = REQUEST_TIMEOUT_MS): typeof fetch {
+export function timeoutFetch(ms = REQUEST_TIMEOUT_MS, storageMs = STORAGE_TIMEOUT_MS): typeof fetch {
   return (input, init) => {
-    const timeout = AbortSignal.timeout(ms);
+    const timeout = AbortSignal.timeout(isStorageRequest(input) ? storageMs : ms);
     const own = init?.signal;
     const signal = !own ? timeout : typeof AbortSignal.any === 'function' ? AbortSignal.any([own, timeout]) : own;
     return globalThis.fetch(input, { ...init, signal });
@@ -72,11 +79,22 @@ export function isRowRejection(err: unknown): err is RemoteError {
   return [400, 409, 422].includes(err.status ?? 0) || /^2[23]/.test(err.code ?? '');
 }
 
+/**
+ * The storage server refused this one file (HTTP 400 bad request, 413 too large, 415 not a JPEG), as opposed to
+ * the network, the server or the session failing: the next file may still go.
+ */
+export function isObjectRefusal(err: unknown): err is RemoteError {
+  return err instanceof RemoteError && [400, 413, 415].includes(err.status ?? 0);
+}
+
 /** What supabase-js storage reports when a call fails: the HTTP status, and the code from the body. */
 interface StorageFailure { message?: string; status?: number; statusCode?: string; code?: string }
 
+/** Older storage servers answer HTTP 400 and put the real status in the body (`statusCode: "403"`): use that one. */
 function storageRemoteError(error: StorageFailure): RemoteError {
-  return toRemoteError({ code: error.code ?? error.statusCode, message: error.message }, error.status ?? 0);
+  const inBody = /^\d{3}$/.test(error.statusCode ?? '') ? Number(error.statusCode) : null;
+  const status = error.status === 400 && inBody !== null ? inBody : error.status ?? 0;
+  return toRemoteError({ code: error.code ?? error.statusCode, message: error.message }, status);
 }
 
 /**

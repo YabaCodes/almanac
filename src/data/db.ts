@@ -19,6 +19,8 @@ export interface PhotoRow {
 export interface PhotoFullRow { id: string; bytes: ArrayBuffer }
 /** `meta` keys `sync-held:<table>:<id>` mark rows the server refused; value `{ seq, code }` (sync engine). */
 export const HELD_PREFIX = 'sync-held:';
+/** `meta` keys `photo-held:<photo id>` mark photo files the server refused; value `{ code }` (src/sync/photos.ts). */
+export const PHOTO_HELD_PREFIX = 'photo-held:';
 /**
  * `meta` key counting restores (a number, absent = 0). A restore bumps it in its own transaction; a sync
  * that started before the bump drops what it fetched instead of applying it over the restored rows.

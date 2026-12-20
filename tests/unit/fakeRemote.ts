@@ -65,8 +65,11 @@ export class FakeRemote implements Remote {
   uid: string | null = 'u1';
   /** Stored photo objects by path. */
   objects = new Map<string, ArrayBuffer>();
-  /** Uploads to a path matching this fail like a dropped connection; nothing is stored. */
-  failUpload: ((path: string) => boolean) | null = null;
+  /**
+   * Uploads to a path matching this fail and store nothing: `true` fails like a dropped connection; an error
+   * (e.g. a 413 refusal or a 503) is thrown as it is.
+   */
+  failUpload: ((path: string) => boolean | Error) | null = null;
 
   /** While frozen, every stamp after the next one reuses it: rows share one synced_at (a tie). */
   freezeClock(on: boolean): void {
@@ -166,7 +169,9 @@ export class FakeRemote implements Remote {
 
   async uploadPhoto(path: string, bytes: ArrayBuffer): Promise<void> {
     this.log.push(`upload:${path}`);
-    if (this.failUpload?.(path)) throw new RemoteError('TypeError: Load failed', false);
+    const failure = this.failUpload?.(path);
+    if (failure instanceof Error) throw failure;
+    if (failure) throw new RemoteError('TypeError: Load failed', false);
     if (!this.ownPath(path)) {
       throw toRemoteError({ code: '42501', message: 'new row violates row-level security policy' }, 403);
     }

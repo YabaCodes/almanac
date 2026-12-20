@@ -8,14 +8,15 @@
  *   (a row can commit after a later-stamped one is already visible); applied when newer or equal
  *   (`updatedAt`), without outbox items and without notifying write listeners.
  * - The server trigger applies the same last-writer-wins rule, so every device converges.
- * - photos: after the rows go up, waiting photo files are uploaded (src/sync/photos.ts); a photo that fails
- *   waits for the next run and never fails this one. Photos this device lacks are downloaded on demand.
+ * - photos: last in each run, after the rows went up and came down, waiting photo files are uploaded
+ *   (src/sync/photos.ts), a few per run; a photo that fails waits for the next run and never fails this one.
+ *   Photos this device lacks are downloaded on demand.
  */
 import {
   createClient, isAuthError, isAuthRetryableFetchError, isAuthWeakPasswordError,
   type AuthError, type Session, type SupabaseClient,
 } from '@supabase/supabase-js';
-import { db as defaultDb, HELD_PREFIX, restoreGeneration, type AlmanacDB, type TableName } from '../data/db';
+import { db as defaultDb, HELD_PREFIX, PHOTO_HELD_PREFIX, restoreGeneration, type AlmanacDB, type TableName } from '../data/db';
 import { healDuplicateChecks, subscribeWrites } from '../data/repo';
 import type { Entry } from '../domain/types';
 import { fromRow, SYNC_TABLES, toRow, type LocalRow } from './mapping';
@@ -270,9 +271,10 @@ export async function resetCursors(database: AlmanacDB): Promise<void> {
   await database.meta.bulkDelete(CURSOR_KEYS);
 }
 
-/** Forgets which rows the server refused, so the next push sends them again. */
+/** Forgets which rows and photos the server refused, so the next push sends them again. */
 async function clearHolds(database: AlmanacDB): Promise<void> {
   await database.meta.where('key').startsWith(HELD_PREFIX).delete();
+  await database.meta.where('key').startsWith(PHOTO_HELD_PREFIX).delete();
 }
 
 // ---------- client and dependencies ----------
@@ -404,11 +406,12 @@ async function run(full: boolean): Promise<SyncResult> {
       if (err instanceof RemoteError && err.signedOut) throw err;
       pushFailure = err; // still bring this device up to date, then report it
     }
-    if (!pushFailure) await uploadPhotos(d.database, d.remote); // rows first: a photo's entry is on the server
     const pulled = await pullAll(d.database, d.remote);
     if (pushFailure) throw pushFailure;
     // Duplicate checks healed during the pull (and anything written meanwhile) go up now, not next time.
     if ((await d.database.outbox.count()) > 0) pushed += await pushOutbox(d.database, d.remote);
+    // Photo files last: their entries are on the server, and slow uploads never hold back the other devices' changes.
+    if (await uploadPhotos(d.database, d.remote)) rerun = true; // more than one run's worth: go on right after
     const at = new Date().toISOString();
     await d.database.meta.put({ key: 'lastSyncedAt', value: at });
     setState({ phase: 'idle', message: null });
@@ -425,12 +428,16 @@ async function run(full: boolean): Promise<SyncResult> {
   }
 }
 
-/** Uploads waiting photos. Never fails the run: a photo that didn't go up waits for the next one. */
-async function uploadPhotos(database: AlmanacDB, remote: Remote): Promise<void> {
+/**
+ * Uploads waiting photos. Never fails the run: a photo that didn't go up waits for the next one. True when
+ * photos are still waiting only because this run reached its limit.
+ */
+async function uploadPhotos(database: AlmanacDB, remote: Remote): Promise<boolean> {
   try {
-    await pushPhotos(database, remote);
+    return (await pushPhotos(database, remote)).more;
   } catch (err) {
     console.warn('Almanac photo upload skipped; it will retry', err);
+    return false;
   }
 }
 
@@ -511,7 +518,8 @@ function afterRun(result: SyncResult): void {
     retryTimer = setTimeout(() => { if (document.visibilityState !== 'hidden') a.trigger(); }, RETRY_MS);
   } else if (again) {
     // Something asked for a sync while this one ran (a write, or a sign-in after this run found no
-    // session): run once more. Only calls made during a run set this, so it cannot loop.
+    // session), or photos are left past the run's limit: run once more. Only calls made during a run and
+    // runs that sent or held a full batch of photos set this, so it cannot loop.
     rerunTimer = setTimeout(auto.trigger, 0);
   }
 }
