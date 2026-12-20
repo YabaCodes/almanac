@@ -104,3 +104,29 @@ test('the header shows the date, weekday and day of year', async ({ page }) => {
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('14 September');
   await expect(page.getByText('Tuesday · Day 257 of 365')).toBeVisible();
 });
+
+test('the header count matches the tile: a weekly habit not done today is not counted', async ({ page }) => {
+  await createHabitViaUi(page, 'Train');
+  await page.goto('/almanac/#/habits');
+  await page.getByRole('button', { name: 'New habit' }).click();
+  await page.getByLabel('Name').fill('Swim');
+  await page.getByRole('radio', { name: 'Times a week' }).check();
+  await page.getByRole('button', { name: 'Save' }).click();
+  await page.goto('/almanac/#/today');
+  await expect(page.getByText('0 of 1 done')).toBeVisible();
+  await page.getByRole('button', { name: /^Train: not done/ }).click();
+  await expect(page.getByText('1 of 1 done')).toBeVisible();
+  await expect(page.getByTestId('today-tile')).toHaveAttribute('data-step', '4');
+});
+
+test('scheduled habits are listed before weekly ones', async ({ page }) => {
+  await page.goto('/almanac/#/habits');
+  await page.getByRole('button', { name: 'New habit' }).click();
+  await page.getByLabel('Name').fill('Swim');
+  await page.getByRole('radio', { name: 'Times a week' }).check();
+  await page.getByRole('button', { name: 'Save' }).click();
+  await createHabitViaUi(page, 'Train');
+  await page.goto('/almanac/#/today');
+  const names = page.locator('.ring-name');
+  await expect(names).toHaveText(['Train', 'Swim']);
+});

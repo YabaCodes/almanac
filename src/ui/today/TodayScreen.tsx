@@ -2,7 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'preact/hooks';
 import { allSchedules, entriesBetween, listHabits, setHabitValue } from '../../data/repo';
 import { addDays, dayOfYear, daysInYear, formatDay, weekday, weekdayName } from '../../domain/day';
-import { dayFraction, isDone, isScheduled, ruleOn, tileStep } from '../../domain/scoring';
+import { dayFraction, isDone, ruleOn, tileStep } from '../../domain/scoring';
 import type { Entry, Habit } from '../../domain/types';
 import { Sheet } from '../common/Sheet';
 import { useToday } from '../hooks';
@@ -10,22 +10,12 @@ import { DayLine } from './DayLine';
 import { EditEntrySheet } from './EditEntrySheet';
 import { EntryList } from './EntryList';
 import { HabitRing } from './HabitRing';
-
-const MAX_RINGS = 6;
+import { doneCount, selectRings, valueOf } from './selection';
 
 /** Monday of the week containing `day`. */
 function weekStart(day: string): string {
   const w = weekday(day);
   return addDays(day, -(w === 0 ? 6 : w - 1));
-}
-
-/** Sum of live check values for a habit on a day (null when none). */
-function valueOf(checks: Entry[], habitId: string, day: string): number | null {
-  let v: number | null = null;
-  for (const e of checks) {
-    if (e.type === 'habit_check' && e.habitId === habitId && e.day === day) v = (v ?? 0) + (e.value ?? 0);
-  }
-  return v;
 }
 
 function unitLabel(h: Habit): string {
@@ -47,9 +37,8 @@ export function TodayScreen() {
   const year = Number(today.slice(0, 4));
   const todays = (week ?? []).filter((e) => e.day === today);
 
-  const scheduled = (habits ?? []).filter((h) => isScheduled(ruleOn(schedules ?? [], h.id, today), today));
-  const weekly = (habits ?? []).filter((h) => ruleOn(schedules ?? [], h.id, today).type === 'perWeek');
-  const shown = [...scheduled, ...weekly].sort((a, b) => a.sort - b.sort).slice(0, MAX_RINGS);
+  const shown = selectRings(habits ?? [], schedules ?? [], today);
+  const counts = doneCount(habits ?? [], schedules ?? [], todays, today);
 
   const step = tileStep(dayFraction(today, habits ?? [], schedules ?? [], todays));
   const yearPct = (dayOfYear(today) / daysInYear(year)) * 100;
@@ -127,7 +116,7 @@ export function TodayScreen() {
         <section aria-label="Habits" class="habits-section">
           <div class="section-head">
             <h2>Habits</h2>
-            <span>{shown.filter((h) => ringProps(h).done).length} of {shown.length} done</span>
+            {counts.total > 0 && <span>{counts.done} of {counts.total} done</span>}
           </div>
           <div class="ring-grid">
             {shown.map((h) => {
