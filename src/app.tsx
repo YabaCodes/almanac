@@ -18,7 +18,7 @@ export function App() {
   const screen = (r: Route) =>
     r.name === 'habits' ? <HabitsScreen />
     : r.name === 'today' ? <DayScreen day={today} today={today} />
-    : r.name === 'day' ? <DayScreen day={r.day} today={today} />
+    : r.name === 'day' ? <DayScreen day={r.day} today={today} backLink />
     : r.name === 'year' ? <YearScreen />
     : r.name === 'month' ? <MonthScreen month={r.month} />
     : <SettingsScreen />;

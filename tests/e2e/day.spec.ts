@@ -47,6 +47,21 @@ test('an earlier day can be ticked without touching today', async ({ page }) => 
   await expect(page.getByRole('button', { name: /^Train: not done/ })).toBeVisible();
 });
 
+test("every day route links back to its month, today's date opened from Month too; the Today tab has no link", async ({ page }) => {
+  const today = iso(0);
+  await page.goto(`/almanac/#/month/${today.slice(0, 7)}`);
+  await page.locator(`[data-day="${today}"]`).click();
+  await expect(page).toHaveURL(new RegExp(`#/day/${today}$`));
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(longDate(today));
+  const back = page.getByRole('link', { name: `Back to ${monthName(today)}` });
+  await expect(back).toBeVisible();
+  await back.click();
+  await expect(page).toHaveURL(new RegExp(`#/month/${today.slice(0, 7)}$`));
+  await page.goto('/almanac/#/today');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(longDate(today));
+  await expect(page.getByRole('link', { name: /^Back to / })).toHaveCount(0);
+});
+
 test('a future day has no rings', async ({ page }) => {
   await createHabitViaUi(page, 'Train');
   await page.goto(`/almanac/#/day/${iso(1)}`);

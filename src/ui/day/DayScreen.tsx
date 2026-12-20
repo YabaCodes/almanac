@@ -19,8 +19,11 @@ import { doneCount, selectRings, valueOf } from '../today/selection';
 import { WeeklyReviewCard } from '../review/WeeklyReviewCard';
 import { ResurfacedCard } from './ResurfacedCard';
 
-/** One day: `today` comes from the app's one clock (App's `useToday`), so Today never disagrees with itself. */
-export function DayScreen({ day, today }: { day: string; today: string }) {
+/**
+ * One day: `today` comes from the app's one clock (App's `useToday`), so Today never disagrees with itself.
+ * `backLink` shows "Back to <Month>" (every `#/day/...` route; not the Today tab).
+ */
+export function DayScreen({ day, today, backLink = false }: { day: string; today: string; backLink?: boolean }) {
   const isToday = day === today;
   const isFuture = day > today;
   const [rollover] = useSetting<number>('rolloverHour', 4);
@@ -99,7 +102,7 @@ export function DayScreen({ day, today }: { day: string; today: string }) {
     <>
       <header class="today-head">
         <div>
-          {!isToday && (
+          {backLink && (
             <a class="day-back" href={hrefFor({ name: 'month', month: day.slice(0, 7) })}>
               Back to {formatDay(day, 'long').split(' ')[1]}
             </a>
