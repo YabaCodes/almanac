@@ -171,7 +171,7 @@ dialog.confirm { width: min(88vw, 360px); padding: 0; border: 0; border-radius: 
 .section-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 10px; }
 .section-head h2 { margin: 0; font-size: 15px; font-weight: 600; }
 .section-head span { font-size: 13px; color: var(--muted); }
-.habits-section, .entries { margin-bottom: 18px; }
+.habits-section, .entries, .commitments { margin-bottom: 18px; }
 .ring-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 4px; }
 .ring-btn { appearance: none; border: 0; background: none; padding: 0 0 4px; margin: 0; min-height: 44px; display: flex; flex-direction: column; align-items: center; gap: 5px; cursor: pointer; color: inherit; font: inherit; touch-action: manipulation; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; border-radius: 16px; }
 .ring { position: relative; display: block; width: 56px; height: 56px; transition: transform 160ms ease-out; }
@@ -198,6 +198,12 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
 .entry-card { appearance: none; width: 100%; min-height: 44px; padding: 12px 16px; text-align: left; display: flex; flex-direction: column; gap: 3px; font: inherit; color: inherit; cursor: pointer; }
 .entry-text { font-weight: 600; overflow-wrap: anywhere; }
 .entry-meta { font-size: 13px; color: var(--muted); }
+
+.commitment { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 8px 8px 16px; touch-action: pan-y; }
+.commitment-body { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.commitment-actions { display: flex; flex-shrink: 0; }
+.commitment-actions .btn { min-width: 44px; min-height: 44px; }
+.commitment-overdue .entry-meta { color: var(--text); font-weight: 600; }
 
 /* ---------- capture sheet ---------- */
 .capture-preview { display: flex; flex-wrap: wrap; gap: 8px; min-height: 32px; margin-top: -6px; }

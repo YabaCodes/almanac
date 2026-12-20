@@ -172,3 +172,14 @@ test('a refused restore keeps the sync position too', async () => {
   await expect(restoreBackup(only('habits', { ...goodHabit, kind: 'weird' }), testDb)).rejects.toBeInstanceOf(BackupError);
   expect(await testDb.meta.get('cursor:entries')).toEqual({ key: 'cursor:entries', value: 'x' });
 });
+
+test('restore accepts a backup containing a commitment entry', async () => {
+  const c = await createEntry(
+    { type: 'commitment', text: 'call mum', extra: { to: 'self', dueDay: '2027-01-05', status: 'open', closedOn: null } },
+    new Date('2027-01-03T06:00:00Z'), testDb,
+  );
+  const file = await exportBackup(testDb);
+  const other = new AlmanacDB('almanac-test-' + crypto.randomUUID());
+  await restoreBackup(file, other);
+  expect((await other.entries.get(c.id))?.extra).toMatchObject({ dueDay: '2027-01-05', status: 'open' });
+});

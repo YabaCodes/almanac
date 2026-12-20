@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { createEntry } from '../../data/repo';
 import { addDays, formatDay } from '../../domain/day';
+import { dueLabel } from '../../domain/commitments';
 import { parseQuickAdd } from '../../domain/quickadd';
 import { Sheet } from '../common/Sheet';
 import { showToast } from '../common/Toast';
@@ -44,8 +45,15 @@ export function CaptureSheet({ open, onClose }: { open: boolean; onClose: () => 
     setSaving(true);
     setFailed(false);
     try {
-      await createEntry({ type: parsed.type, text: parsed.text, day: parsed.day, tags: parsed.tags, people: parsed.people });
-      showToast(`Saved to ${dayChip(parsed.day, today)}`);
+      const { type, text: body, day, tags, people } = parsed;
+      if (type === 'commitment' && parsed.dueDay !== null) {
+        const to = parsed.to ?? 'self';
+        await createEntry({ type, text: body, day, tags, people, extra: { to, dueDay: parsed.dueDay, status: 'open', closedOn: null } });
+        showToast(`Saved: due ${dueLabel(parsed.dueDay, today)}`);
+      } else {
+        await createEntry({ type, text: body, day, tags, people });
+        showToast(`Saved to ${dayChip(day, today)}`);
+      }
       setText('');
       onClose();
     } catch {
@@ -76,8 +84,15 @@ export function CaptureSheet({ open, onClose }: { open: boolean; onClose: () => 
         <div class="capture-preview" data-testid="capture-preview" aria-live="polite">
           {parsed && (
             <>
-              <span class="chip chip-strong">{parsed.type === 'moment' ? 'Moment' : 'Note'}</span>
-              <span class="chip">{dayChip(parsed.day, today)}</span>
+              <span class="chip chip-strong">{parsed.type === 'moment' ? 'Moment' : parsed.type === 'commitment' ? 'Commitment' : 'Note'}</span>
+              {parsed.type === 'commitment' ? (
+                <>
+                  <span class="chip">Due {dueLabel(parsed.dueDay ?? today, today)}</span>
+                  <span class="chip">To {parsed.to}</span>
+                </>
+              ) : (
+                <span class="chip">{dayChip(parsed.day, today)}</span>
+              )}
               {parsed.people.map((p) => <span class="chip" key={`p-${p}`}>@{p}</span>)}
               {parsed.tags.map((t) => <span class="chip" key={`t-${t}`}>#{t}</span>)}
             </>

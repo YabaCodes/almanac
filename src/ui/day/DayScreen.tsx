@@ -1,13 +1,15 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'preact/hooks';
-import { allSchedules, entriesBetween, listHabits, setHabitValue } from '../../data/repo';
+import { allSchedules, entriesBetween, listCommitments, listHabits, setHabitValue } from '../../data/repo';
 import { addDays, dayOfYear, daysInYear, formatDay, weekday, weekdayName } from '../../domain/day';
+import { commitmentsFor } from '../../domain/commitments';
 import { dayFraction, habitDay, isDone, ruleOn, tileStep } from '../../domain/scoring';
 import type { Entry, Habit } from '../../domain/types';
 import { hrefFor } from '../../router';
 import { SettingsButton } from '../common/SettingsButton';
 import { Sheet } from '../common/Sheet';
 import { useSetting, useToday } from '../hooks';
+import { Commitments } from './Commitments';
 import { DayLine } from '../today/DayLine';
 import { EditEntrySheet } from '../today/EditEntrySheet';
 import { EntryList } from '../today/EntryList';
@@ -29,6 +31,7 @@ export function DayScreen({ day }: { day: string }) {
   const habits = useLiveQuery(() => listHabits(!isToday), [isToday]);
   const schedules = useLiveQuery(() => allSchedules(), []);
   const week = useLiveQuery(() => entriesBetween(start, addDays(start, 6)), [start]);
+  const commitments = useLiveQuery(() => listCommitments(), []);
   const [holding, setHolding] = useState<Habit | null>(null);
   const [holdText, setHoldText] = useState('');
   const [editing, setEditing] = useState<Entry | null>(null);
@@ -147,6 +150,8 @@ export function DayScreen({ day }: { day: string }) {
           </div>
         </section>
       )}
+
+      {ready && <Commitments entries={commitmentsFor(commitments ?? [], day, today)} day={day} today={today} />}
 
       {ready && <DayLine key={day} day={day} isToday={isToday} entry={dayLineEntry} rollover={rollover} />}
       <EntryList entries={listed} heading={isToday ? 'Today' : 'Entries'} onOpen={setEditing} />

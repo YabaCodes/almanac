@@ -1,7 +1,7 @@
 import { beforeEach, expect, test, vi } from 'vitest';
 import { AlmanacDB } from '../../src/data/db';
 import {
-  allSchedules, archiveHabit, createEntry, entriesBetween, entriesForDay, getSetting, listHabits,
+  allSchedules, archiveHabit, createEntry, entriesBetween, entriesForDay, getSetting, listHabits, moveCommitment, setCommitmentStatus,
   moveHabit, saveHabit, setHabitValue, setSchedule, setSetting, softDeleteEntry, subscribeWrites,
   undoDelete, updateEntry,
 } from '../../src/data/repo';
@@ -156,4 +156,21 @@ test('subscribeWrites fires after commit, survives a throwing listener, and unsu
   await createEntry({ type: 'note', text: 'b' }, at, testDb);
   await new Promise((r) => setTimeout(r, 10));
   expect(seen).toEqual([1]);
+});
+
+test('setCommitmentStatus and moveCommitment merge extra, stamp the row and queue it', async () => {
+  const c = await createEntry(
+    { type: 'commitment', text: 'call mum', extra: { to: 'self', dueDay: '2027-01-03', status: 'open', closedOn: null, keep: 1 } },
+    at, testDb,
+  );
+  await testDb.outbox.clear();
+  await setCommitmentStatus(c.id, 'kept', '2027-01-03', new Date('2027-01-03T07:00:00Z'), testDb);
+  let row = (await testDb.entries.get(c.id))!;
+  expect(row.extra).toEqual({ to: 'self', dueDay: '2027-01-03', status: 'kept', closedOn: '2027-01-03', keep: 1 });
+  expect(row.updatedAt > c.updatedAt).toBe(true);
+  expect(await testDb.outbox.count()).toBe(1);
+  await moveCommitment(c.id, '2027-01-10', new Date('2027-01-03T08:00:00Z'), testDb);
+  row = (await testDb.entries.get(c.id))!;
+  expect(row.extra).toEqual({ to: 'self', dueDay: '2027-01-10', status: 'open', closedOn: null, keep: 1 });
+  expect(await testDb.outbox.count()).toBe(2);
 });

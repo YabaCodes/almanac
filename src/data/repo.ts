@@ -95,6 +95,21 @@ export function updateEntry(
   return mutateEntry(id, () => patch, at, database);
 }
 
+/** Marks a commitment kept or released (merging into `extra`). */
+export function setCommitmentStatus(
+  id: string, status: 'kept' | 'released', closedOn: string, at: Date = new Date(), database: AlmanacDB = defaultDb,
+): Promise<void> {
+  return mutateEntry(id, (e) => ({ extra: { ...e.extra, status, closedOn } }), at, database).then(() => undefined);
+}
+
+/** Moves a commitment to a new due day and reopens it. */
+export function moveCommitment(
+  id: string, dueDay: string, at: Date = new Date(), database: AlmanacDB = defaultDb,
+): Promise<void> {
+  return mutateEntry(id, (e) => ({ extra: { ...e.extra, dueDay, status: 'open', closedOn: null } }), at, database)
+    .then(() => undefined);
+}
+
 export async function softDeleteEntry(id: string, at: Date = new Date(), database: AlmanacDB = defaultDb): Promise<void> {
   await mutateEntry(id, () => ({ deletedAt: at.toISOString() }), at, database);
 }
@@ -187,6 +202,12 @@ export async function entriesForDay(day: string, database: AlmanacDB = defaultDb
 export async function entriesBetween(from: string, to: string, database: AlmanacDB = defaultDb): Promise<Entry[]> {
   const rows = await database.entries.where('day').between(from, to, true, true).toArray();
   return rows.filter((e) => e.deletedAt === null).sort(byDayTime);
+}
+
+/** Every live commitment, any status and due day (the Day view filters with `commitmentsFor`). */
+export async function listCommitments(database: AlmanacDB = defaultDb): Promise<Entry[]> {
+  const rows = await database.entries.where('type').equals('commitment').toArray();
+  return rows.filter((e) => e.deletedAt === null);
 }
 
 // ---------- habits ----------

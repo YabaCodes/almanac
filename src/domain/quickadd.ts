@@ -2,11 +2,15 @@
 import { addDays, weekday } from './day';
 
 export interface ParsedCapture {
-  type: 'note' | 'moment';
+  type: 'note' | 'moment' | 'commitment';
+  /** The day the entry is filed under (today for a commitment). */
   day: string;
   text: string;
   tags: string[];
   people: string[];
+  /** Commitments only: when it is due (on or after today), and who it is for ('self' when no @person). */
+  dueDay: string | null;
+  to: string | null;
 }
 
 const WEEKDAY_WORDS: Record<string, number> = Object.create(null);
@@ -37,6 +41,18 @@ function resolveMonthDay(month: number, d: number, today: string): string | null
   return null;
 }
 
+/** Next valid `month`/`d` on or after `today`, looking ahead far enough to find a 29 February. */
+function resolveMonthDayForward(month: number, d: number, today: string): string | null {
+  if (d < 1 || d > 31) return null;
+  const thisYear = Number(today.slice(0, 4));
+  for (let y = thisYear; y <= thisYear + 8; y++) {
+    if (new Date(Date.UTC(y, month - 1, d)).getUTCMonth() !== month - 1) continue;
+    const candidate = `${pad(y, 4)}-${pad(month)}-${pad(d)}`;
+    if (candidate >= today) return candidate;
+  }
+  return null;
+}
+
 interface Token {
   word: string;
   pre: string;
@@ -54,6 +70,13 @@ export function parseQuickAdd(input: string, today: string): ParsedCapture | nul
     last = m.index! + m[0].length;
   }
 
+  // A leading `!` makes a commitment: the `!` is dropped and the day expression resolves forward.
+  const commitment = tokens.length > 0 && tokens[0].word.startsWith('!');
+  if (commitment) {
+    tokens[0].word = tokens[0].word.slice(1);
+    if (tokens[0].word === '') tokens[0].removed = true;
+  }
+
   // Type tokens, anywhere; the last one wins.
   let type: 'note' | 'moment' = 'note';
   for (const t of tokens) {
@@ -66,11 +89,31 @@ export function parseQuickAdd(input: string, today: string): ParsedCapture | nul
 
   // Day expression, only from the end of what is left.
   let day = today;
+  let dueDay: string | null = commitment ? today : null;
   const live = tokens.filter((t) => !t.removed);
   const lastTok = live[live.length - 1];
   const prevTok = live[live.length - 2];
   const w1 = lastTok?.word.toLowerCase();
-  if (w1 === 'today' || w1 === 'yesterday' || w1 === 'tomorrow') {
+  if (commitment) {
+    // Forward: `yesterday` is not a due day and stays as text.
+    if (w1 === 'today' || w1 === 'tomorrow') {
+      dueDay = w1 === 'today' ? today : addDays(today, 1);
+      lastTok.removed = true;
+    } else if (w1 !== undefined && w1 in WEEKDAY_WORDS) {
+      dueDay = addDays(today, (WEEKDAY_WORDS[w1] - weekday(today) + 7) % 7);
+      lastTok.removed = true;
+    } else if (lastTok && prevTok) {
+      const a = prevTok.word.toLowerCase();
+      let resolved: string | null = null;
+      if (/^\d{1,2}$/.test(a) && w1! in MONTH_WORDS) resolved = resolveMonthDayForward(MONTH_WORDS[w1!], Number(a), today);
+      else if (a in MONTH_WORDS && /^\d{1,2}$/.test(w1!)) resolved = resolveMonthDayForward(MONTH_WORDS[a], Number(w1), today);
+      if (resolved) {
+        dueDay = resolved;
+        lastTok.removed = true;
+        prevTok.removed = true;
+      }
+    }
+  } else if (w1 === 'today' || w1 === 'yesterday' || w1 === 'tomorrow') {
     day = w1 === 'today' ? today : addDays(today, w1 === 'yesterday' ? -1 : 1);
     lastTok.removed = true;
   } else if (w1 !== undefined && w1 in WEEKDAY_WORDS) {
@@ -112,5 +155,6 @@ export function parseQuickAdd(input: string, today: string): ParsedCapture | nul
   }
 
   if (!text) return null;
-  return { type, day, text, tags, people };
+  if (commitment) return { type: 'commitment', day, text, tags, people, dueDay, to: people[0] ?? 'self' };
+  return { type, day, text, tags, people, dueDay: null, to: null };
 }
