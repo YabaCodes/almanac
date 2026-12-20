@@ -14,7 +14,7 @@ describe('parseQuickAdd', () => {
     ['today was great', { day: T, text: 'today was great' }],
     ['call home sun', { day: '2027-03-07', text: 'call home' }],
     ['plan the week tomorrow', { day: '2027-03-11', text: 'plan the week' }],
-    ['call ! now', { type: 'note', day: T, text: 'call ! now', dueDay: null, to: null }],
+    ['call ! now', { type: 'note', day: T, text: 'call ! now' }],
     ['coffee with @Ábel', { people: ['Ábel'] }],
   ])('%s', (input, expected) => expect(parseQuickAdd(input, T)).toMatchObject(expected));
 
@@ -23,31 +23,11 @@ describe('parseQuickAdd', () => {
     expect(parseQuickAdd('anniversary jan 3', '2027-01-02')?.day).toBe('2026-01-03');
   });
 
-  test('a ! line is a commitment with a forward due day', () => {
-    expect(parseQuickAdd('!send trip photos to @Sam sun', '2026-12-17')).toMatchObject({
-      type: 'commitment', day: '2026-12-17', dueDay: '2026-12-20', to: 'Sam', text: 'send trip photos to @Sam', people: ['Sam'],
-    });
-    expect(parseQuickAdd('!call mum fri', '2026-12-18')).toMatchObject({ dueDay: '2026-12-18', to: 'self', text: 'call mum' });
-    expect(parseQuickAdd('!renew passport 3 jan', '2026-12-31')).toMatchObject({ dueDay: '2027-01-03', text: 'renew passport' });
-    expect(parseQuickAdd('!renew passport jan 3', '2026-12-31')?.dueDay).toBe('2027-01-03');
-    expect(parseQuickAdd('!pay rent tomorrow', '2026-12-17')?.dueDay).toBe('2026-12-18');
-    expect(parseQuickAdd('!stretch', '2026-12-17')).toMatchObject({ dueDay: '2026-12-17', to: 'self' });
-    expect(parseQuickAdd('! stretch today', '2026-12-17')).toMatchObject({ dueDay: '2026-12-17', text: 'stretch' });
-    expect(parseQuickAdd('!mon', '2026-12-20')).toBeNull(); // Sunday; only a day word
-    expect(parseQuickAdd('!call mon', '2026-12-20')?.dueDay).toBe('2026-12-21');
-    expect(parseQuickAdd('!pay 29 feb', '2027-03-01')?.dueDay).toBe('2028-02-29');
-  });
-
-  test('yesterday is not a due day; it stays as text', () => {
-    expect(parseQuickAdd('!thank Sam yesterday', '2026-12-17')).toMatchObject({
-      dueDay: '2026-12-17', text: 'thank Sam yesterday',
-    });
-  });
-
-  test('a lone ! saves nothing', () => {
-    expect(parseQuickAdd('!', T)).toBeNull();
-    expect(parseQuickAdd('!  ', T)).toBeNull();
-    expect(parseQuickAdd('!tomorrow', T)).toBeNull();
+  test('a line starting with ! is a plain note', () => {
+    expect(parseQuickAdd('!call mum fri', '2026-12-18')).toMatchObject({ type: 'note', day: '2026-12-18', text: '!call mum' });
+    expect(parseQuickAdd('!send photos to @Sam', T)).toMatchObject({ type: 'note', day: T, text: '!send photos to @Sam', people: ['Sam'] });
+    expect(parseQuickAdd('!', T)).toMatchObject({ type: 'note', text: '!' });
+    expect(parseQuickAdd('!tomorrow', T)).toMatchObject({ type: 'note', day: T, text: '!tomorrow' });
   });
 
   test('nothing to save', () => {

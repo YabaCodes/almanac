@@ -19,6 +19,8 @@ describe('parseRoute', () => {
     expect(parseRoute('#/year')).toEqual({ name: 'year' });
     expect(parseRoute('#/habits')).toEqual({ name: 'habits' });
     expect(parseRoute('#/settings')).toEqual({ name: 'settings' });
+    expect(parseRoute('#/atlas')).toEqual({ name: 'atlas' });
+    expect(parseRoute('#/goals')).toEqual({ name: 'goals' });
   });
 });
 

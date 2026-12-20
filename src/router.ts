@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'preact/hooks';
 
 export type Route =
-  | { name: 'today' | 'year' | 'habits' | 'settings' }
+  | { name: 'today' | 'year' | 'habits' | 'settings' | 'atlas' | 'goals' }
   | { name: 'day'; day: string }
   | { name: 'month'; month: string };
 
-const PLAIN = ['today', 'year', 'habits', 'settings'] as const;
+const PLAIN = ['today', 'year', 'habits', 'settings', 'atlas', 'goals'] as const;
 const TODAY: Route = { name: 'today' };
 
 function validDay(s: string): boolean {

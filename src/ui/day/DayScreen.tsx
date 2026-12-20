@@ -1,24 +1,20 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'preact/hooks';
-import { allSchedules, entriesBetween, listCommitments, listHabits, listReviews, listTrips, resurfaceCandidates, setHabitValue } from '../../data/repo';
+import { allSchedules, entriesBetween, listHabits, listTrips, setHabitValue } from '../../data/repo';
 import { addDays, dayOfYear, daysInYear, formatDay, weekdayName } from '../../domain/day';
 import { tripDayLabel, tripSpan, tripsOn } from '../../domain/trips';
-import { commitmentsFor } from '../../domain/commitments';
-import { resurfaceFor, reviewWeekDue, weekStartOf } from '../../domain/review';
+import { weekStartOf } from '../../domain/review';
 import { dayFraction, habitDay, isDone, ruleOn, tileStep } from '../../domain/scoring';
 import type { Entry, Habit } from '../../domain/types';
 import { hrefFor } from '../../router';
 import { SettingsButton } from '../common/SettingsButton';
 import { Sheet } from '../common/Sheet';
 import { useSetting } from '../hooks';
-import { Commitments } from './Commitments';
 import { DayLine } from '../today/DayLine';
 import { EditEntrySheet } from '../today/EditEntrySheet';
 import { EntryList } from '../today/EntryList';
 import { HabitRing } from '../today/HabitRing';
 import { doneCount, selectRings, valueOf } from '../today/selection';
-import { WeeklyReviewCard } from '../review/WeeklyReviewCard';
-import { ResurfacedCard } from './ResurfacedCard';
 import { TripSheet, type TripTarget } from '../trips/TripSheet';
 
 /**
@@ -33,9 +29,6 @@ export function DayScreen({ day, today, backLink = false }: { day: string; today
   const habits = useLiveQuery(() => listHabits(!isToday), [isToday]);
   const schedules = useLiveQuery(() => allSchedules(), []);
   const week = useLiveQuery(() => entriesBetween(start, addDays(start, 6)), [start]);
-  const commitments = useLiveQuery(() => listCommitments(), []);
-  const reviews = useLiveQuery(() => (isToday ? listReviews() : Promise.resolve([])), [isToday]);
-  const resurfaceFrom = useLiveQuery(() => (isToday ? resurfaceCandidates(today) : Promise.resolve([])), [isToday, today]);
   const [holding, setHolding] = useState<Habit | null>(null);
   const [holdText, setHoldText] = useState('');
   const [editing, setEditing] = useState<Entry | null>(null);
@@ -53,8 +46,6 @@ export function DayScreen({ day, today, backLink = false }: { day: string; today
 
   const step = tileStep(dayFraction(day, habits ?? [], schedules ?? [], todays));
   const yearPct = (dayOfYear(day) / daysInYear(year)) * 100;
-  const dueWeek = isToday && reviews !== undefined ? reviewWeekDue(today, reviews) : null;
-  const resurfaced = isToday && resurfaceFrom !== undefined ? resurfaceFor(today, resurfaceFrom) : null;
   const dayLineEntry = todays.find((e) => e.type === 'note' && e.extra.dayLine === true);
   const listed = todays.filter((e) => (e.type === 'note' || e.type === 'moment') && e !== dayLineEntry);
 
@@ -140,8 +131,6 @@ export function DayScreen({ day, today, backLink = false }: { day: string; today
         );
       })}
 
-      {dueWeek !== null && <WeeklyReviewCard weekStart={dueWeek} today={today} />}
-
       {ready && isToday && shown.length === 0 && (habits ?? []).length === 0 && (
         <section class="card empty-card">
           <p>Habits you tick off each day will live here.</p>
@@ -171,12 +160,8 @@ export function DayScreen({ day, today, backLink = false }: { day: string; today
         </section>
       )}
 
-      {ready && <Commitments entries={commitmentsFor(commitments ?? [], day, today)} day={day} today={today} onOpen={setEditing} />}
-
       {ready && <DayLine key={day} day={day} isToday={isToday} entry={dayLineEntry} rollover={rollover} />}
       <EntryList entries={listed} heading={isToday ? 'Today' : 'Entries'} onOpen={setEditing} />
-
-      {resurfaced && <ResurfacedCard entry={resurfaced} today={today} />}
 
       <button type="button" class="btn btn-quiet add-trip" onClick={() => setTripTarget({ day })}>Add trip</button>
 

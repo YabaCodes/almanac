@@ -6,7 +6,7 @@ test('@sw opens and logs offline after the first visit', async ({ page, context 
   await page.evaluate(() => navigator.serviceWorker.ready);
   await context.setOffline(true);
   await page.reload();
-  await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Today' })).toBeVisible();
   await page.getByRole('button', { name: 'Add an entry' }).click();
   await page.getByLabel('What happened?').fill('offline note');
   await page.keyboard.press('Enter');
@@ -40,13 +40,13 @@ test('@sw repairs its cache after another app on the origin deletes it, and stil
   expect(await cachedPaths(page)).toEqual([]);
 
   await page.reload(); // online
-  await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Today' })).toBeVisible();
   await expect.poll(() => cachedPaths(page), { timeout: 10_000 }).toEqual(precacheList().sort());
   expect(await page.evaluate(async () => (await caches.match('/wealth-os/index.html'))?.text())).toBe('theirs');
 
   await context.setOffline(true);
   await page.reload();
-  await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Today' })).toBeVisible();
   await page.getByRole('button', { name: 'Add an entry' }).click();
   await page.getByLabel('What happened?').fill('offline after repair');
   await page.keyboard.press('Enter');

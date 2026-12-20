@@ -1,42 +1,160 @@
-:root {
-  --bg: #F5F3EE;
-  --panel: #FFFFFF;
-  --text: #17191E;
-  --muted: #6B6F76;
-  --line: #E6E2DA;
-  --tile-0: #E8E4DC;
-  --ink-1: #CBD5EA;
-  --ink-2: #94A9D6;
-  --ink-3: #5876B8;
-  --ink-4: #23408C;
-  --travel: #D27C45;
-  --milestone: #D9A23A;
-  --good: #0F766E;
+/* Three themes, copied from the Almanac mockup's palettes. Horizon Light is the default. */
+:root, :root[data-theme="horizon-light"] {
+  --bg: #F3EFE7;
+  --bg-mesh: radial-gradient(80% 45% at 15% 0%, rgba(196, 158, 102, 0.12) 0%, rgba(243, 239, 231, 0) 65%),
+               radial-gradient(60% 40% at 90% 10%, rgba(44, 118, 128, 0.08) 0%, rgba(243, 239, 231, 0) 60%);
+  --surface: #FFFDF9;
+  --surface-2: #F4EFE5;
+  --rail: rgba(255, 253, 249, 0.86);
+  --border: rgba(24, 21, 18, 0.09);
+  --rim: inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  --shadow: 0 10px 28px rgba(34, 24, 14, 0.065);
+  --text: #181614;
+  --muted: #6E675E;
+  --input: #F2ECE1;
+  --plum-bg: linear-gradient(155deg, #2B1646 0%, #1C0F31 100%);
+  --plum-text: #F7F4FC;
+  --plum-muted: #B9AACF;
+  --teal-bg: linear-gradient(155deg, #164957 0%, #0E313C 100%);
+  --teal-text: #EFF9FB;
+  --teal-muted: #9DC4CD;
+  --olive-bg: linear-gradient(155deg, #3D5231 0%, #293821 100%);
+  --olive-text: #F4F9F0;
+  --olive-muted: #B2C7A6;
+  --hero-bg: linear-gradient(150deg, #FFFDF9 0%, #F7F1E5 100%);
+  --lime: #D8F36A;
+  --on-lime: #151C08;
+  --gold: #B07C27;
+  --gold-pill: #1B1815;
+  --on-gold-pill: #FAF6EE;
+  --blue: #3460CC;
+  --blue-soft: rgba(52, 96, 204, 0.12);
+  --blue-glow: rgba(52, 96, 204, 0.28);
+  --good: #16805E;
+  --good-soft: rgba(22, 128, 94, 0.12);
+  --travel: #C85E33;
+  --travel-soft: rgba(200, 94, 51, 0.13);
+  --water-top: #7DB3FF;
+  --water-bot: #3A70E0;
+  --backdrop: rgba(20, 16, 12, 0.40);
+  --ruler: rgba(24, 21, 18, 0.12);
+  --tile-0: #EAE4D8;
+  --ink-1: #C8D9C5;
+  --ink-2: #8BB896;
+  --ink-3: #468B6B;
+  --ink-4: #1B5A47;
   --on-ink: #FFFFFF;
-  --nav-bg: rgba(255, 255, 255, 0.92);
-  --card-shadow: 0 6px 22px rgba(15, 23, 42, 0.055);
-  --card-border: transparent;
-  --serif: ui-serif, 'New York', Georgia, serif;
+  color-scheme: light;
+}
+:root[data-theme="obsidian-dark"] {
+  --bg: #0A0B10;
+  --bg-mesh: radial-gradient(75% 45% at 18% 0%, rgba(92, 62, 168, 0.22) 0%, rgba(10, 11, 16, 0) 65%),
+               radial-gradient(60% 40% at 88% 12%, rgba(28, 124, 140, 0.16) 0%, rgba(10, 11, 16, 0) 62%);
+  --surface: #13151E;
+  --surface-2: rgba(255, 255, 255, 0.055);
+  --rail: rgba(18, 20, 29, 0.84);
+  --border: rgba(255, 255, 255, 0.09);
+  --rim: inset 0 1px 0 rgba(255, 255, 255, 0.09);
+  --shadow: 0 16px 38px rgba(0, 0, 0, 0.45);
+  --text: #F2F3F7;
+  --muted: #939AA9;
+  --input: rgba(7, 8, 13, 0.65);
+  --plum-bg: linear-gradient(155deg, #2D174A 0%, #190D2B 100%);
+  --plum-text: #F7F4FC;
+  --plum-muted: #BCAED2;
+  --teal-bg: linear-gradient(155deg, #134452 0%, #0B2832 100%);
+  --teal-text: #EEFAFC;
+  --teal-muted: #9AC3CD;
+  --olive-bg: linear-gradient(155deg, #2F4126 0%, #1D2918 100%);
+  --olive-text: #F3F8EF;
+  --olive-muted: #A9BF9C;
+  --hero-bg: linear-gradient(150deg, rgba(38, 27, 68, 0.62) 0%, rgba(19, 21, 30, 0.94) 72%);
+  --lime: #DDF772;
+  --on-lime: #121807;
+  --gold: #EFE1B2;
+  --gold-pill: #EFE1B2;
+  --on-gold-pill: #15140F;
+  --blue: #89ADFF;
+  --blue-soft: rgba(137, 173, 255, 0.16);
+  --blue-glow: rgba(137, 173, 255, 0.34);
+  --good: #5CE0B0;
+  --good-soft: rgba(92, 224, 176, 0.15);
+  --travel: #EC9369;
+  --travel-soft: rgba(236, 147, 105, 0.15);
+  --water-top: #B8D6FF;
+  --water-bot: #5E8FF2;
+  --backdrop: rgba(4, 5, 10, 0.64);
+  --ruler: rgba(255, 255, 255, 0.13);
+  --tile-0: rgba(255, 255, 255, 0.06);
+  --ink-1: #272248;
+  --ink-2: #3D4E94;
+  --ink-3: #5A8AD8;
+  --ink-4: #DDF772;
+  --on-ink: #121807;
+  color-scheme: dark;
+}
+:root[data-theme="solarized"] {
+  --bg: #002029;
+  --bg-mesh: radial-gradient(75% 45% at 18% 0%, rgba(42, 161, 152, 0.18) 0%, rgba(0, 32, 41, 0) 65%),
+               radial-gradient(60% 40% at 88% 12%, rgba(181, 137, 0, 0.12) 0%, rgba(0, 32, 41, 0) 62%);
+  --surface: #07323E;
+  --surface-2: rgba(253, 246, 227, 0.06);
+  --rail: rgba(5, 42, 52, 0.88);
+  --border: rgba(147, 161, 161, 0.18);
+  --rim: inset 0 1px 0 rgba(253, 246, 227, 0.08);
+  --shadow: 0 14px 36px rgba(0, 16, 22, 0.45);
+  --text: #F7F1DE;
+  --muted: #8CA4AA;
+  --input: rgba(0, 26, 34, 0.68);
+  --plum-bg: linear-gradient(155deg, #27254E 0%, #171836 100%);
+  --plum-text: #F7F1DE;
+  --plum-muted: #A9A6CF;
+  --teal-bg: linear-gradient(155deg, #0D4B54 0%, #07343C 100%);
+  --teal-text: #F7F1DE;
+  --teal-muted: #93C4C8;
+  --olive-bg: linear-gradient(155deg, #32461A 0%, #202F11 100%);
+  --olive-text: #F7F1DE;
+  --olive-muted: #B6C68E;
+  --hero-bg: linear-gradient(150deg, rgba(16, 75, 86, 0.68) 0%, rgba(7, 50, 62, 0.94) 72%);
+  --lime: #D3E45B;
+  --on-lime: #092116;
+  --gold: #F1DE9E;
+  --gold-pill: #F1DE9E;
+  --on-gold-pill: #05252E;
+  --blue: #4CCAC0;
+  --blue-soft: rgba(76, 202, 192, 0.16);
+  --blue-glow: rgba(76, 202, 192, 0.34);
+  --good: #A2BD2C;
+  --good-soft: rgba(162, 189, 44, 0.16);
+  --travel: #DC6A38;
+  --travel-soft: rgba(220, 106, 56, 0.16);
+  --water-top: #8EECE4;
+  --water-bot: #2AA198;
+  --backdrop: rgba(0, 18, 24, 0.66);
+  --ruler: rgba(253, 246, 227, 0.15);
+  --tile-0: rgba(253, 246, 227, 0.07);
+  --ink-1: #0D4950;
+  --ink-2: #1B7276;
+  --ink-3: #2AA198;
+  --ink-4: #D3E45B;
+  --on-ink: #092116;
+  color-scheme: dark;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #0E1014;
-    --panel: #171A21;
-    --text: #ECEDEF;
-    --muted: #9AA0A9;
-    --line: #272B34;
-    --tile-0: #1D2129;
-    --ink-1: #24324F;
-    --ink-2: #31508F;
-    --ink-3: #4C75CB;
-    --ink-4: #93B2F6;
-    --travel: #E39360;
-    --milestone: #E8B455;
-    --good: #4FD1A5;
-    --on-ink: #0E1014;
-    --nav-bg: rgba(23, 26, 33, 0.92);
-    --card-shadow: none;
-    --card-border: #232731;
-  }
+/* Fonts as the mockup */
+:root {
+  --serif: 'New York', 'Iowan Old Style', 'Palatino Linotype', ui-serif, Georgia, serif;
+  --mono: ui-monospace, 'SF Mono', Menlo, Monaco, Consolas, monospace;
+  --sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, 'Segoe UI', sans-serif;
+
+  /* Cards: the mockup's radius, rim and shadow */
+  --radius-card: 22px;
+  --card-shadow: var(--shadow), var(--rim);
+
+  /* Names the existing screens already use, mapped onto the theme */
+  --panel: var(--surface);
+  --line: var(--border);
+  --card-border: var(--border);
+  --nav-bg: var(--rail);
+  --milestone: var(--gold);
 }

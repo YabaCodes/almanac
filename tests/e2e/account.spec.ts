@@ -4,7 +4,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { createHabitViaUi } from './helpers';
+import { createHabitViaUi, seedPhotoMoment } from './helpers';
 
 test.use({ serviceWorkers: 'block' });
 
@@ -301,14 +301,9 @@ function rowsAndAuth(c: Call, entries: unknown[] = []): Reply | undefined {
 
 async function captureMomentWithPhoto(page: Page, text: string) {
   await page.goto('/almanac/');
-  await page.getByRole('button', { name: 'Add an entry' }).click();
-  await page.getByLabel('What happened?').fill(text);
-  const chooser = page.waitForEvent('filechooser');
-  await page.getByRole('button', { name: 'Add photo' }).click();
-  await (await chooser).setFiles(PHOTO);
-  await expect(page.getByRole('button', { name: 'Remove photo' })).toHaveCount(1);
-  await page.getByRole('button', { name: 'Save' }).click();
-  await expect(page.getByText('Saved to Today')).toBeVisible();
+  await seedPhotoMoment(page, [...readFileSync(PHOTO)], { text, day: new Date(Date.now() - 4 * 3600_000).toLocaleDateString('sv-SE', { timeZone: 'Asia/Taipei' }) });
+  await page.reload(); // sync picks the new rows up on the next start
+  await expect(page.getByRole('main')).toContainText(text);
 }
 
 /** The two uploads of one photo: its thumbnail, then its full image, both JPEGs under the user's folder. */

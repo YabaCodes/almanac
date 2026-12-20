@@ -99,3 +99,34 @@ test('restore replaces data after confirmation; a bad file changes nothing', asy
   await page.goto('/almanac/#/habits');
   await expect(page.getByText('No habits yet.')).toBeVisible();
 });
+
+test('Theme switches among the three palettes and survives a reload', async ({ page }) => {
+  await page.goto('/almanac/#/settings');
+  const html = page.locator('html');
+  await expect(html).toHaveAttribute('data-theme', 'horizon-light');
+  for (const [label, value] of [['Obsidian Dark', 'obsidian-dark'], ['Solarized', 'solarized']] as const) {
+    await page.getByRole('radio', { name: label }).check();
+    await expect(html).toHaveAttribute('data-theme', value);
+  }
+  // Reload only once the setting has committed to the database.
+  await expect.poll(() => page.evaluate(() => new Promise((resolve) => {
+    const open = indexedDB.open('almanac');
+    open.onerror = () => resolve(null);
+    open.onsuccess = () => {
+      const get = open.result.transaction('meta').objectStore('meta').get('theme');
+      get.onsuccess = () => { resolve(get.result?.value ?? null); open.result.close(); };
+      get.onerror = () => { resolve(null); open.result.close(); };
+    };
+  }))).toBe('solarized');
+  await page.reload();
+  await expect(html).toHaveAttribute('data-theme', 'solarized');
+  await expect(page.getByRole('radio', { name: 'Solarized' })).toBeChecked();
+});
+
+test('the stored theme is on <html> before the app renders', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('almanac-theme', 'obsidian-dark'));
+  await page.goto('/almanac/#/settings');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'obsidian-dark');
+  const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  expect(bg).toBe('rgb(10, 11, 16)');
+});

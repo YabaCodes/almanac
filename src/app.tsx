@@ -10,9 +10,14 @@ import { HabitsScreen } from './ui/habits/HabitsScreen';
 import { SettingsScreen } from './ui/settings/SettingsScreen';
 import { MonthScreen } from './ui/month/MonthScreen';
 import { YearScreen } from './ui/year/YearScreen';
+import { AtlasScreen } from './ui/atlas/AtlasScreen';
+import { GoalsScreen } from './ui/goals/GoalsScreen';
+import { Rail } from './ui/common/Rail';
+import { useTheme } from './ui/theme';
 
 export function App() {
   const route = useRoute();
+  useTheme();
   const today = useToday();
   const [capturing, setCapturing] = useState(false);
   const screen = (r: Route) =>
@@ -21,9 +26,12 @@ export function App() {
     : r.name === 'day' ? <DayScreen day={r.day} today={today} backLink />
     : r.name === 'year' ? <YearScreen />
     : r.name === 'month' ? <MonthScreen month={r.month} />
+    : r.name === 'atlas' ? <AtlasScreen />
+    : r.name === 'goals' ? <GoalsScreen />
     : <SettingsScreen />;
   return (
     <>
+      <Rail route={route} onAdd={() => setCapturing(true)} />
       <main class="screen">
         {screen(route)}
       </main>

@@ -1,28 +1,28 @@
 import type { Route } from '../../router';
 import { Icon } from './Icon';
+import { NAV, activeTab } from './nav';
 
+/** The phone's bottom bar: Today, 2027, the lime +, Atlas, Goals. */
 export function TabBar({ route, onAdd }: { route: Route; onAdd: () => void }) {
-  const link = (to: 'today' | 'year', label: string, icon: 'Sun' | 'LayoutGrid') => (
-    <a class="tab" href={`#/${to}`} aria-current={route.name === to ? 'page' : undefined}>
-      <Icon name={icon} />
-      {label}
-    </a>
-  );
+  const active = activeTab(route);
+  const link = (i: number) => {
+    const n = NAV[i];
+    return (
+      <a class="tab" href={`#/${n.to}`} aria-current={route.name === n.to ? 'page' : undefined} data-active={active === n.to}>
+        <Icon name={n.icon} size={22} />
+        {n.label}
+      </a>
+    );
+  };
   return (
     <nav class="tabbar" aria-label="Main">
-      {link('today', 'Today', 'Sun')}
-      {link('year', 'Year', 'LayoutGrid')}
+      {link(0)}
+      {link(1)}
       <button type="button" class="tab-add" aria-label="Add an entry" onClick={onAdd}>
-        <Icon name="Plus" size={26} />
+        <Icon name="Plus" size={24} />
       </button>
-      <button type="button" class="tab" aria-disabled="true" title="Arrives in 2027">
-        <Icon name="Map" />
-        Atlas
-      </button>
-      <button type="button" class="tab" aria-disabled="true" title="Arrives in 2027">
-        <Icon name="Target" />
-        Goals
-      </button>
+      {link(2)}
+      {link(3)}
     </nav>
   );
 }
