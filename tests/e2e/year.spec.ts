@@ -13,6 +13,7 @@ test('chips colour the grid and a month column selects its summary', async ({ pa
   await createHabitViaUi(page, 'Train');
   await page.goto('/almanac/#/today');
   await page.getByRole('button', { name: /^Train: not done/ }).click();
+  await expect(page.getByRole('button', { name: /^Train: done/ })).toBeVisible();
   await page.goto('/almanac/#/year');
   await expect(page.getByRole('button', { name: 'All', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('button', { name: 'Moments', exact: true }).click();

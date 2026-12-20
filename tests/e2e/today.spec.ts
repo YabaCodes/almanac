@@ -159,6 +159,7 @@ test('a weekly habit shows its count this week', async ({ page }) => {
   await page.getByLabel('Name').fill('Swim');
   await page.getByRole('radio', { name: 'Times a week' }).check();
   await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('listitem').filter({ hasText: 'Swim' })).toBeVisible();
   await page.goto('/almanac/#/today');
   await expect(page.getByRole('button', { name: /^Swim: not done/ })).toContainText('0 of 3 this week');
   await page.getByRole('button', { name: /^Swim: not done/ }).click();
@@ -185,6 +186,7 @@ test('the header count matches the tile: a weekly habit not done today is not co
   await page.getByLabel('Name').fill('Swim');
   await page.getByRole('radio', { name: 'Times a week' }).check();
   await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('listitem').filter({ hasText: 'Swim' })).toBeVisible();
   await page.goto('/almanac/#/today');
   await expect(page.getByText('0 of 1 done')).toBeVisible();
   await page.getByRole('button', { name: /^Train: not done/ }).click();
@@ -212,6 +214,8 @@ test('scheduled habits are listed before weekly ones', async ({ page }) => {
   await page.getByLabel('Name').fill('Swim');
   await page.getByRole('radio', { name: 'Times a week' }).check();
   await page.getByRole('button', { name: 'Save' }).click();
+  // Wait for the save to land before navigating; WebKit can reload on the next goto and abort the write.
+  await expect(page.getByRole('listitem').filter({ hasText: 'Swim' })).toBeVisible();
   await createHabitViaUi(page, 'Train');
   await page.goto('/almanac/#/today');
   const names = page.locator('.ring-name');
