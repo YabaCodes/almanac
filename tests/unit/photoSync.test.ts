@@ -194,7 +194,7 @@ test('a sync run pushes rows, pulls, pushes what the pull healed, and only then 
   remote.log = [];
   expect(await syncNow()).toMatchObject({ pushed: 3, pulled: 1 });
   expect(remote.log).toEqual([
-    'push:entries', 'pull:habits', 'pull:habitSchedules', 'pull:entries', 'push:entries',
+    'push:entries', 'pull:habits', 'pull:habitSchedules', 'pull:plans', 'pull:entries', 'push:entries',
     `upload:u1/${a}/thumb.jpg`, `upload:u1/${a}/full.jpg`,
   ]);
   expect(await pendingPhotos(database)).toEqual([]);
@@ -257,7 +257,7 @@ test.each([
   expect(result).toMatchObject({ pushed: 1, pulled: 0 });
   expect(getState()).toMatchObject({ phase: 'idle', message: null });
   expect(remote.rows('entries')).toHaveLength(1);
-  expect(remote.pulls).toHaveLength(3);
+  expect(remote.pulls).toHaveLength(4);
   expect((await database.meta.get('lastSyncedAt'))!.value).toBe((result as { at: string }).at);
   expect(await pendingPhotos(database)).toHaveLength(1);
   expect(warn).toHaveBeenCalled();

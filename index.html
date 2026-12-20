@@ -3,8 +3,17 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#F5F3EE" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#0E1014" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#F3EFE7" />
+    <script>
+      // Themed before first paint: localStorage mirrors the theme setting kept in the local database.
+      (function () {
+        var c = { 'horizon-light': '#F3EFE7', 'obsidian-dark': '#0A0B10', solarized: '#002029' };
+        var t = 'horizon-light';
+        try { var v = localStorage.getItem('almanac-theme'); if (v && c[v]) t = v; } catch (e) {}
+        document.documentElement.setAttribute('data-theme', t);
+        document.querySelector('meta[name="theme-color"]').setAttribute('content', c[t]);
+      })();
+    </script>
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Almanac" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />

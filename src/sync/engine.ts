@@ -17,7 +17,7 @@ import {
   type AuthError, type Session, type SupabaseClient,
 } from '@supabase/supabase-js';
 import { db as defaultDb, HELD_PREFIX, PHOTO_HELD_PREFIX, restoreGeneration, type AlmanacDB, type TableName } from '../data/db';
-import { healDuplicateChecks, subscribeWrites } from '../data/repo';
+import { healDuplicateCheckins, healDuplicateChecks, subscribeWrites } from '../data/repo';
 import type { Entry } from '../domain/types';
 import { fromRow, SYNC_TABLES, toRow, type LocalRow } from './mapping';
 import { fetchPhoto, pushPhotos, type PhotoVariant } from './photos';
@@ -210,6 +210,9 @@ async function applyPage(
         .filter((e) => e.type === 'habit_check' && e.deletedAt === null && e.habitId !== null)
         .map((e) => [e.habitId!, e.day] as [string, string]);
       if (pairs.length > 0) await healDuplicateChecks(database, new Date(), pairs);
+      const checkinDays = (changed as Entry[])
+        .filter((e) => e.type === 'review' && e.deletedAt === null && e.extra?.period === 'day').map((e) => e.day);
+      if (checkinDays.length > 0) await healDuplicateCheckins(database, new Date(), checkinDays);
     }
     const saved = await readCursor(database, key);
     if (saved === null || toMicros(lastSeen) > toMicros(saved)) await database.meta.put({ key, value: lastSeen });

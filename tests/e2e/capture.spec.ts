@@ -110,7 +110,40 @@ test('preview chips keep their own styling', async ({ page }) => {
     const d = document.createElement('i'); d.style.background = `var(${n})`; document.body.append(d);
     const v = getComputedStyle(d).backgroundColor; d.remove(); return v;
   }, name);
-  expect(await css(strong, 'background-color')).toBe(await token('--ink-4'));
-  expect(await css(plain, 'background-color')).toBe(await token('--tile-0'));
+  expect(await css(strong, 'background-color')).toBe(await token('--gold-pill'));
+  expect(await css(plain, 'background-color')).toBe(await token('--surface-2'));
   expect(Math.round((await plain.boundingBox())!.height)).toBeLessThan(44);
+});
+
+test('a line starting with ! is saved as a plain note', async ({ page }) => {
+  await page.goto('/almanac/');
+  const input = await openCapture(page);
+  await input.fill('!call mum');
+  await expect(page.getByTestId('capture-preview')).toContainText('Note');
+  await expect(page.getByTestId('capture-preview')).not.toContainText('Commitment');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('main')).toContainText('!call mum');
+  await expect(page.getByRole('heading', { name: 'Commitments' })).toHaveCount(0);
+});
+
+test('Today shows no Commitments, Weekly review or resurfaced card', async ({ page }) => {
+  // A Sunday, when the weekly review used to be offered.
+  await page.clock.setFixedTime(new Date('2026-12-20T04:00:00Z'));
+  await page.goto('/almanac/#/today');
+  await expect(page.getByTestId('day-card')).toBeVisible();
+  const main = page.getByRole('main');
+  await expect(main).not.toContainText('Commitments');
+  await expect(main).not.toContainText('Weekly review');
+  await expect(main).not.toContainText('A week ago');
+});
+
+test('the edit sheet and the capture sheet have no Add place button', async ({ page }) => {
+  await page.goto('/almanac/');
+  const input = await openCapture(page);
+  await expect(page.getByRole('button', { name: 'Add place' })).toHaveCount(0);
+  await input.fill('walk by the river');
+  await page.keyboard.press('Enter');
+  await page.getByRole('button', { name: /walk by the river/ }).click();
+  await expect(page.getByRole('dialog', { name: 'Edit note' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Add place' })).toHaveCount(0);
 });

@@ -1,11 +1,13 @@
 import { test, expect } from '@playwright/test';
 import { createHabitViaUi } from './helpers';
 
+// A fixed clock: noon in Taipei on Wednesday 12 May 2027, so the days below never depend on the real date, time or zone.
+const TODAY = '2027-05-12';
+test.beforeEach(async ({ page }) => { await page.clock.setFixedTime(new Date(`${TODAY}T04:00:00Z`)); });
 const iso = (offset: number) => {
-  const d = new Date();
-  d.setHours(d.getHours() - 4); // the 04:00 rollover
-  d.setDate(d.getDate() + offset);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const d = new Date(`${TODAY}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + offset);
+  return d.toISOString().slice(0, 10);
 };
 const monthTitle = (month: string) =>
   new Date(`${month}-15T12:00:00`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });

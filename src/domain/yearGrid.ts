@@ -1,14 +1,18 @@
 /** View-models for the Year screen: the whole year as one grid, one column per month. */
+import { tripSpan } from './trips';
 import { dayFraction, habitDay, isDone, tileStep } from './scoring';
 import type { Entry, Habit, HabitSchedule } from './types';
 
-export type YearFilter = { kind: 'all' } | { kind: 'habit'; habitId: string } | { kind: 'moments' };
+export type YearFilter = { kind: 'all' } | { kind: 'habit'; habitId: string } | { kind: 'moments' } | { kind: 'travel' };
 export interface GridCell {
   day: string | null;
-  state: 'invalid' | 'future' | 'past';
+  /** `travel`: a trip day under the Travel filter; `empty`: any other past day under it. */
+  state: 'invalid' | 'future' | 'past' | 'travel' | 'empty';
   step: 0 | 1 | 2 | 3 | 4;
   moment: boolean;
   today: boolean;
+  /** A live trip covers this day (in every filter). */
+  trip: boolean;
 }
 export interface YearGridVM {
   months: { name: string; letter: string; cells: GridCell[] }[];
@@ -27,20 +31,28 @@ function monthLength(year: number, month: number): number {
   return new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
 }
 
-/** Live entries grouped by their day, in one pass. */
+/** Live entries grouped by their day, in one pass (trips are spans, not entries of their day). */
 function groupByDay(entries: Entry[]): Map<string, Entry[]> {
   const map = new Map<string, Entry[]>();
   for (const e of entries) {
-    if (e.deletedAt !== null) continue;
+    if (e.deletedAt !== null || e.type === 'trip') continue;
     const list = map.get(e.day);
     if (list) list.push(e); else map.set(e.day, [e]);
   }
   return map;
 }
 
+/** The first and last day of every live trip, for the cheap "is this day inside a trip" test. */
+function tripSpans(entries: Entry[]): { startDay: string; endDay: string }[] {
+  const spans: { startDay: string; endDay: string }[] = [];
+  for (const e of entries) { const s = tripSpan(e); if (s) spans.push(s); }
+  return spans;
+}
+
 export function buildYearGrid(input: Input & { filter: YearFilter }): YearGridVM {
   const { year, today, habits, schedules, filter } = input;
   const byDay = groupByDay(input.entries);
+  const spans = tripSpans(input.entries);
   let daysLogged = 0;
   let moments = 0;
   const months = MONTH_NAMES.map((name, m) => {
@@ -48,12 +60,14 @@ export function buildYearGrid(input: Input & { filter: YearFilter }): YearGridVM
     const cells: GridCell[] = [];
     for (let d = 1; d <= 31; d++) {
       if (d > length) {
-        cells.push({ day: null, state: 'invalid', step: 0, moment: false, today: false });
+        cells.push({ day: null, state: 'invalid', step: 0, moment: false, today: false, trip: false });
         continue;
       }
       const day = `${year}-${pad(m + 1)}-${pad(d)}`;
+      const trip = spans.some((s) => s.startDay <= day && day <= s.endDay);
       if (day > today) {
-        cells.push({ day, state: 'future', step: 0, moment: false, today: false });
+        const travel = filter.kind === 'travel' && trip;
+        cells.push({ day, state: travel ? 'travel' : 'future', step: 0, moment: false, today: false, trip });
         continue;
       }
       const list = byDay.get(day) ?? [];
@@ -62,7 +76,9 @@ export function buildYearGrid(input: Input & { filter: YearFilter }): YearGridVM
       if (list.length > 0) daysLogged++;
       moments += momentCount;
       let step: GridCell['step'] = 0;
-      if (filter.kind === 'all') step = tileStep(dayFraction(day, habits, schedules, list));
+      let state: GridCell['state'] = 'past';
+      if (filter.kind === 'travel') state = trip ? 'travel' : 'empty';
+      else if (filter.kind === 'all') step = tileStep(dayFraction(day, habits, schedules, list));
       else if (filter.kind === 'moments') step = isMoment ? 3 : 0;
       else {
         const habit = habits.find((h) => h.id === filter.habitId);
@@ -71,7 +87,7 @@ export function buildYearGrid(input: Input & { filter: YearFilter }): YearGridVM
           step = isDone(goal, value) ? 4 : 0;
         }
       }
-      cells.push({ day, state: 'past', step, moment: filter.kind === 'all' && isMoment, today: day === today });
+      cells.push({ day, state, step, moment: filter.kind === 'all' && isMoment, today: day === today, trip });
     }
     return { name, letter: LETTERS[m], cells };
   });

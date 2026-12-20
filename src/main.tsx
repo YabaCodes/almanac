@@ -3,9 +3,12 @@ import { App } from './app';
 import { registerServiceWorker } from './pwa/register';
 import { loadSync } from './sync';
 import { offerUpdate } from './ui/common/UpdateToast';
+import { onUnhandledRejection } from './ui/common/saveErrors';
 import './styles/tokens.css';
 import './styles/base.css';
 
+// Taps that fire a write and move on (water, rings, chips, ticks) report a failed save here.
+window.addEventListener('unhandledrejection', onUnhandledRejection);
 render(<App />, document.getElementById('app')!);
 registerServiceWorker(offerUpdate);
 

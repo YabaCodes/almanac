@@ -1,14 +1,14 @@
 /** Local rows (camelCase) <-> server rows (snake_case). Only known columns cross the wire. */
 import type { TableName } from '../data/db';
-import type { Entry, Habit, HabitSchedule } from '../domain/types';
+import type { Entry, Habit, HabitSchedule, Plan } from '../domain/types';
 
-export type LocalRow = Entry | Habit | HabitSchedule;
+export type LocalRow = Entry | Habit | HabitSchedule | Plan;
 
-/** Push and pull order: habits before the rows that point at them. */
-export const SYNC_TABLES: TableName[] = ['habits', 'habitSchedules', 'entries'];
+/** Push and pull order: habits (and plans, which name habits) before the rows that point at them. */
+export const SYNC_TABLES: TableName[] = ['habits', 'habitSchedules', 'plans', 'entries'];
 
 export const SERVER_TABLE: Record<TableName, string> = {
-  entries: 'entries', habits: 'habits', habitSchedules: 'habit_schedules',
+  entries: 'entries', habits: 'habits', habitSchedules: 'habit_schedules', plans: 'plans',
 };
 
 const FIELDS: Record<TableName, string[]> = {
@@ -17,6 +17,7 @@ const FIELDS: Record<TableName, string[]> = {
   habits: ['id', 'name', 'icon', 'color', 'kind', 'target', 'unit', 'sort', 'archivedAt', 'createdAt',
     'updatedAt', 'deletedAt'],
   habitSchedules: ['id', 'habitId', 'effectiveFrom', 'rule', 'createdAt', 'updatedAt', 'deletedAt'],
+  plans: ['id', 'kind', 'title', 'data', 'sort', 'archivedAt', 'createdAt', 'updatedAt', 'deletedAt'],
 };
 
 /** Instants. Calendar dates (`day`, `effectiveFrom`) are not in this list and pass through untouched. */

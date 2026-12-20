@@ -1,0 +1,55 @@
+/* The Goals tab: money goals, progress goals and monthly obligations. */
+.goals { display: flex; flex-direction: column; gap: 14px; }
+.goals-head { margin-bottom: 0; }
+.goals-head .kicker { margin: 0 0 2px; }
+.screen h1.goals-title { font: 500 30px/1.1 var(--serif); letter-spacing: -0.01em; margin: 0; }
+.goals-bar { display: flex; justify-content: flex-end; }
+.goals-bar .btn { min-height: 44px; }
+.goals-body { display: flex; flex-direction: column; gap: 14px; }
+.goals-grid { display: grid; grid-template-columns: 1fr; gap: 14px; }
+/* Wide screens: all the goal cards flow through one three-column grid, the Add goal button beside the title. */
+@media (min-width: 1024px) {
+  .goals { position: relative; }
+  .goals-bar { position: absolute; top: 0; right: 60px; }
+  .goals-body { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; align-items: start; }
+  .goals-grid { display: contents; }
+}
+.goal-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.goal-pick .btn { min-height: 56px; justify-content: center; }
+
+.goal-card { padding: 20px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.goal-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.goal-top .kicker { margin: 0; overflow-wrap: anywhere; }
+.goal-edit { appearance: none; font: inherit; font-size: 13px; font-weight: 600; min-height: 44px; min-width: 44px; padding: 0 8px; border: 0; background: none; color: inherit; opacity: 0.8; cursor: pointer; }
+.goal-title { margin: 0; font: 500 22px/1.2 var(--serif); overflow-wrap: anywhere; }
+.goal-note { margin: 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+
+/* money */
+.goal-big { font-family: var(--serif); display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 4px; }
+.goal-saved { font-size: 34px; font-weight: 600; line-height: 1.1; }
+.goal-of { font-size: 18px; opacity: 0.8; }
+.goal-bar { height: 10px; border-radius: 5px; background: rgba(255, 255, 255, 0.16); overflow: hidden; }
+.goal-bar > div { height: 100%; border-radius: 5px; background: var(--lime); transition: width 300ms ease; }
+.goal-marks { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; padding-top: 12px; border-top: 1px solid rgba(255, 255, 255, 0.14); text-align: center; }
+.goal-mark { padding: 8px 2px; border-radius: 12px; background: rgba(0, 0, 0, 0.18); display: flex; flex-direction: column; gap: 2px; font-size: 13px; font-weight: 700; }
+.goal-mark[data-hit='true'] { background: rgba(221, 247, 114, 0.24); }
+.goal-mark-q { font: 600 11px/1.2 var(--mono); color: var(--olive-muted); }
+.goal-steps { display: flex; gap: 8px; justify-content: flex-end; }
+.goal-step { appearance: none; font: inherit; font-weight: 700; font-size: 15px; min-height: 44px; min-width: 64px; padding: 0 16px; border-radius: 22px; border: 0; cursor: pointer; background: rgba(255, 255, 255, 0.16); color: #fff; }
+.goal-step-up { background: var(--lime); color: var(--on-lime); }
+.goal-step:disabled { opacity: 0.4; cursor: default; }
+.goal-step:active { transform: scale(0.95); }
+
+/* progress */
+.goal-prog-row { display: flex; justify-content: space-between; font-size: 13px; }
+.goal-prog-row strong { font-size: 15px; }
+.goal-range { width: 100%; height: 44px; margin: 0; accent-color: var(--blue); cursor: pointer; }
+
+/* obligations */
+.goal-oblig-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.goal-count { font: 700 15px/1.2 var(--mono); color: var(--text); flex: none; }
+.goal-chips { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+.goal-chips[data-every='2'] { grid-template-columns: repeat(3, 1fr); }
+.goal-chip { appearance: none; font: inherit; font-size: 13px; font-weight: 700; min-height: 44px; border-radius: 12px; cursor: pointer; border: 1px solid var(--border); background: var(--surface-2); color: var(--muted-on-2); transition: transform 250ms cubic-bezier(0.22, 1.32, 0.36, 1), background-color 200ms ease; }
+.goal-chip:active { transform: scale(0.95); }
+.goal-chip[aria-pressed='true'] { background: var(--good); color: var(--on-good); border-color: transparent; }

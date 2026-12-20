@@ -105,3 +105,25 @@ describe('scoring', () => {
     expect(habitDay(read, [older], '2027-01-05')).toEqual({ value: null, goal: { kind: 'count', target: 30 } });
   });
 });
+
+describe('streak habits', () => {
+  const s = habit('s', { kind: 'streak', target: null });
+  const sRule = [rule(s, '2027-01-01', { type: 'daily' })];
+  const streakCheck = (day: string, value: number) => ({ ...check(s, day, value), extra: { kind: 'streak', target: null } });
+
+  test('held (1) is done, slipped (0) and no check are not', () => {
+    expect(isDone({ kind: 'streak', target: null }, 1)).toBe(true);
+    expect(isDone({ kind: 'streak', target: null }, 0)).toBe(false);
+    expect(isDone({ kind: 'streak', target: null }, null)).toBe(false);
+  });
+  test('dayFraction counts a held day as 1 and a slipped day as 0', () => {
+    expect(dayFraction(d, [s], sRule, [streakCheck(d, 1)])).toBe(1);
+    expect(dayFraction(d, [s], sRule, [streakCheck(d, 0)])).toBe(0);
+    expect(dayFraction(d, [s], sRule, [])).toBe(0);
+    expect(dayFraction(d, [s, a], [...sRule, ...sched], [streakCheck(d, 1)])).toBe(0.5);
+  });
+  test('a check keeps the streak snapshot even if the habit later becomes a plain done habit', () => {
+    const later = { ...s, kind: 'done' as const };
+    expect(habitDay(later, [streakCheck(d, 1)], d).goal).toEqual({ kind: 'streak', target: null });
+  });
+});

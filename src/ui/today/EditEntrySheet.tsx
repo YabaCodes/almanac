@@ -36,7 +36,7 @@ export function EditEntrySheet({ entry, onClose }: { entry: Entry | null; onClos
           </div>
           <div class="form-actions">
             <button type="button" class="btn btn-quiet" onClick={() => void remove()}>Delete</button>
-            <button type="submit" class="btn btn-primary" disabled={text.trim() === ''}>Save</button>
+            <button type="submit" class="btn btn-primary" disabled={text.trim() === '' && entry.photoIds.length === 0}>Save</button>
           </div>
         </form>
       )}

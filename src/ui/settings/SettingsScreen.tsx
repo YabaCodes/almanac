@@ -8,6 +8,9 @@ import { Icon } from '../common/Icon';
 import { showToast } from '../common/Toast';
 import { useSetting } from '../hooks';
 import { AccountSection } from './AccountSection';
+import { THEMES, useTheme } from '../theme';
+import { RhythmEditor } from '../rhythm/RhythmEditor';
+import '../rhythm/rhythm.css';
 
 const MESSAGES: Record<BackupReason, string> = {
   'not-json': "That file isn't a backup.",
@@ -51,6 +54,7 @@ export function SettingsScreen() {
   const [error, setError] = useState('');
   const fileInput = useRef<HTMLInputElement>(null);
   const signedIn = useSignedIn();
+  const [theme, setTheme] = useTheme();
 
   function download(blob: Blob, name: string) {
     const url = URL.createObjectURL(blob);
@@ -98,7 +102,7 @@ export function SettingsScreen() {
     try {
       const { counts } = await restoreBackup(file);
       setError('');
-      showToast(`Restored ${counts.entries + counts.habits + counts.habitSchedules} items`);
+      showToast(`Restored ${counts.entries + counts.habits + counts.habitSchedules + counts.plans} items`);
     } catch (err) {
       setError(err instanceof BackupError ? MESSAGES[err.reason] : "Couldn't restore the backup. Nothing was changed.");
     }
@@ -110,10 +114,28 @@ export function SettingsScreen() {
 
       <AccountSection />
 
+      <section class="card settings-section" aria-labelledby="set-theme">
+        <h2 id="set-theme">Theme</h2>
+        <fieldset class="field seg" role="radiogroup" aria-labelledby="set-theme">
+          {THEMES.map((t) => (
+            <label key={t.value} class="seg-choice">
+              <input
+                type="radio" name="theme" value={t.value} checked={theme === t.value}
+                onChange={() => setTheme(t.value)}
+              />
+              {t.label}
+            </label>
+          ))}
+        </fieldset>
+        <p>This applies on this device only.</p>
+      </section>
+
       <section class="card settings-section" aria-labelledby="set-habits">
         <h2 id="set-habits">Habits</h2>
         <a class="settings-link" href="#/habits">Habits<Icon name="ChevronRight" size={20} /></a>
       </section>
+
+      <RhythmEditor />
 
       <section class="card settings-section" aria-labelledby="set-day">
         <h2 id="set-day">Day</h2>

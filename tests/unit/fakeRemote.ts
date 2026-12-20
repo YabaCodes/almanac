@@ -1,5 +1,5 @@
 /**
- * In-memory stand-in for the Supabase tables, mirroring supabase/migrations/20261220000000_init.sql:
+ * In-memory stand-in for the Supabase tables, mirroring supabase/migrations/20261220000000_init.sql and 20261220170000_plans_and_streaks.sql:
  * - push = upsert on id; an update whose updated_at is strictly older than the stored one is skipped
  *   silently (ties are accepted), exactly like the almanac_lww() trigger;
  * - every insert and accepted update gets a fresh, strictly increasing synced_at (microseconds);
@@ -24,6 +24,7 @@ const COLUMNS: Record<TableName, string[]> = {
   habits: ['id', 'name', 'icon', 'color', 'kind', 'target', 'unit', 'sort', 'archived_at', 'created_at',
     'updated_at', 'deleted_at'],
   habitSchedules: ['id', 'habit_id', 'effective_from', 'rule', 'created_at', 'updated_at', 'deleted_at'],
+  plans: ['id', 'kind', 'title', 'data', 'sort', 'archived_at', 'created_at', 'updated_at', 'deleted_at'],
 };
 const TIMESTAMPS = new Set(['created_at', 'updated_at', 'deleted_at', 'archived_at']);
 export const USER_ID = '00000000-0000-4000-8000-000000000001';
@@ -44,7 +45,7 @@ export function pgTimestamp(us: number): string {
 }
 
 export class FakeRemote implements Remote {
-  private tables: Record<TableName, Map<string, Stored>> = { entries: new Map(), habits: new Map(), habitSchedules: new Map() };
+  private tables: Record<TableName, Map<string, Stored>> = { entries: new Map(), habits: new Map(), habitSchedules: new Map(), plans: new Map() };
   private clock = micros('2027-01-01T00:00:00Z');
   private gate: Promise<void> | null = null;
   private hidden = false;

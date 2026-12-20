@@ -74,3 +74,18 @@ export function resurfaceFor(today: string, entries: Entry[]): Entry | null {
   }
   return null;
 }
+
+const newerEntry = (a: Entry, b: Entry) => a.updatedAt > b.updatedAt || (a.updatedAt === b.updatedAt && a.id > b.id);
+const isScale = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 5;
+
+/** The day's check-in (a `review` entry with `extra.period` 'day'): the newest live one, or null when none or unreadable. */
+export function checkinFor(entries: Entry[], day: string): { mood: number; energy: number } | null {
+  let best: Entry | null = null;
+  for (const e of entries) {
+    if (e.type !== 'review' || e.deletedAt !== null || e.day !== day || e.extra?.period !== 'day') continue;
+    if (!best || newerEntry(e, best)) best = e;
+  }
+  if (!best) return null;
+  const { mood, energy } = best.extra;
+  return isScale(mood) && isScale(energy) ? { mood, energy } : null;
+}

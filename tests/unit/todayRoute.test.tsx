@@ -38,7 +38,7 @@ test('the Today route runs on the app\'s one clock: just after 04:00 the new day
   await go('#/today'); // the Day screen mounts half a minute after the app's clock started ticking
   await act(async () => { await vi.advanceTimersByTimeAsync(30_000); }); // 04:00:10: the app's minute tick sees Tuesday
 
-  await expect.poll(() => root.querySelector('h1')?.textContent).toBe('5 January');
+  await expect.poll(() => root.querySelector('[data-testid="today-date"]')?.textContent).toBe('Tuesday · 5 Jan 2027');
   await expect.poll(() => /Habits you tick off|Nothing to tick yet/.test(root.textContent ?? '')).toBe(true);
   expect(root.textContent).toContain('Habits you tick off each day will live here.');
   expect(root.textContent).not.toContain('Nothing to tick yet');
