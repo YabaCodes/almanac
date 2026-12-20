@@ -52,6 +52,35 @@ test('Move reschedules it to a later day', async ({ page }) => {
   await expect(page.getByTestId('commitment').filter({ hasText: 'pay rent' })).toContainText('Due Sat 19 Dec');
 });
 
+test('tapping a commitment opens Edit commitment: its text can be changed, and Delete has Undo', async ({ page }) => {
+  await page.clock.setFixedTime(NOW);
+  await page.goto('/almanac/');
+  await capture(page, '!call mum');
+  await page.keyboard.press('Enter');
+  const row = page.getByTestId('commitment').filter({ hasText: 'call mum' });
+  await expect(row).toBeVisible();
+
+  await row.getByRole('button', { name: /^call mum/ }).click();
+  const sheet = page.getByRole('dialog', { name: 'Edit commitment' });
+  await expect(sheet.getByLabel('Text')).toHaveValue('call mum');
+  await sheet.getByLabel('Text').fill('call mum and dad');
+  await sheet.getByRole('button', { name: 'Save' }).click();
+  await expect(sheet).toHaveCount(0);
+  const edited = page.getByTestId('commitment').filter({ hasText: 'call mum and dad' });
+  await expect(edited).toContainText('Due Today'); // still an open commitment due today
+  await page.reload();
+  await expect(edited).toContainText('Due Today');
+  await expect(edited.getByRole('button', { name: 'Kept' })).toBeVisible();
+
+  await edited.getByRole('button', { name: /^call mum and dad/ }).click();
+  await page.getByRole('dialog', { name: 'Edit commitment' }).getByRole('button', { name: 'Delete' }).click();
+  await expect(page.getByRole('status')).toContainText('Deleted');
+  await expect(page.getByTestId('commitment')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(edited).toContainText('Due Today');
+  await expect(edited.getByRole('button', { name: 'Kept' })).toBeVisible();
+});
+
 test('an overdue commitment shows on Today as overdue', async ({ page }) => {
   await page.clock.setFixedTime(NOW);
   await page.goto('/almanac/');

@@ -7,8 +7,13 @@ import { showToast } from '../common/Toast';
 
 const SWIPE_PX = 80;
 
-/** Commitments for one day: Kept / Move on each open one, by button or by a horizontal swipe. */
-export function Commitments({ entries, day, today }: { entries: Entry[]; day: string; today: string }) {
+/**
+ * Commitments for one day: Kept / Move on each open one, by button or by a horizontal swipe; tapping the text
+ * opens it for editing (`onOpen`).
+ */
+export function Commitments({ entries, day, today, onOpen }: {
+  entries: Entry[]; day: string; today: string; onOpen: (e: Entry) => void;
+}) {
   const [moving, setMoving] = useState<Entry | null>(null);
   const [moveTo, setMoveTo] = useState('');
   const origin = useRef<{ id: string; pointerId: number; x: number; y: number } | null>(null);
@@ -62,10 +67,10 @@ export function Commitments({ entries, day, today }: { entries: Entry[]; day: st
               onPointerUp={(ev) => { if (ev.pointerType === 'touch' && ev.pointerId === origin.current?.pointerId) swipeEnd(e, ev.clientX, ev.clientY); }}
               onPointerCancel={(ev) => { if (ev.pointerId === origin.current?.pointerId) origin.current = null; }}
             >
-              <div class="commitment-body">
+              <button type="button" class="commitment-body commitment-open" onClick={() => onOpen(e)}>
                 <span class="entry-text">{e.text}</span>
                 <span class="entry-meta">{meta}{c.to !== 'self' && !e.people.includes(c.to) ? ` · To ${c.to}` : ''}</span>
-              </div>
+              </button>
               {c.status === 'open' && (
                 <div class="commitment-actions">
                   <button type="button" class="btn btn-quiet" onClick={() => keep(e)}>Kept</button>

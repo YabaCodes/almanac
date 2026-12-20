@@ -4,6 +4,9 @@ import type { Entry } from '../../domain/types';
 import { Sheet } from '../common/Sheet';
 import { showToast } from '../common/Toast';
 
+const TITLES: Partial<Record<Entry['type'], string>> = { moment: 'Edit moment', commitment: 'Edit commitment' };
+
+/** Edits a note, moment or commitment's text (everything else on it is kept); Delete is a soft delete with Undo. */
 export function EditEntrySheet({ entry, onClose }: { entry: Entry | null; onClose: () => void }) {
   const [text, setText] = useState('');
   useEffect(() => { setText(entry?.text ?? ''); }, [entry?.id]);
@@ -24,7 +27,7 @@ export function EditEntrySheet({ entry, onClose }: { entry: Entry | null; onClos
   }
 
   return (
-    <Sheet open={entry !== null} onClose={onClose} title={entry?.type === 'moment' ? 'Edit moment' : 'Edit note'}>
+    <Sheet open={entry !== null} onClose={onClose} title={(entry && TITLES[entry.type]) ?? 'Edit note'}>
       {entry && (
         <form class="habit-form" onSubmit={(e) => { e.preventDefault(); void save(); }}>
           <div class="field">

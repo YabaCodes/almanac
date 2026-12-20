@@ -154,7 +154,7 @@ export function DayScreen({ day }: { day: string }) {
         </section>
       )}
 
-      {ready && <Commitments entries={commitmentsFor(commitments ?? [], day, today)} day={day} today={today} />}
+      {ready && <Commitments entries={commitmentsFor(commitments ?? [], day, today)} day={day} today={today} onOpen={setEditing} />}
 
       {ready && <DayLine key={day} day={day} isToday={isToday} entry={dayLineEntry} rollover={rollover} />}
       <EntryList entries={listed} heading={isToday ? 'Today' : 'Entries'} onOpen={setEditing} />
