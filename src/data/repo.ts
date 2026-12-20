@@ -7,7 +7,8 @@ import { MAX_PHOTOS } from '../photos/process';
 import { db as defaultDb, type AlmanacDB, type PhotoFullRow, type PhotoRow, type TableName } from './db';
 
 export interface NewEntry {
-  type: EntryType; text: string; day?: string; tags?: string[]; people?: string[];
+  /** `day` and `time` default to the save moment's (by the rollover); a moment filed on its photo's day passes both. */
+  type: EntryType; text: string; day?: string; time?: string; tags?: string[]; people?: string[];
   habitId?: string | null; value?: number | null; extra?: Record<string, unknown>;
 }
 export type HabitInput = Pick<Habit, 'name' | 'icon' | 'kind' | 'target' | 'unit'> & { id?: string; rule?: ScheduleRule };
@@ -66,7 +67,7 @@ async function buildEntry(input: NewEntry, photoIds: string[], at: Date, databas
   const hour = await rolloverHour(database);
   const now = at.toISOString();
   return {
-    id: newId(), type: input.type, day: input.day ?? localDay(at, tz, hour), time: localTime(at, tz), tz,
+    id: newId(), type: input.type, day: input.day ?? localDay(at, tz, hour), time: input.time ?? localTime(at, tz), tz,
     text: input.text, tags: input.tags ?? [], people: input.people ?? [], place: null, photoIds, goalIds: [],
     habitId: input.habitId ?? null, value: input.value ?? null, extra: input.extra ?? {},
     createdAt: now, updatedAt: now, deletedAt: null,

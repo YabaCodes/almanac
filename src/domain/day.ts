@@ -46,6 +46,16 @@ export function localDay(at: Date, tz: string, rolloverHour = 4): string {
   return Number(get('hour')) < rolloverHour ? addDays(day, -1) : day;
 }
 
+/**
+ * The day and 24 h `HH:mm` of a local wall-clock time `YYYY-MM-DDTHH:MM[:SS]` (a photo's capture time, which carries
+ * no zone): before `rolloverHour` it still belongs to the previous day, as everything else does.
+ */
+export function wallClockDay(local: string, rolloverHour = 4): { day: string; time: string } {
+  const date = local.slice(0, 10);
+  const time = local.slice(11, 16);
+  return { day: Number(time.slice(0, 2)) < rolloverHour ? addDays(date, -1) : date, time };
+}
+
 /** Wall-clock time in `tz` as 24 h `HH:mm`. */
 export function localTime(at: Date, tz: string): string {
   return new Intl.DateTimeFormat('en-GB', {

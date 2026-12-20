@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { addDays, dayOfYear, daysInYear, formatDay, localDay, localTime, weekday } from '../../src/domain/day';
+import { addDays, dayOfYear, daysInYear, formatDay, localDay, localTime, wallClockDay, weekday } from '../../src/domain/day';
 
 describe('localDay', () => {
   test('before 04:00 belongs to the previous day', () => {
@@ -13,6 +13,17 @@ describe('localDay', () => {
     expect(localDay(at, 'Asia/Taipei')).toBe('2027-04-02'); // 03:30 Taipei
     expect(localDay(new Date('2027-06-15T01:00:00Z'), 'Europe/Lisbon')).toBe('2027-06-14'); // 02:00 WEST
     expect(localDay(new Date('2027-03-28T02:30:00Z'), 'Europe/Lisbon')).toBe('2027-03-27'); // DST morning, 03:30
+  });
+});
+
+describe('wallClockDay', () => {
+  test("a local wall-clock time (a photo's capture time) belongs to its day by the same rollover rule", () => {
+    expect(wallClockDay('2026-12-20T01:30:00', 4)).toEqual({ day: '2026-12-19', time: '01:30' }); // Saturday night
+    expect(wallClockDay('2026-12-20T03:59:59', 4)).toEqual({ day: '2026-12-19', time: '03:59' });
+    expect(wallClockDay('2026-12-20T04:00:00', 4)).toEqual({ day: '2026-12-20', time: '04:00' });
+    expect(wallClockDay('2026-12-19T18:42:07', 4)).toEqual({ day: '2026-12-19', time: '18:42' });
+    expect(wallClockDay('2027-01-01T02:00:00', 4)).toEqual({ day: '2026-12-31', time: '02:00' });
+    expect(wallClockDay('2026-12-20T01:30:00', 0)).toEqual({ day: '2026-12-20', time: '01:30' });
   });
 });
 

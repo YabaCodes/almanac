@@ -48,6 +48,12 @@ test('createMoment always files a moment and defaults the day like createEntry',
   expect(e).toMatchObject({ type: 'moment', text: '', day: '2026-12-20', time: '12:00', tz: 'Asia/Taipei' });
 });
 
+test("createMoment keeps a given time (the photo's) instead of the save time", async () => {
+  const e = await createMoment({ type: 'moment', text: 'late swim', day: '2026-12-19', time: '01:30' }, [prepared(1)], at, testDb);
+  expect(e).toMatchObject({ day: '2026-12-19', time: '01:30', createdAt: at.toISOString() });
+  expect((await testDb.entries.get(e.id))!.time).toBe('01:30');
+});
+
 test('createMoment refuses a fifth photo and writes nothing', async () => {
   await expect(createMoment({ type: 'moment', text: 'too many' }, [1, 2, 3, 4, 5].map(prepared), at, testDb)).rejects.toThrow();
   expect(await testDb.entries.count()).toBe(0);

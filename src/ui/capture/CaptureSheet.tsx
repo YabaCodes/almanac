@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { createEntry, createMoment } from '../../data/repo';
-import { addDays, formatDay } from '../../domain/day';
+import { addDays, formatDay, wallClockDay } from '../../domain/day';
 import { dueLabel } from '../../domain/commitments';
 import { parseQuickAdd } from '../../domain/quickadd';
 import { MAX_PHOTOS, preparePhoto, type PreparedPhoto } from '../../photos/process';
 import { Icon } from '../common/Icon';
 import { Sheet } from '../common/Sheet';
 import { showToast } from '../common/Toast';
-import { useToday } from '../hooks';
+import { useSetting, useToday } from '../hooks';
 import { useBytesUrl } from '../photos/usePhotoUrl';
 
 function dayChip(day: string, today: string): string {
@@ -38,6 +38,7 @@ function AttachedPhoto({ photo, onRemove }: { photo: Attached; onRemove: () => v
  */
 export function CaptureSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const today = useToday();
+  const [rollover] = useSetting<number>('rolloverHour', 4);
   const [text, setText] = useState('');
   const [photos, setPhotos] = useState<Attached[]>([]);
   const [preparing, setPreparing] = useState(false);
@@ -56,14 +57,16 @@ export function CaptureSheet({ open, onClose }: { open: boolean; onClose: () => 
   const hasText = text.trim() !== '';
   const commitmentLine = text.trimStart().startsWith('!');
   const withPhotos = photos.length > 0 && !commitmentLine; // a commitment ignores photos
-  const takenDay = withPhotos && photos[0].takenAt ? photos[0].takenAt.slice(0, 10) : null;
+  const taken = withPhotos && photos[0].takenAt ? wallClockDay(photos[0].takenAt, rollover) : null;
   const lineDay = parsed?.day ?? today;
   /**
-   * The first photo's capture day (its local date, no rollover), offered when it differs from the line's day.
-   * Never a day still to come: a camera with a wrong clock must not file the moment in the future.
+   * The first photo's capture day (by the rollover, like everything else: 01:30 on Sunday is Saturday night),
+   * offered when it differs from the line's day. Never a day still to come: a camera with a wrong clock must not
+   * file the moment in the future. Used, the moment takes the photo's time too.
    */
-  const offeredDay = takenDay !== null && takenDay !== lineDay && takenDay <= today ? takenDay : null;
-  const day = offeredDay !== null && useTakenDay ? offeredDay : lineDay;
+  const offeredDay = taken !== null && taken.day !== lineDay && taken.day <= today ? taken.day : null;
+  const onTakenDay = offeredDay !== null && useTakenDay;
+  const day = onTakenDay ? offeredDay : lineDay;
   // A line that is only a day word stays unsavable, photos or not; photos alone (no text) save.
   const savable = parsed !== null || (withPhotos && !hasText);
   const type = parsed?.type === 'commitment' ? 'commitment' : withPhotos ? 'moment' : parsed?.type ?? null;
@@ -138,7 +141,10 @@ export function CaptureSheet({ open, onClose }: { open: boolean; onClose: () => 
         showToast(`Saved: due ${dueLabel(parsed.dueDay, today)}`);
       } else if (withPhotos) {
         await createMoment(
-          { type: 'moment', text: parsed?.text ?? '', day, tags: parsed?.tags ?? [], people: parsed?.people ?? [] },
+          {
+            type: 'moment', text: parsed?.text ?? '', day, time: onTakenDay ? taken!.time : undefined,
+            tags: parsed?.tags ?? [], people: parsed?.people ?? [],
+          },
           photos.map(({ full, thumb, width, height, takenAt }) => ({ full, thumb, width, height, takenAt })),
         );
         showToast(`Saved to ${dayChip(day, today)}`);

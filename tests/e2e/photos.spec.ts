@@ -47,7 +47,7 @@ test('a photo makes a moment on the day it was taken, with a thumbnail, a viewer
 
   await page.goto('/almanac/#/day/2026-12-19');
   const card = page.locator('.entry-card').filter({ hasText: 'sunset walk' });
-  await expect(card).toContainText('Moment');
+  await expect(card).toContainText('18:42 · Moment'); // filed on the photo's day, at the photo's time
   const thumbs = card.getByRole('button', { name: /^Open photo/ });
   await expect(thumbs).toHaveCount(1);
   await loaded(thumbs.locator('img'));
@@ -81,6 +81,23 @@ test('a photo makes a moment on the day it was taken, with a thumbnail, a viewer
   await expect(cell).toHaveAttribute('data-photo', 'true');
   await loaded(cell.locator('img.mg-photo'));
   await expect(page.locator('img.mg-photo')).toHaveCount(1);
+});
+
+test("a photo taken at 01:30 on Sunday belongs to Saturday night, like everything else before 04:00", async ({ page }) => {
+  const { readFileSync } = await import('node:fs');
+  const buffer = Buffer.from(readFileSync(PHOTO).toString('latin1').replaceAll('2026:12:19 18:42:07', '2026:12:20 01:30:00'), 'latin1');
+  await page.clock.setFixedTime(NOW);
+  await page.goto('/almanac/');
+  const input = await openCapture(page);
+  await input.fill('night swim');
+  await addPhotos(page, { name: 'IMG_0001.jpg', mimeType: 'image/jpeg', buffer });
+  const sheet = page.getByRole('dialog', { name: 'New entry' });
+  await expect(sheet.getByRole('button', { name: 'Remove photo' })).toHaveCount(1);
+  await sheet.getByRole('button', { name: 'Taken Sat 19 Dec · Use that day' }).click();
+  await sheet.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('Saved to Sat 19 Dec')).toBeVisible();
+  await page.goto('/almanac/#/day/2026-12-19');
+  await expect(page.locator('.entry-card').filter({ hasText: 'night swim' })).toContainText('01:30 · Moment');
 });
 
 test('photos with no text save as a moment on Today', async ({ page }) => {
