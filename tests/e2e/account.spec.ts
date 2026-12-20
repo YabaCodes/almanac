@@ -17,7 +17,8 @@ type Handler = (call: Call) => Reply | undefined | Promise<Reply | undefined>;
 /** Intercepts every off-machine request; Supabase calls go to `handle`, anything else is aborted. */
 async function stubServer(page: Page, handle: Handler = () => undefined): Promise<Call[]> {
   const calls: Call[] = [];
-  await page.route((url) => url.hostname !== 'localhost', async (route) => {
+  // Only network requests: WebKit also routes blob: URLs (the app's photo object URLs), which must load untouched.
+  await page.route((url) => (url.protocol === 'http:' || url.protocol === 'https:') && url.hostname !== 'localhost', async (route) => {
     const req = route.request();
     const url = new URL(req.url());
     if (!url.hostname.endsWith('.supabase.co')) return route.abort();
