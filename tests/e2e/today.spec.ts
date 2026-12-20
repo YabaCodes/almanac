@@ -1,6 +1,24 @@
 import { test, expect, type Page } from '@playwright/test';
 import { createHabitViaUi } from './helpers';
 
+interface Row { id: string; day: string; text: string; deletedAt: string | null; extra: Record<string, unknown> }
+
+/** Rows of one IndexedDB store of the app's database, read directly (no app code involved). */
+function readStore<T>(page: Page, store: 'entries' | 'outbox'): Promise<T[]> {
+  return page.evaluate((name) => new Promise<T[]>((resolve) => {
+    const open = indexedDB.open('almanac');
+    open.onerror = () => resolve([]);
+    open.onsuccess = () => {
+      const req = open.result.transaction(name).objectStore(name).getAll();
+      req.onsuccess = () => { resolve(req.result as T[]); open.result.close(); };
+      req.onerror = () => { resolve([]); open.result.close(); };
+    };
+  }), store);
+}
+const dayLines = async (page: Page) =>
+  (await readStore<Row>(page, 'entries')).filter((e) => e.extra.dayLine === true);
+const DAY_LINE = /One line about today|How was today\?/;
+
 async function createCountHabit(page: Page, name: string, kind: 'Count' | 'Minutes', target: string, unit = ''): Promise<void> {
   await page.goto('/almanac/#/habits');
   await page.getByRole('button', { name: 'New habit' }).click();
@@ -32,33 +50,88 @@ test('tapping a done habit again clears it', async ({ page }) => {
   await expect(page.getByTestId('today-tile')).toHaveAttribute('data-step', '0');
 });
 
-test('the day line asks "How was today?" from 18:00', async ({ page }) => {
+test('the day line asks "How was today?" from 18:00 and until the day ends', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2027-01-05T09:59:00Z')); // 17:59 Taipei
   await page.goto('/almanac/#/today');
   await expect(page.getByLabel('One line about today')).toBeVisible();
-  await page.clock.setFixedTime(new Date('2027-01-05T10:00:00Z'));
+  await page.clock.setFixedTime(new Date('2027-01-05T10:00:00Z')); // 18:00
   await page.reload();
   await expect(page.getByLabel('How was today?')).toBeVisible();
+  await page.clock.setFixedTime(new Date('2027-01-05T17:30:00Z')); // 01:30, still 5 January's evening
+  await page.reload();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('5 January');
+  await expect(page.getByLabel('How was today?')).toBeVisible();
+  await page.clock.setFixedTime(new Date('2027-01-05T20:30:00Z')); // 04:30, a new day
+  await page.reload();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('6 January');
+  await expect(page.getByLabel('One line about today')).toBeVisible();
 });
 
-test('the day line saves on Enter, updates in place, and clearing removes it', async ({ page }) => {
+test('the day line saves on Enter, updates in place, and clearing removes it with Undo', async ({ page }) => {
   await page.goto('/almanac/#/today');
-  const line = page.getByLabel(/One line about today|How was today\?/);
+  const line = page.getByLabel(DAY_LINE);
   await line.fill('Good day');
   await line.press('Enter');
   await page.waitForTimeout(300); // let the IndexedDB write commit before reloading
   await page.reload();
-  await expect(page.getByLabel(/One line about today|How was today\?/)).toHaveValue('Good day');
-  await page.getByLabel(/One line about today|How was today\?/).fill('Better day');
-  await page.getByLabel(/One line about today|How was today\?/).blur();
+  await expect(page.getByLabel(DAY_LINE)).toHaveValue('Good day');
+  await page.getByLabel(DAY_LINE).fill('Better day');
+  await page.getByLabel(DAY_LINE).blur();
   await page.waitForTimeout(300);
   await page.reload();
-  await expect(page.getByLabel(/One line about today|How was today\?/)).toHaveValue('Better day');
-  await page.getByLabel(/One line about today|How was today\?/).fill('');
-  await page.getByLabel(/One line about today|How was today\?/).blur();
+  await expect(page.getByLabel(DAY_LINE)).toHaveValue('Better day');
+  await page.getByLabel(DAY_LINE).fill('');
+  await page.getByLabel(DAY_LINE).blur();
+  await expect(page.getByText('Deleted')).toBeVisible();
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(page.getByLabel(DAY_LINE)).toHaveValue('Better day');
+  await page.getByLabel(DAY_LINE).fill('');
+  await page.getByLabel(DAY_LINE).blur();
+  await expect(page.getByText('Deleted')).toBeVisible();
   await page.waitForTimeout(300);
   await page.reload();
-  await expect(page.getByLabel(/One line about today|How was today\?/)).toHaveValue('');
+  await expect(page.getByLabel(DAY_LINE)).toHaveValue('');
+});
+
+test('Enter during IME composition does not end the day line', async ({ page }) => {
+  await page.goto('/almanac/#/today');
+  const line = page.getByLabel(DAY_LINE);
+  await line.fill('ሰላም');
+  await line.evaluate((el) => {
+    el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true, cancelable: true }));
+    el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 229, bubbles: true, cancelable: true }));
+  });
+  await expect(line).toBeFocused();
+  await page.waitForTimeout(300);
+  expect(await dayLines(page)).toEqual([]);
+});
+
+test('typed day-line text is saved when the app is hidden, once, even if blur follows', async ({ page }) => {
+  await page.goto('/almanac/#/today');
+  const line = page.getByLabel(DAY_LINE);
+  await line.fill('Phone call cut me off');
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await expect.poll(async () => (await dayLines(page)).map((e) => e.text)).toEqual(['Phone call cut me off']);
+  await line.blur();
+  await page.waitForTimeout(300);
+  const [saved] = await dayLines(page);
+  expect((await dayLines(page)).length).toBe(1);
+  const queued = await readStore<{ rowId: string }>(page, 'outbox');
+  expect(queued.filter((o) => o.rowId === saved.id)).toHaveLength(1); // written once
+});
+
+test('typed day-line text is saved to its own day when the 04:00 rollover replaces the line', async ({ page }) => {
+  await page.clock.install({ time: new Date('2027-01-05T19:59:00Z') }); // 03:59 Taipei: still 5 January
+  await page.goto('/almanac/#/today');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('5 January');
+  await page.getByLabel(DAY_LINE).fill('Late, but worth it');
+  await page.clock.runFor(2 * 60_000);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('6 January');
+  await expect.poll(async () => (await dayLines(page)).map((e) => [e.day, e.text]))
+    .toEqual([['2027-01-05', 'Late, but worth it']]);
 });
 
 test('a count habit shows progress, taps to its target, and long-press sets a number', async ({ page }) => {

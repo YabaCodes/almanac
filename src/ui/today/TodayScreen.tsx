@@ -5,7 +5,7 @@ import { addDays, dayOfYear, daysInYear, formatDay, weekday, weekdayName } from 
 import { dayFraction, habitDay, isDone, ruleOn, tileStep } from '../../domain/scoring';
 import type { Entry, Habit } from '../../domain/types';
 import { Sheet } from '../common/Sheet';
-import { useToday } from '../hooks';
+import { useSetting, useToday } from '../hooks';
 import { DayLine } from './DayLine';
 import { EditEntrySheet } from './EditEntrySheet';
 import { EntryList } from './EntryList';
@@ -20,6 +20,7 @@ function weekStart(day: string): string {
 
 export function TodayScreen() {
   const today = useToday();
+  const [rollover] = useSetting<number>('rolloverHour', 4);
   const start = weekStart(today);
   const habits = useLiveQuery(() => listHabits(), []);
   const schedules = useLiveQuery(() => allSchedules(), []);
@@ -130,7 +131,7 @@ export function TodayScreen() {
         </section>
       )}
 
-      {ready && <DayLine key={today} day={today} entry={dayLineEntry} />}
+      {ready && <DayLine key={today} day={today} entry={dayLineEntry} rollover={rollover} />}
       <EntryList entries={listed} onOpen={setEditing} />
 
       <EditEntrySheet entry={editing} onClose={() => setEditing(null)} />
