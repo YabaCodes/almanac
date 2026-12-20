@@ -207,7 +207,7 @@ Every arrow into Supabase is optional for daily use: with no network the phone k
 - Postgres tables mirror the local ones (entries, habits, habit schedules, goals, people, places, photos), each row with `user_id`, guarded by row-level security (`user_id = auth.uid()`).
 - Push: the outbox drains whenever the app is online and in front. Pull: rows changed since the last cursor (`updated_at`, then `id`). Conflicts: the later `updatedAt` wins per row; deletes travel as tombstones. With one user on two devices, conflicts are rare.
 - Photos go to a private Storage bucket under `{userId}/{entryId}/`. The phone keeps every thumbnail and recent full-size images; older full-size images load on demand.
-- Sign-in uses a 6-digit email code typed into the app, not a magic link, so the session lands in the installed app rather than in Safari. The session persists; signing in again is rare.
+- Sign-in is email and password, typed into the app, never a magic link, so the session lands in the installed app rather than in Safari. Supabase "Confirm email" is off, so no email is sent at all, and the iPhone's password manager can fill the password. "Allow new users to sign up" is turned off right after Yaba's first sign-in. The session persists; each device signs in once.
 - A `capture` Edge Function accepts entries from Siri Shortcuts using a long personal token, kept as a Supabase secret and revocable from Settings.
 
 **Claude’s access.** Through the Supabase connector, Claude can read the tables when Yaba asks: monthly reviews, quarterly gate prep, questions such as “how consistent was I in Q1?”. Claude reads only; all writes come from the app or the capture function.
@@ -275,7 +275,7 @@ The calls below were made by Claude so building can start; each is cheap to chan
 - A commitment is a promise with a person (or “self”) and a due day, kept apart from habits and goals.
 - The quick-add rules in Capture.
 - Preact instead of React, for the size budget. PulseHabit components port over through `preact/compat`.
-- Supabase for sync, with email-code sign-in.
+- Supabase for sync, with email and password sign-in.
 - A day rolls over at 04:00 local time (a setting), so an entry at 1 a.m. belongs to the evening before.
 - Day tile colour is the share of scheduled habits done; no red days and no streak-break alerts.
 - Up to 4 photos per moment, stored at 1600 px.
