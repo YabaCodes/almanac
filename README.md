@@ -1,4 +1,4 @@
-# Almanac — v0.3.0
+# Almanac — v0.3.1
 
 A personal offline-first iPhone PWA for habits, days and moments.
 
@@ -12,6 +12,10 @@ npm run check    # type check, unit tests, build, e2e, release check
 
 Local e2e without WebKit: `ALMANAC_E2E=chromium npm run check`.
 
+## v0.3.1
+
+- + opens a menu: Habit, Commitment, Goal, Trip, Focus pillar or Note.
+
 ## v0.3.0
 
 - **A new look**: three themes (Horizon Light, Obsidian Dark, Solarized; pick one in Settings), a tab bar with Today, 2027, +, Atlas and Goals, and a side rail on the Mac.
@@ -19,7 +23,7 @@ Local e2e without WebKit: `ALMANAC_E2E=chromium npm run check`.
 - **2027**: a Focus Map of up to six pillars with milestones, and the year in pixels.
 - **Atlas**: trips as a planner, with a kind (Work, Home, Trip), a note, a prep checklist and a twelve-month timeline.
 - **Goals**: money (saved / target with quarter marks), progress (%), and monthly or every-two-months obligations.
-- **Settings** has the rhythm editor. **Obsidian .md** gives the day as a daily note to copy, share or download. On the Mac, keys 1–4 switch tabs, K opens capture and Esc closes it.
+- **Settings** has the rhythm editor. **Obsidian .md** gives the day as a daily note to copy, share or download. On the Mac, keys 1–4 switch tabs, K opens the add menu and Esc closes it.
 - No longer on the screens (the data stays): adding photos (existing ones still show), `!` commitments, the weekly review and "a week ago" cards, and Add place.
 - **Update the iPhone first.** Until it runs v0.3, v0.2 shows streak habits as never done (lowering that day's %), can't restore a backup that holds one, and counts a trip's first day as logged.
 
