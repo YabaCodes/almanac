@@ -4,7 +4,7 @@ test('opens on Today with the tab bar', async ({ page }) => {
   await page.goto('/almanac/');
   const nav = page.getByRole('navigation', { name: 'Main' });
   await expect(nav.getByRole('link', { name: 'Today' })).toHaveAttribute('aria-current', 'page');
-  await expect(nav.getByRole('link', { name: '2027' })).toBeVisible();
+  await expect(nav.getByRole('link', { name: '2027', exact: true })).toBeVisible();
   await expect(nav.getByRole('button', { name: 'Add an entry' })).toBeVisible();
   await expect(nav.getByRole('link', { name: 'Atlas' })).toBeVisible();
   await expect(nav.getByRole('link', { name: 'Goals' })).toBeVisible();
@@ -12,7 +12,7 @@ test('opens on Today with the tab bar', async ({ page }) => {
 
 test('2027 tab routes to #/year', async ({ page }) => {
   await page.goto('/almanac/');
-  await page.getByRole('link', { name: '2027' }).click();
+  await page.getByRole('link', { name: '2027', exact: true }).click();
   await expect(page).toHaveURL(/#\/year$/);
 });
 
@@ -32,7 +32,7 @@ test('Atlas and Goals are tabs with their own screens', async ({ page }) => {
 
 test('an unknown hash shows Today', async ({ page }) => {
   await page.goto('/almanac/#/nope');
-  await expect(page.getByTestId('today-tile')).toBeVisible();
+  await expect(page.getByTestId('day-card')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Today' })).toHaveAttribute('aria-current', 'page');
 });
 
@@ -43,8 +43,8 @@ test('deep-loading #/habits shows the Habits screen', async ({ page }) => {
 
 test('aria-current moves to 2027 after clicking it', async ({ page }) => {
   await page.goto('/almanac/');
-  await page.getByRole('link', { name: '2027' }).click();
-  await expect(page.getByRole('link', { name: '2027' })).toHaveAttribute('aria-current', 'page');
+  await page.getByRole('link', { name: '2027', exact: true }).click();
+  await expect(page.getByRole('link', { name: '2027', exact: true })).toHaveAttribute('aria-current', 'page');
   await expect(page.getByRole('link', { name: 'Today' })).not.toHaveAttribute('aria-current', 'page');
 });
 
@@ -65,9 +65,9 @@ test.describe('wide screen', () => {
     await expect(page.getByRole('navigation', { name: 'Sections' })).toBeVisible();
     await expect(page.getByRole('navigation', { name: 'Main' })).toBeHidden();
     await expect(page.getByRole('link', { name: 'Today' })).toHaveAttribute('aria-current', 'page');
-    await page.getByRole('link', { name: '2027' }).click();
+    await page.getByRole('link', { name: '2027', exact: true }).click();
     await expect(page).toHaveURL(/#\/year$/);
-    await expect(page.getByRole('link', { name: '2027' })).toHaveAttribute('aria-current', 'page');
+    await expect(page.getByRole('link', { name: '2027', exact: true })).toHaveAttribute('aria-current', 'page');
     await expect(page.getByRole('button', { name: 'Add an entry' })).toBeVisible();
   });
 });
@@ -80,5 +80,5 @@ test('the phone shows the bottom bar, not the rail', async ({ page }) => {
 
 test('the day view and a month view are children of their tabs', async ({ page }) => {
   await page.goto('/almanac/#/month/2027-01');
-  await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: '2027' })).toHaveAttribute('data-active', 'true');
+  await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: '2027', exact: true })).toHaveAttribute('data-active', 'true');
 });

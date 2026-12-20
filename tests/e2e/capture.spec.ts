@@ -130,7 +130,7 @@ test('Today shows no Commitments, Weekly review or resurfaced card', async ({ pa
   // A Sunday, when the weekly review used to be offered.
   await page.clock.setFixedTime(new Date('2026-12-20T04:00:00Z'));
   await page.goto('/almanac/#/today');
-  await expect(page.getByTestId('today-tile')).toBeVisible();
+  await expect(page.getByTestId('day-card')).toBeVisible();
   const main = page.getByRole('main');
   await expect(main).not.toContainText('Commitments');
   await expect(main).not.toContainText('Weekly review');

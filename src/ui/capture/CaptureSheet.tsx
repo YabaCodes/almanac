@@ -6,7 +6,8 @@ import { Sheet } from '../common/Sheet';
 import { showToast } from '../common/Toast';
 import { useToday } from '../hooks';
 
-function dayChip(day: string, today: string): string {
+/** Where a capture is filed, as the preview chip and the toast say it. */
+export function dayChip(day: string, today: string): string {
   if (day === today) return 'Today';
   if (day === addDays(today, -1)) return 'Yesterday';
   if (day === addDays(today, 1)) return 'Tomorrow';

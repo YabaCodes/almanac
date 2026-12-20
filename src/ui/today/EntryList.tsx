@@ -3,16 +3,13 @@ import type { Entry } from '../../domain/types';
 import { PhotoStrip } from '../photos/PhotoStrip';
 import { PhotoViewer, type PhotoRef } from '../photos/PhotoViewer';
 
-export function EntryList({ entries: all, heading, onOpen }: { entries: Entry[]; heading: string; onOpen: (e: Entry) => void }) {
+/** A day's notes and moments, each opening the edit sheet. `bare` leaves out the section and its heading (Today's card has its own). */
+export function EntryList({ entries: all, heading, onOpen, bare = false }: { entries: Entry[]; heading: string; onOpen: (e: Entry) => void; bare?: boolean }) {
   const [viewing, setViewing] = useState<PhotoRef | null>(null);
   const entries = all.filter((e) => e.type === 'note' || e.type === 'moment'); // reviews are never listed
   if (entries.length === 0) return null;
-  return (
-    <section aria-label="Notes and moments" class="entries">
-      <div class="section-head">
-        <h2>{heading}</h2>
-        <span>{entries.length === 1 ? '1 entry' : `${entries.length} entries`}</span>
-      </div>
+  const list = (
+    <>
       <ul class="entry-list">
         {entries.map((e) => (
           <li key={e.id}>
@@ -27,6 +24,16 @@ export function EntryList({ entries: all, heading, onOpen }: { entries: Entry[];
         ))}
       </ul>
       <PhotoViewer photo={viewing} onClose={() => setViewing(null)} />
+    </>
+  );
+  if (bare) return list;
+  return (
+    <section aria-label="Notes and moments" class="entries">
+      <div class="section-head">
+        <h2>{heading}</h2>
+        <span>{entries.length === 1 ? '1 entry' : `${entries.length} entries`}</span>
+      </div>
+      {list}
     </section>
   );
 }

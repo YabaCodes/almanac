@@ -4,15 +4,30 @@ import { currentTz, localTime } from '../../domain/day';
 import type { Entry } from '../../domain/types';
 import { showToast } from '../common/Toast';
 
-/** "How was today?" in the evening, from 18:00 until the day ends at the rollover hour; else the daytime prompt. */
-function labelAt(now: Date, rolloverHour: number): string {
+/** True in the evening, from 18:00 until the day ends at the rollover hour. */
+function eveningAt(now: Date, rolloverHour: number): boolean {
   const t = localTime(now, currentTz());
   const dayEnds = `${String(rolloverHour).padStart(2, '0')}:00`;
-  return t >= '18:00' || t < dayEnds ? 'How was today?' : 'One line about today';
+  return t >= '18:00' || t < dayEnds;
 }
 
-export function DayLine({ day, isToday = true, entry, rollover }: { day: string; isToday?: boolean; entry: Entry | undefined; rollover: number }) {
-  const [label, setLabel] = useState(() => labelAt(new Date(), rollover));
+/** Whether it is evening by the rollover hour, checked every 30 s. */
+export function useEvening(rollover: number): boolean {
+  const [evening, setEvening] = useState(() => eveningAt(new Date(), rollover));
+  useEffect(() => {
+    setEvening(eveningAt(new Date(), rollover));
+    const t = setInterval(() => setEvening(eveningAt(new Date(), rollover)), 30_000);
+    return () => clearInterval(t);
+  }, [rollover]);
+  return evening;
+}
+
+/**
+ * The day line's input: follows the stored line, and saves what was typed on blur, Enter, the app being hidden
+ * and unmount (the rollover replaces the line), one write after another, so a line never doubles or gets lost.
+ * Clearing it deletes the line, with Undo.
+ */
+export function useDayLine(day: string, entry: Entry | undefined) {
   const saved = entry?.text ?? '';
   const [text, setText] = useState(saved);
   const focused = useRef(false);
@@ -22,11 +37,6 @@ export function DayLine({ day, isToday = true, entry, rollover }: { day: string;
   const id = useRef(entry?.id);
   const queue = useRef<Promise<void>>(Promise.resolve());
 
-  useEffect(() => {
-    setLabel(labelAt(new Date(), rollover));
-    const t = setInterval(() => setLabel(labelAt(new Date(), rollover)), 30_000);
-    return () => clearInterval(t);
-  }, [rollover]);
   useEffect(() => { id.current = entry?.id; }, [entry?.id]);
   // Follow the stored value (first load, other-device sync) unless the user is typing.
   useEffect(() => {
@@ -72,20 +82,32 @@ export function DayLine({ day, isToday = true, entry, rollover }: { day: string;
     };
   }, []);
 
+  return {
+    type: 'text', enterkeyhint: 'done', autocomplete: 'off', value: text,
+    onFocus: () => { focused.current = true; },
+    onInput: (e: Event) => {
+      const v = (e.currentTarget as HTMLInputElement).value;
+      setText(v);
+      typed.current = v;
+    },
+    onBlur: () => { focused.current = false; commit(); },
+    onKeyDown: (e: KeyboardEvent) => {
+      if (e.key !== 'Enter') return;
+      if (e.isComposing || e.keyCode === 229) return; // confirming an IME candidate, not the line
+      (e.currentTarget as HTMLInputElement).blur();
+    },
+  } as const;
+}
+
+/** The Day view's line: "How was today?" in the evening on today, else "One line about today" / "…this day". */
+export function DayLine({ day, isToday = true, entry, rollover }: { day: string; isToday?: boolean; entry: Entry | undefined; rollover: number }) {
+  const evening = useEvening(rollover);
+  const input = useDayLine(day, entry);
+  const label = !isToday ? 'One line about this day' : evening ? 'How was today?' : 'One line about today';
   return (
     <section class="card dayline" aria-label="Day line">
-      <label for="dayline-input" class="dayline-label">{isToday ? label : 'One line about this day'}</label>
-      <input
-        id="dayline-input" type="text" enterkeyhint="done" autocomplete="off" value={text}
-        onFocus={() => { focused.current = true; }}
-        onInput={(e) => { setText(e.currentTarget.value); typed.current = e.currentTarget.value; }}
-        onBlur={() => { focused.current = false; commit(); }}
-        onKeyDown={(e) => {
-          if (e.key !== 'Enter') return;
-          if (e.isComposing || e.keyCode === 229) return; // confirming an IME candidate, not the line
-          e.currentTarget.blur();
-        }}
-      />
+      <label for="dayline-input" class="dayline-label">{label}</label>
+      <input id="dayline-input" {...input} />
     </section>
   );
 }

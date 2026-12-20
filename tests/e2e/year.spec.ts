@@ -5,7 +5,7 @@ test('today on the Year grid reflects a tick on Today', async ({ page }) => {
   await createHabitViaUi(page, 'Train');
   await page.goto('/almanac/#/today');
   await page.getByRole('button', { name: /^Train: not done/ }).click();
-  await page.getByRole('link', { name: '2027' }).click();
+  await page.getByRole('link', { name: '2027', exact: true }).click();
   await expect(page.locator('[data-today="true"]')).toHaveAttribute('data-step', '4');
 });
 

@@ -32,7 +32,8 @@ export function App() {
   return (
     <>
       <Rail route={route} onAdd={() => setCapturing(true)} />
-      <main class="screen">
+      {/* Today lays its cards out as a bento grid on wide screens. */}
+      <main class={route.name === 'today' ? 'screen wide' : 'screen'}>
         {screen(route)}
       </main>
       <ToastHost />

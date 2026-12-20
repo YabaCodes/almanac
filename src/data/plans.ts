@@ -121,6 +121,25 @@ export function patchPlanData(
   });
 }
 
+/**
+ * Adds `delta` to a money goal's `saved`, reading the stored amount inside the write, so quick taps all land.
+ * Never below 0; past the target is allowed (saving more than planned is fine).
+ */
+export function addToSaved(id: string, delta: number, at: Date = new Date(), database: AlmanacDB = defaultDb): Promise<Plan> {
+  return write(database, ['plans'], async () => {
+    const prev = await database.plans.get(id);
+    if (!prev || prev.deletedAt !== null) throw new PlanError(`Plan not found: ${id}`);
+    if (prev.kind !== 'money') throw new PlanError('Only a money goal has savings.');
+    const saved = isNum(prev.data.saved) ? prev.data.saved : 0;
+    const data = { ...prev.data, saved: Math.max(0, saved + delta) };
+    validatePlanData(prev.kind, data);
+    const plan: Plan = { ...prev, data, updatedAt: stamp(at, prev.updatedAt) };
+    await database.plans.put(plan);
+    await queue(database, 'plans', id, at);
+    return plan;
+  });
+}
+
 export function archivePlan(id: string, at: Date = new Date(), database: AlmanacDB = defaultDb): Promise<void> {
   return write(database, ['plans'], async () => {
     const prev = await database.plans.get(id);

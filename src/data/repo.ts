@@ -212,13 +212,33 @@ function newestFirst(a: Entry, b: Entry): number {
  * habit's kind and target of that moment in `extra` (see `checkGoal`), so a later edit of the habit
  * leaves the days already logged as they were.
  */
-export async function setHabitValue(
+export function setHabitValue(
   habitId: string, day: string, value: number | null, at: Date = new Date(), database: AlmanacDB = defaultDb,
+): Promise<void> {
+  return changeHabitValue(habitId, day, () => value, at, database);
+}
+
+/**
+ * Adds `delta` to the day's live check, reading the stored value inside the write, so quick taps all land.
+ * Never below 0: reaching 0 clears the check, and with nothing stored a negative delta does nothing.
+ */
+export function addToHabitValue(
+  habitId: string, day: string, delta: number, at: Date = new Date(), database: AlmanacDB = defaultDb,
+): Promise<void> {
+  return changeHabitValue(habitId, day, (current) => {
+    const next = Math.max(0, (current ?? 0) + delta);
+    return next === 0 ? null : next;
+  }, at, database);
+}
+
+async function changeHabitValue(
+  habitId: string, day: string, compute: (current: number | null) => number | null, at: Date, database: AlmanacDB,
 ): Promise<void> {
   const tz = currentTz();
   await write(database, ['entries', 'habits'], async () => {
     const rows = await database.entries.where('[habitId+day]').equals([habitId, day]).toArray();
     const live = rows.filter((r) => r.type === 'habit_check' && r.deletedAt === null).sort(newestFirst)[0];
+    const value = compute(live ? live.value : null);
     const habit = await database.habits.get(habitId);
     const goal = habit ? { kind: habit.kind, target: habit.target } : {};
     if (value === null) {
@@ -317,7 +337,12 @@ export async function entriesBetween(from: string, to: string, database: Almanac
   return rows.filter((e) => e.deletedAt === null).sort(byDayTime);
 }
 
-/** Every live commitment, any status and due day (the Day view filters with `commitmentsFor`). */
+/** Every live habit check, any day (streaks look back as far as they reach). */
+export async function listHabitChecks(database: AlmanacDB = defaultDb): Promise<Entry[]> {
+  const rows = await database.entries.where('type').equals('habit_check').toArray();
+  return rows.filter((e) => e.deletedAt === null).sort(byDayTime);
+}
+
 /** The places of the newest live entries that have one, for the picker's quick list. */
 export async function listRecentPlaces(limit = 5, database: AlmanacDB = defaultDb): Promise<Place[]> {
   const rows = await database.entries.orderBy('updatedAt').reverse().filter((e) => e.place !== null && e.deletedAt === null).limit(60).toArray();
@@ -389,6 +414,7 @@ export async function saveTrip(input: TripInput, at: Date = new Date(), database
   });
 }
 
+/** Every live commitment, any status and due day (the Day view filters with `commitmentsFor`). */
 export async function listCommitments(database: AlmanacDB = defaultDb): Promise<Entry[]> {
   const rows = await database.entries.where('type').equals('commitment').toArray();
   return rows.filter((e) => e.deletedAt === null);

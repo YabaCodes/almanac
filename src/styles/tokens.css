@@ -44,6 +44,9 @@
   --ink-3: #468B6B;
   --ink-4: #1B5A47;
   --on-ink: #FFFFFF;
+  --on-blue: #FFFFFF;
+  --on-good: #FFFFFF;
+  --muted-on-2: var(--muted);
   color-scheme: light;
 }
 :root[data-theme="obsidian-dark"] {
@@ -91,6 +94,9 @@
   --ink-3: #5A8AD8;
   --ink-4: #DDF772;
   --on-ink: #121807;
+  --on-blue: #0A0B10;
+  --on-good: #0A0B10;
+  --muted-on-2: var(--muted);
   color-scheme: dark;
 }
 :root[data-theme="solarized"] {
@@ -138,6 +144,10 @@
   --ink-3: #2AA198;
   --ink-4: #D3E45B;
   --on-ink: #092116;
+  --on-blue: #05252E;
+  --on-good: #092116;
+  /* Muted text on --surface-2 is under 4.5:1 here: a lighter step of the same grey-teal. */
+  --muted-on-2: #9DB3B8;
   color-scheme: dark;
 }
 

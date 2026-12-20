@@ -8,20 +8,28 @@ import { dayFraction, habitDay, isDone, ruleOn, tileStep } from '../../domain/sc
 import type { Entry, Habit } from '../../domain/types';
 import { hrefFor } from '../../router';
 import { SettingsButton } from '../common/SettingsButton';
-import { Sheet } from '../common/Sheet';
 import { useSetting } from '../hooks';
 import { DayLine } from '../today/DayLine';
 import { EditEntrySheet } from '../today/EditEntrySheet';
 import { EntryList } from '../today/EntryList';
 import { HabitRing } from '../today/HabitRing';
+import { NumberSheet } from '../today/NumberSheet';
 import { doneCount, selectRings, valueOf } from '../today/selection';
+import { TodayView } from '../today/TodayView';
 import { TripSheet, type TripTarget } from '../trips/TripSheet';
 
 /**
  * One day: `today` comes from the app's one clock (App's `useToday`), so Today never disagrees with itself.
- * `backLink` shows "Back to <Month>" (every `#/day/...` route; not the Today tab).
+ * The Today tab shows the Today cards; every `#/day/...` route (today's date too, opened from Month) shows the
+ * simple Day view, with "Back to <Month>".
  */
 export function DayScreen({ day, today, backLink = false }: { day: string; today: string; backLink?: boolean }) {
+  if (day === today && !backLink) return <TodayView today={today} />;
+  return <DayView day={day} today={today} backLink={backLink} />;
+}
+
+/** The simple Day view, to fix a missed tick on any day: rings, the day line, notes and moments, trips. */
+function DayView({ day, today, backLink }: { day: string; today: string; backLink: boolean }) {
   const isToday = day === today;
   const isFuture = day > today;
   const [rollover] = useSetting<number>('rolloverHour', 4);
@@ -30,7 +38,6 @@ export function DayScreen({ day, today, backLink = false }: { day: string; today
   const schedules = useLiveQuery(() => allSchedules(), []);
   const week = useLiveQuery(() => entriesBetween(start, addDays(start, 6)), [start]);
   const [holding, setHolding] = useState<Habit | null>(null);
-  const [holdText, setHoldText] = useState('');
   const [editing, setEditing] = useState<Entry | null>(null);
   const trips = useLiveQuery(() => listTrips(), []);
   const [tripTarget, setTripTarget] = useState<TripTarget>(null);
@@ -78,21 +85,6 @@ export function DayScreen({ day, today, backLink = false }: { day: string; today
     void setHabitValue(h.id, day, done ? null : full);
   }
 
-  function openHold(h: Habit) {
-    const v = valueOf(todays, h.id, day);
-    setHoldText(v === null ? '' : String(v));
-    setHolding(h);
-  }
-
-  async function saveHold() {
-    if (!holding) return;
-    const t = holdText.trim();
-    const n = Number(t);
-    if (t === '') await setHabitValue(holding.id, day, null);
-    else if (Number.isFinite(n) && n >= 0) await setHabitValue(holding.id, day, n);
-    else return;
-    setHolding(null);
-  }
 
   return (
     <>
@@ -152,7 +144,7 @@ export function DayScreen({ day, today, backLink = false }: { day: string; today
               return (
                 <HabitRing
                   key={h.id} habit={h} fill={p.fill} done={p.done} meta={p.meta}
-                  onTap={() => tap(h, p.done)} onHold={() => openHold(h)}
+                  onTap={() => tap(h, p.done)} onHold={() => setHolding(h)}
                 />
               );
             })}
@@ -168,25 +160,7 @@ export function DayScreen({ day, today, backLink = false }: { day: string; today
       <TripSheet target={tripTarget} onClose={() => setTripTarget(null)} />
       <EditEntrySheet entry={editing} onClose={() => setEditing(null)} />
 
-      <Sheet open={holding !== null} onClose={() => setHolding(null)} title={holding?.name ?? ''}>
-        {holding && (
-          <form class="habit-form" onSubmit={(e) => { e.preventDefault(); void saveHold(); }}>
-            <div class="field">
-              <label for="hold-value">
-                {holding.kind === 'minutes' ? 'Minutes' : (holding.unit ? holding.unit[0].toUpperCase() + holding.unit.slice(1) : 'Count')}
-              </label>
-              <input
-                id="hold-value" type="number" inputMode="decimal" min="0" value={holdText}
-                onInput={(e) => setHoldText(e.currentTarget.value)}
-              />
-            </div>
-            <div class="form-actions">
-              <button type="button" class="btn btn-quiet" onClick={() => setHolding(null)}>Cancel</button>
-              <button type="submit" class="btn btn-primary">Save</button>
-            </div>
-          </form>
-        )}
-      </Sheet>
+      <NumberSheet habit={holding} day={day} value={holding ? valueOf(todays, holding.id, day) : null} onClose={() => setHolding(null)} />
     </>
   );
 }

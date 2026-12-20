@@ -71,7 +71,7 @@ test("every day route links back to its month, today's date opened from Month to
   await back.click();
   await expect(page).toHaveURL(new RegExp(`#/month/${today.slice(0, 7)}$`));
   await page.goto('/almanac/#/today');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText(longDate(today));
+  await expect(page.getByTestId('day-card')).toBeVisible(); // the Today cards, not the Day view
   await expect(page.getByRole('link', { name: /^Back to / })).toHaveCount(0);
 });
 
