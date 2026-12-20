@@ -112,7 +112,7 @@ export function HabitsScreen() {
           <HabitForm
             habit={editing.habit}
             rule={editing.habit ? ruleOn(schedules ?? [], editing.habit.id, today) : undefined}
-            onSave={(v, changed) => void save(v, changed)}
+            onSave={save}
             onArchive={editing.habit ? () => setConfirming(editing.habit!) : undefined}
           />
         )}

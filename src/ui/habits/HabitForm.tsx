@@ -1,4 +1,4 @@
-import { useState } from 'preact/hooks';
+import { useRef, useState } from 'preact/hooks';
 import type { Habit, HabitIcon, HabitKind, ScheduleRule } from '../../domain/types';
 import { Icon } from '../common/Icon';
 import { HABIT_ICONS, WEEK_TOGGLES, sameRule } from './options';
@@ -10,7 +10,8 @@ export interface HabitFormValues {
 interface Props {
   habit?: Habit;
   rule?: ScheduleRule;
-  onSave: (values: HabitFormValues, ruleChanged: boolean) => void;
+  /** Resolves once saved; Save stays disabled until then, and a second submit meanwhile is ignored. */
+  onSave: (values: HabitFormValues, ruleChanged: boolean) => Promise<void>;
   onArchive?: () => void;
 }
 
@@ -27,9 +28,12 @@ export function HabitForm({ habit, rule, onSave, onArchive }: Props) {
   const [days, setDays] = useState<number[]>(initialRule.type === 'weekdays' ? initialRule.days : []);
   const [times, setTimes] = useState(initialRule.type === 'perWeek' ? String(initialRule.times) : '3');
   const [errors, setErrors] = useState<{ name?: string; target?: string; days?: string; times?: string }>({});
+  const [saving, setSaving] = useState(false);
+  const inFlight = useRef(false);
 
-  function submit(e: Event) {
+  async function submit(e: Event) {
     e.preventDefault();
+    if (inFlight.current) return; // a double tap must not create the habit twice
     const next: typeof errors = {};
     const trimmed = name.trim();
     if (!trimmed) next.name = 'Give the habit a name';
@@ -48,22 +52,29 @@ export function HabitForm({ habit, rule, onSave, onArchive }: Props) {
     }
     setErrors(next);
     if (Object.keys(next).length > 0) return;
-    onSave(
-      {
-        name: trimmed, icon, kind,
-        target: kind === 'done' ? null : targetNum,
-        unit: kind === 'count' && unit.trim() ? unit.trim() : null,
-        rule: newRule,
-      },
-      !habit || !sameRule(newRule, initialRule),
-    );
+    inFlight.current = true;
+    setSaving(true);
+    try {
+      await onSave(
+        {
+          name: trimmed, icon, kind,
+          target: kind === 'done' ? null : targetNum,
+          unit: kind === 'count' && unit.trim() ? unit.trim() : null,
+          rule: newRule,
+        },
+        !habit || !sameRule(newRule, initialRule),
+      );
+    } finally {
+      inFlight.current = false;
+      setSaving(false);
+    }
   }
 
   const toggleDay = (d: number, on: boolean) =>
     setDays((cur) => (on ? [...new Set([...cur, d])] : cur.filter((x) => x !== d)));
 
   return (
-    <form class="habit-form" onSubmit={submit} noValidate>
+    <form class="habit-form" onSubmit={(e) => void submit(e)} noValidate>
       <div class="field">
         <label for="habit-name">Name</label>
         <input
@@ -158,7 +169,7 @@ export function HabitForm({ habit, rule, onSave, onArchive }: Props) {
       </fieldset>
 
       <div class="form-actions">
-        <button type="submit" class="btn btn-primary">Save</button>
+        <button type="submit" class="btn btn-primary" disabled={saving}>Save</button>
         {habit && onArchive && (
           <button type="button" class="btn btn-quiet" onClick={onArchive}>Archive</button>
         )}

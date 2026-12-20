@@ -10,6 +10,22 @@ test('create a daily habit', async ({ page }) => {
   await expect(page.getByRole('listitem').filter({ hasText: 'Train' })).toContainText('Daily');
 });
 
+test('a fast double tap on Save creates one habit', async ({ page }) => {
+  await page.goto('/almanac/#/habits');
+  await page.getByRole('button', { name: 'New habit' }).click();
+  await page.getByLabel('Name').fill('Only once');
+  await page.getByLabel('Name').evaluate((el) => {
+    const form = el.closest('form')!;
+    form.requestSubmit();
+    form.requestSubmit();
+  });
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.waitForTimeout(300);
+  await expect(page.getByRole('listitem').filter({ hasText: 'Only once' })).toHaveCount(1);
+  await page.reload();
+  await expect(page.getByRole('listitem').filter({ hasText: 'Only once' })).toHaveCount(1);
+});
+
 test('name and target are required', async ({ page }) => {
   await page.goto('/almanac/#/habits');
   await page.getByRole('button', { name: 'New habit' }).click();
