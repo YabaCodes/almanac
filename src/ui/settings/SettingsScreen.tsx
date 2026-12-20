@@ -1,6 +1,7 @@
-import { useRef, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { BackupError, exportBackup, restoreBackup, type BackupReason } from '../../data/backup';
 import { currentTz, localDay } from '../../domain/day';
+import { loadSync } from '../../sync';
 import { APP_VERSION } from '../../version';
 import { ConfirmDialog } from '../common/ConfirmDialog';
 import { Icon } from '../common/Icon';
@@ -20,6 +21,26 @@ export function displayRollover(v: unknown): number {
   return typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 6 ? v : 4;
 }
 
+/** True while an account is signed in on this device (false until sync has loaded, and in builds without sync). */
+function useSignedIn(): boolean {
+  const [signedIn, setSignedIn] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    let off: (() => void) | undefined;
+    loadSync().then((m) => {
+      if (!alive) return;
+      const update = () => setSignedIn(m.getState().email !== null);
+      update();
+      off = m.subscribe(update);
+    }, () => { /* sync unavailable: treat as signed out */ });
+    return () => { alive = false; off?.(); };
+  }, []);
+  return signedIn;
+}
+
+const RESTORE_PROMPT = 'Replace everything on this device with this backup?';
+const RESTORE_SYNC_NOTE = 'Anything saved to your account after this backup will come back on the next sync.';
+
 const HOURS = [0, 1, 2, 3, 4, 5, 6];
 const pad = (n: number) => `${String(n).padStart(2, '0')}:00`;
 
@@ -29,6 +50,7 @@ export function SettingsScreen() {
   const [pending, setPending] = useState<File | null>(null);
   const [error, setError] = useState('');
   const fileInput = useRef<HTMLInputElement>(null);
+  const signedIn = useSignedIn();
 
   function download(blob: Blob, name: string) {
     const url = URL.createObjectURL(blob);
@@ -125,7 +147,7 @@ export function SettingsScreen() {
 
       <ConfirmDialog
         open={pending !== null}
-        message="Replace everything on this device with this backup?"
+        message={signedIn ? `${RESTORE_PROMPT} ${RESTORE_SYNC_NOTE}` : RESTORE_PROMPT}
         confirmLabel="Replace"
         onConfirm={() => void doRestore()}
         onCancel={clearPicker}

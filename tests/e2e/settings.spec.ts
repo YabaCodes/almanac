@@ -92,7 +92,7 @@ test('restore replaces data after confirmation; a bad file changes nothing', asy
 
   await page.goto('/almanac/#/settings');
   await page.getByLabel('Restore from file').setInputFiles({ name: 'ok.json', mimeType: 'application/json', buffer: Buffer.from(good) });
-  await expect(page.getByText('Replace everything on this device with this backup?')).toBeVisible();
+  await expect(page.getByRole('alertdialog').locator('p')).toHaveText('Replace everything on this device with this backup?'); // signed out: no sync note
   await page.getByRole('button', { name: 'Replace' }).click();
   await expect(page.getByText('Restored 0 items')).toBeVisible();
   await page.goto('/almanac/#/habits');

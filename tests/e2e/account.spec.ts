@@ -206,6 +206,26 @@ test('a server that refuses a signed-in account says so on the card and keeps it
   await expect(card.getByRole('button', { name: 'Sign out' })).toBeVisible();
 });
 
+test('signed in, the restore prompt says that newer account data comes back on the next sync', async ({ page }) => {
+  await stubServer(page, (c) => {
+    const p = c.url.pathname;
+    if (p === '/auth/v1/token') return sessionReply();
+    if (p.startsWith('/rest/v1/') && c.method === 'POST') return { status: 201 };
+    if (p.startsWith('/rest/v1/') && c.method === 'GET') return { status: 200, json: [] };
+    return undefined;
+  });
+  const card = await openAccount(page);
+  await card.getByLabel('Email').fill('yaba@example.com');
+  await card.getByLabel('Password').fill('the-password');
+  await card.getByRole('button', { name: 'Sign in' }).click();
+  await expect(card.getByText('yaba@example.com')).toBeVisible();
+  const backup = JSON.stringify({ app: 'almanac', format: 1, tables: { entries: [], habits: [], habitSchedules: [] } });
+  await page.getByLabel('Restore from file').setInputFiles({ name: 'ok.json', mimeType: 'application/json', buffer: Buffer.from(backup) });
+  await expect(page.getByRole('alertdialog')).toHaveText(
+    /^Replace everything on this device with this backup\? Anything saved to your account after this backup will come back on the next sync\./,
+  );
+});
+
 test('a row the server refuses is named on the card while the rest syncs', async ({ page }) => {
   const calls = await stubServer(page, (c) => {
     const p = c.url.pathname;
