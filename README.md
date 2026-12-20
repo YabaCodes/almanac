@@ -1,4 +1,4 @@
-# Almanac — v0.3.1
+# Almanac — v0.4.0
 
 A personal offline-first iPhone PWA for habits, days and moments.
 
@@ -11,6 +11,12 @@ npm run check    # type check, unit tests, build, e2e, release check
 ```
 
 Local e2e without WebKit: `ALMANAC_E2E=chromium npm run check`.
+
+## v0.4.0
+
+The five-page layout is the default on mobile and desktop. Settings → Layout can switch this device back to Classic. Both layouts share the same records, account, outbox, local backups and private photos. The offline showcase has its own database and no account.
+
+Apply the extend_plan_types migration before deploying the new UI. It widens the plans check for expenses, destinations and annual intentions. The new app reads existing backups. Use v0.4 or later to restore backups containing the new kinds. Keep the widened check in place on a UI rollback.
 
 ## v0.3.1
 

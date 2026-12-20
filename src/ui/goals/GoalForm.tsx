@@ -74,6 +74,7 @@ export function GoalForm({ type, plan, quarter, onDone, onCancel }: {
         if (sends('saved')) data.saved = num(saved); else keep.push('saved');
       } else if (type === 'progress') {
         kind = 'progress';
+        if (plan) keep.push('habitId');
         data = { area: area.trim(), quarter: qtr.trim(), note: note.trim() };
         if (sends('percent')) data.percent = num(percent); else keep.push('percent');
       } else {

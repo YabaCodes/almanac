@@ -58,4 +58,4 @@ export class AlmanacDB extends Dexie {
   }
 }
 
-export const db = new AlmanacDB();
+export const db = new AlmanacDB(import.meta.env.MODE === 'showcase' ? 'almanac-five-preview' : undefined);

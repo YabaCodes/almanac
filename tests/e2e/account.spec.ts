@@ -426,3 +426,32 @@ test("another device's photo shows here after sync: the thumbnail on the day, th
   await expect.poll(() => cell.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0)).toBe(true);
   expect(downloads()).toHaveLength(seen);
 });
+
+test.describe('Five-page signed-in session', () => {
+  test.use({storageState:{cookies:[],origins:[]}});
+  test('uploads a new travel wish and shows the annual intention pulled from another device',async({page})=>{
+    const calls=await stubServer(page,c=>{
+      if(c.url.pathname==='/auth/v1/token')return sessionReply();
+      if(c.url.pathname.startsWith('/rest/v1/')){
+        if(c.method==='POST')return {status:201};
+        const time='2026-12-20T12:00:00.000Z';
+        return {status:200,json:c.url.pathname==='/rest/v1/plans'?[{
+          id:'intention-from-phone',kind:'intention',data:{year},title:'Outside more often',
+          sort:1,archived_at:null,created_at:time,updated_at:time,deleted_at:null,user_id:USER.id,synced_at:time,
+        }]:[]};
+      }
+    });
+    const year=Math.max(2027,Number(new Intl.DateTimeFormat('en',{timeZone:'Asia/Taipei',year:'numeric'}).format(new Date())));
+    await page.goto('/almanac/#/atlas');
+    await page.getByRole('button',{name:'Wishlist'}).click();
+    await page.getByLabel('Destination',{exact:true}).fill('Seoul');
+    await page.getByRole('button',{name:'Save place'}).click();
+    await expect(page.locator('.wishes')).toContainText('Seoul');
+    await signIn(await openAccount(page));
+    const posted=calls.find(c=>c.method==='POST'&&c.url.pathname==='/rest/v1/plans');
+    expect(posted?.body).toMatchObject([{kind:'destination',title:'Seoul',data:{}}]);
+    expect(posted?.headers.authorization).toMatch(/^Bearer /);
+    await page.goto('/almanac/#/year');
+    await expect(page.locator('.motto')).toContainText('Outside more often');
+  });
+});

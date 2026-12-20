@@ -25,7 +25,7 @@ export interface HabitSchedule {
   createdAt: string; updatedAt: string; deletedAt: string | null;
 }
 
-export type PlanKind = 'rhythm' | 'pillar' | 'money' | 'progress' | 'obligation';
+export type PlanKind = 'rhythm' | 'pillar' | 'money' | 'progress' | 'obligation' | 'expense' | 'destination' | 'intention';
 /**
  * Something defined once, not logged daily (a rhythm block, pillar, money goal, progress goal or obligation).
  * `data` holds the kind's own shape (see `src/data/plans.ts`).

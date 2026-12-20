@@ -1,3 +1,4 @@
+import { modern, demo } from '../../layout';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { BackupError, exportBackup, restoreBackup, type BackupReason } from '../../data/backup';
 import { currentTz, localDay } from '../../domain/day';
@@ -114,6 +115,13 @@ export function SettingsScreen() {
 
       <AccountSection />
 
+      {!demo && <section class="card settings-section">
+        <h2>Layout</h2>
+        <button type="button" class="btn btn-quiet" onClick={() => {
+          localStorage.setItem('almanac-layout', modern ? 'classic' : 'five');
+          location.reload();
+        }}>{modern ? 'Switch to Classic' : 'Switch to five pages'}</button>
+      </section>}
       <section class="card settings-section" aria-labelledby="set-theme">
         <h2 id="set-theme">Theme</h2>
         <fieldset class="field seg" role="radiogroup" aria-labelledby="set-theme">

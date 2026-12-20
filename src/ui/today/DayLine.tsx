@@ -67,6 +67,7 @@ export function useDayLine(day: string, entry: Entry | undefined) {
       }
     }).catch((err: unknown) => {
       written.current = null; // unknown now: the next commit writes again
+      showToast('Couldn’t save your day line. Check device storage and try again.');
       console.error('Almanac day line not saved', err);
     });
   }

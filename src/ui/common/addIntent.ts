@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'preact/hooks';
 
 /** What + can start: the screens that own the forms listen for their kind. */
-export type AddKind = 'habit' | 'commitment' | 'goal' | 'trip' | 'pillar';
+export type AddKind = 'task' | 'habit' | 'commitment' | 'goal' | 'trip' | 'pillar';
 
 let pending: AddKind | null = null;
 const listeners = new Set<(kind: AddKind) => void>();

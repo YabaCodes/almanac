@@ -589,3 +589,29 @@ export function moveHabit(habitId: string, direction: -1 | 1, at: Date = new Dat
     }
   });
 }
+
+/** Pin placement must not overwrite concurrent trip edits or prep checks. */
+export function pinTrip(id:string,pin:[number,number],at=new Date(),database:AlmanacDB=defaultDb){
+  return mutateEntry(id,e=>{
+    if(e.type!=='trip'||e.deletedAt) throw Error('Trip unavailable');
+    return {extra:{...e.extra,pin}};
+  },at,database);
+}
+
+/** Keep the entry and all original photo IDs when adding an image to an existing memory. */
+export async function editMoment(id:string,text:string,day:string,city:string,photo?:NewPhoto,at=new Date(),database:AlmanacDB=defaultDb){
+  return write(database,['entries','photos','photoFull'],async()=>{
+    const entry=await database.entries.get(id);
+    if(!entry||entry.deletedAt||entry.type!=='moment')throw Error('Memory unavailable');
+    const photoIds=[...entry.photoIds];
+    if(photo){
+      if(photoIds.length>=MAX_PHOTOS)throw Error('No room for another photo');
+      const pid=newId();
+      const {full,...details}=photo;
+      await database.photos.add({...details,id:pid,entryId:id,createdAt:at.toISOString(),uploadedAt:null,deletedAt:null});
+      await database.photoFull.add({id:pid,bytes:full});
+      photoIds.push(pid);
+    }
+    return changeEntry(id,e=>({text,day,photoIds,extra:{...e.extra,city}}),at,database);
+  });
+}

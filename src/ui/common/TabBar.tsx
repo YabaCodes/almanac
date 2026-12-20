@@ -1,20 +1,33 @@
+import { modern } from '../../layout';
 import type { Route } from '../../router';
 import { Icon } from './Icon';
 import { activeTab, navItems } from './nav';
 
-/** The phone's bottom bar: Today, the plan year, the lime +, Atlas, Goals. */
+/** Mobile navigation for the five-page and Classic layouts. */
 export function TabBar({ route, year, onAdd }: { route: Route; year: number; onAdd: () => void }) {
   const active = activeTab(route);
   const nav = navItems(year);
   const link = (i: number) => {
     const n = nav[i];
     return (
-      <a class="tab" href={`#/${n.to}`} aria-current={route.name === n.to ? 'page' : undefined} data-active={active === n.to}>
+      <a
+        key={n.to}
+        class="tab"
+        href={`#/${n.to}`}
+        aria-current={route.name === n.to ? 'page' : undefined}
+        data-active={active === n.to}
+      >
         <Icon name={n.icon} size={22} />
         {n.label}
       </a>
     );
   };
+  if (modern)
+    return (
+      <nav class="tabbar journeyTabs" aria-label="Main">
+        {nav.map((_, i) => link(i))}
+      </nav>
+    );
   return (
     <nav class="tabbar" aria-label="Main">
       {link(0)}

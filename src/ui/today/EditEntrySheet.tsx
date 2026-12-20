@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useLayoutEffect, useState } from 'preact/hooks';
 import { softDeleteEntry, undoDelete, updateEntry } from '../../data/repo';
 import type { Entry } from '../../domain/types';
 import { Sheet } from '../common/Sheet';
@@ -9,7 +9,7 @@ const TITLES: Partial<Record<Entry['type'], string>> = { moment: 'Edit moment', 
 /** Edits a note, moment or commitment's text (everything else on it is kept); Delete is a soft delete with Undo. */
 export function EditEntrySheet({ entry, onClose }: { entry: Entry | null; onClose: () => void }) {
   const [text, setText] = useState('');
-  useEffect(() => { setText(entry?.text ?? ''); }, [entry?.id]);
+  useLayoutEffect(() => { setText(entry?.text ?? ''); }, [entry?.id]);
 
   async function save() {
     if (!entry) return;

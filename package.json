@@ -1,6 +1,6 @@
 {
   "name": "almanac",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -9,7 +9,8 @@
     "preview": "vite preview --port 4173",
     "test": "vitest run",
     "e2e": "playwright test",
-    "check": "tsc --noEmit && vitest run && npm run build && playwright test && node scripts/check-release.mjs"
+    "check": "tsc --noEmit && vitest run && npm run build && playwright test && node scripts/check-release.mjs",
+    "showcase": "node scripts/showcase.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.1",

@@ -4,7 +4,7 @@ import type { Plan, PlanKind } from '../domain/types';
 import { db as defaultDb, type AlmanacDB } from './db';
 import { queue, stamp, write } from './repo';
 
-export const PLAN_KINDS: PlanKind[] = ['rhythm', 'pillar', 'money', 'progress', 'obligation'];
+export const PLAN_KINDS: PlanKind[] = ['rhythm', 'pillar', 'money', 'progress', 'obligation', 'expense', 'destination', 'intention'];
 
 export class PlanError extends Error {
   constructor(message: string) { super(message); this.name = 'PlanError'; }
@@ -23,6 +23,17 @@ export function validatePlanData(kind: PlanKind, data: unknown): asserts data is
   const bad = (what: string): never => { throw new PlanError(`Plan data is not valid: ${what}`); };
   if (!isObj(data)) return bad('data is not an object');
   switch (kind) {
+    case 'expense':
+      if (!isNum(data.value) || data.value <= 0 || !isStr(data.category) ||
+          !isStr(data.date) || !/^\d{4}-\d{2}-\d{2}$/.test(data.date) ||
+          !Number.isFinite(Date.parse(data.date)) || new Date(data.date).toISOString().slice(0,10)!==data.date ||
+          (data.freq !== 'once' && data.freq !== 'monthly')) bad('invalid expense');
+      break;
+    case 'destination':
+      break;
+    case 'intention':
+      if (!isNum(data.year) || !Number.isInteger(data.year)) bad('invalid year');
+      break;
     case 'rhythm':
       if (!isStr(data.time) || !TIME.test(data.time)) bad('time is not HH:MM');
       if (!isStr(data.note)) bad('note is not text');

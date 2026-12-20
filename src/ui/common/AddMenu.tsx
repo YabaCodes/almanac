@@ -1,3 +1,4 @@
+import { modern } from '../../layout';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { listPlans } from '../../data/plans';
 import { navigate, type Route } from '../../router';
@@ -8,6 +9,9 @@ import { Sheet } from './Sheet';
 import './addMenu.css';
 
 const OPTIONS: { kind: AddKind; to: Route['name']; label: string; sub: string; icon: IconName }[] = [
+  ...(modern ? [
+    { kind: 'task', to: 'today', label: 'Task', sub: 'Add to today’s list', icon: 'Check' } as const,
+  ] : []),
   { kind: 'habit', to: 'habits', label: 'Habit', sub: 'Something to do each day', icon: 'Repeat' },
   { kind: 'commitment', to: 'goals', label: 'Commitment', sub: 'Monthly or every 2 months', icon: 'CalendarCheck' },
   { kind: 'goal', to: 'goals', label: 'Goal', sub: 'Money or progress', icon: 'Target' },

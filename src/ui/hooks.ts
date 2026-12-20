@@ -13,7 +13,7 @@ export function useSetting<T>(key: string, fallback: T): [T, (v: T) => void] {
 /** The local day (YYYY-MM-DD) honouring the rollover hour; refreshed every minute and on return to the app. */
 export function useToday(): string {
   const [rollover] = useSetting<number>('rolloverHour', 4);
-  const compute = useCallback(() => localDay(new Date(), currentTz(), rollover), [rollover]);
+  const compute = useCallback(() => import.meta.env.MODE==='showcase'?'2027-05-14':localDay(new Date(), currentTz(), rollover), [rollover]);
   const [today, setToday] = useState(compute);
   useEffect(() => {
     const refresh = () => setToday(compute());

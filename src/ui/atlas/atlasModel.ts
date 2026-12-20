@@ -20,7 +20,7 @@ const span = (a: string, b: string) => Math.round((ms(b) - ms(a)) / 86_400_000) 
  * Live trips that touch `year`, and every trip not over yet on `today` (one planned past the year, or one under way
  * before it), in start order, with their days and their place on the year line.
  */
-export function atlasTrips(trips: Entry[], year: number, today: string): AtlasTrip[] {
+export function atlasTrips(trips: Entry[], year: number, today: string, includeHistory=false): AtlasTrip[] {
   const first = `${year}-01-01`;
   const last = `${year}-12-31`;
   const total = span(first, last);
@@ -29,7 +29,7 @@ export function atlasTrips(trips: Entry[], year: number, today: string): AtlasTr
     const s = tripSpan(t);
     if (!s) continue;
     const inYear = s.endDay >= first && s.startDay <= last;
-    if (!inYear && s.endDay < today) continue;
+    if (!includeHistory && !inYear && s.endDay < today) continue;
     const a = s.startDay < first ? first : s.startDay;
     const b = s.endDay > last ? last : s.endDay;
     const { kind, note, prep } = tripDetails(t);

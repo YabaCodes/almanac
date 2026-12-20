@@ -35,6 +35,8 @@ export function useRoute(): Route {
   useEffect(() => {
     const onChange = () => setRoute(parseRoute(location.hash));
     window.addEventListener('hashchange', onChange);
+    // A hash navigation can land between initial render and effect subscription.
+    onChange();
     return () => window.removeEventListener('hashchange', onChange);
   }, []);
   return route;

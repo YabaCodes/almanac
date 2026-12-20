@@ -1,0 +1,1052 @@
+:root[data-theme] {
+  --sans: 'Public Sans', system-ui, sans-serif;
+  --serif: 'Iowan Old Style', Georgia, 'Times New Roman', serif;
+  --bg-mesh: none;
+  --radius-card: 21px;
+  --card-shadow: none;
+  --golden: var(--gold);
+  --brand: var(--gold);
+  --accent: var(--good);
+  --gutter: clamp(22px, 4vw, 60px);
+  --gap: 20px;
+}
+:root[data-theme='obsidian-dark'] {
+  --bg: #101216;
+  --surface: #1a1d23;
+  --surface-2: #242831;
+  --text: #f4f3ef;
+  --input: #23272f;
+  --muted: #a4abb9;
+  --muted-on-2: #adb4c0;
+  --border: #ffffff16;
+  --gold: #f5cf85;
+  --lime: #f5ce83;
+  --on-lime: #251d10;
+  --good: #8ed6b7;
+  --blue: #a6caff;
+  --gold-pill: var(--gold);
+}
+:root[data-theme='horizon-light'] {
+  --bg: #f5f4f0;
+  --surface: #fffefa;
+  --surface-2: #f1f0ec;
+  --input: #f3f2ef;
+  --border: #24231c1c;
+  --brand: #845719;
+  --golden: #845719;
+  --lime: #282e3c;
+  --on-lime: white;
+  --muted: #686965;
+  --muted-on-2: #62615f;
+}
+#app {
+  padding-left: 0;
+}
+body {
+  font-size: 15px;
+}
+.screen.wide,
+.mast {
+  width: 100%;
+  max-width: 1280px;
+  margin: auto;
+  padding-left: var(--gutter);
+  padding-right: var(--gutter);
+}
+.screen.wide {
+  padding-top: 0;
+}
+.mast,
+.tools,
+.mast nav,
+.mast a,
+.create,
+.welcome a,
+.welcome button,
+.pane h2,
+.paneHead,
+.paneHead a,
+.habitName,
+.taskRow,
+.quick,
+.tickTask,
+.plain,
+.reading,
+.adjust,
+.goalLine,
+.empty,
+.horizon footer {
+  display: flex;
+  align-items: center;
+}
+.mast {
+  height: calc(88px + env(safe-area-inset-top));
+  padding-top: env(safe-area-inset-top);
+  justify-content: space-between;
+  position: relative;
+}
+.mast a,
+.horizon a {
+  text-decoration: none;
+  color: inherit;
+}
+.mast button,
+.horizon :where(.plain, .adjust button, .measure, .checkin, .habitRow, .tickTask, .quick button) {
+  cursor: pointer;
+  appearance: none;
+  font: inherit;
+  background: none;
+  border: none;
+  padding: 0;
+}
+.mast .word {
+  font: 600 29px/1 var(--serif);
+  letter-spacing: -1.25px;
+  gap: 10px;
+}
+.word svg {
+  color: var(--brand);
+  stroke-width: 1.85;
+}
+.mast nav {
+  gap: 5px;
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+}
+.mast nav a {
+  gap: 8px;
+  font-size: 14px;
+  min-height: 42px;
+  padding: 0 17px;
+  color: var(--muted);
+  border-radius: 24px;
+  font-weight: 510;
+}
+.mast nav a[aria-current] {
+  background: color-mix(in srgb, var(--brand) 12%, transparent);
+  color: var(--brand);
+}
+.plain,
+.mast .plain {
+  color: var(--muted);
+  width: 42px;
+  height: 44px;
+  justify-content: center;
+  flex: none;
+  border-radius: 15px;
+}
+.tools .plain svg {
+  width: 20px;
+  stroke-width: 1.7;
+}
+.mast .create {
+  margin-left: 12px;
+  gap: 6px;
+  border-radius: 24px;
+  font-size: 14px;
+  background: var(--lime);
+  color: var(--on-lime);
+  height: 40px;
+  padding: 0 19px 0 15px;
+  font-weight: 630;
+}
+.scene {
+  position: relative;
+  isolation: isolate;
+  border-radius: 25px;
+  overflow: hidden;
+  background: #212738;
+  color: #fff9ee;
+}
+.scene canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -1;
+}
+.welcome {
+  padding: 29px 3.4% 28px;
+}
+.welcome a,
+.welcome p {
+  color: #f2eff1;
+  gap: 8px;
+  font-size: 14px;
+  width: fit-content;
+}
+.welcome a svg {
+  color: #ffdc99;
+}
+.welcome h1 {
+  margin: 10px 0 6px;
+  font: 400 clamp(38px, 4.1vw, 59px) / 1.05 var(--serif);
+  letter-spacing: -0.034em;
+}
+.welcome em {
+  color: #ffda96;
+  font-weight: 400;
+}
+.welcome p {
+  margin: 0;
+  font-size: 15px;
+  color: #e8e6ec;
+}
+.welcome p span {
+  margin: 0 4px;
+}
+.horizon .welcome .checkin {
+  margin-top: 23px;
+  gap: 9px;
+  border: 1px solid #ffffff42;
+  background: #ffffff18;
+  border-radius: 22px;
+  padding: 0 14px;
+  font-size: 14px;
+  min-height: 42px;
+  color: #fff;
+}
+.checkin svg:first-child {
+  color: #ffda96;
+}
+.yearStamp {
+  position: absolute;
+  right: 24px;
+  bottom: 17px;
+  color: #fff5e7;
+  font-size: 12px;
+  text-shadow: 0 1px 5px #08132a;
+}
+.daily {
+  display: grid;
+  grid-template-columns: 1fr 1.15fr;
+  gap: var(--gap);
+  margin-top: var(--gap);
+}
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  min-width: 0;
+}
+.horizon .pane,
+.horizon .t-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  min-width: 0;
+  padding: 21px 24px;
+  box-shadow: none;
+}
+.horizon .paneHead {
+  justify-content: space-between;
+  min-height: 30px;
+  margin-bottom: 10px;
+}
+.pane h2,
+.horizon .t-flat {
+  font: 610 19px/1.3 var(--sans);
+  margin: 0;
+  gap: 10px;
+  color: var(--text);
+  letter-spacing: -0.035em;
+  text-transform: none;
+}
+.pane h2 svg {
+  width: 21px;
+  height: 21px;
+  stroke-width: 1.85;
+  color: var(--brand);
+}
+.paneHead > span,
+.paneHead a,
+.empty,
+.t-mono-note {
+  font: 450 13px var(--sans);
+  gap: 4px;
+  color: var(--muted);
+}
+.tasks .taskRow,
+.habitRow {
+  min-height: 48px;
+}
+.horizon .taskRow + .taskRow,
+.horizon .habitRow + .habitRow,
+.goalLine + .goalLine {
+  border-top: 1px solid var(--border);
+}
+.horizon .tickTask {
+  gap: 13px;
+  min-height: 48px;
+  text-align: left;
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+}
+.tickTask small {
+  margin-left: auto;
+  white-space: nowrap;
+  color: var(--muted);
+}
+.tickTask small.late {
+  color: var(--travel);
+}
+.tick,
+.week i {
+  display: grid;
+  place-items: center;
+}
+.tick {
+  flex: none;
+  border-radius: 50%;
+  width: 21px;
+  height: 21px;
+  border: 1.6px solid color-mix(in srgb, var(--muted) 76%, transparent);
+  transition:
+    background 0.2s,
+    border-color 0.2s;
+}
+[aria-pressed='true'] .tick {
+  background: var(--accent);
+  color: var(--bg);
+  border-color: transparent;
+}
+.taskRow [aria-pressed='true'] > span:nth-child(2) {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+.taskRow .plain {
+  margin-right: -10px;
+}
+.quick {
+  margin-top: 12px;
+  background: var(--input);
+  border-radius: 13px;
+  color: var(--muted);
+  padding: 0 5px 0 13px;
+  gap: 9px;
+  border: 1px solid var(--border);
+}
+.quick input {
+  border: none;
+  background: none;
+  min-width: 0;
+  flex: 1;
+  align-self: stretch;
+  outline: none;
+  font: inherit;
+  color: var(--text);
+  height: 44px;
+}
+.quick input::placeholder {
+  color: var(--muted);
+}
+.quick:focus-within {
+  border-color: var(--brand);
+}
+.horizon .quick button {
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  height: 34px;
+  width: 34px;
+  background: var(--lime);
+  color: var(--on-lime);
+}
+.horizon .quick button:disabled {
+  opacity: 0;
+  cursor: default;
+}
+.tasks summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 14px;
+  padding: 13px 0;
+}
+.habitsMini {
+  --trail: clamp(147px, 14vw, 192px);
+  --col: 24px;
+  --sp: 24px;
+}
+.horizon .habitRow,
+.weekHead {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--trail) var(--col);
+  align-items: center;
+  gap: var(--sp);
+  width: 100%;
+  min-height: 56px;
+  text-align: left;
+}
+.weekHead {
+  min-height: 30px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.week {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  align-items: center;
+  justify-items: center;
+}
+.week a {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 30px;
+  font-size: 11px;
+  font-weight: 530;
+}
+.week a:last-child {
+  color: var(--brand);
+}
+.habitName {
+  gap: 12px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.habitName small {
+  display: block;
+  color: var(--muted);
+  margin-top: 2px;
+}
+.habitRow {
+  --tint: #8cd4b6;
+}
+.habitRow:nth-of-type(4n + 2) {
+  --tint: #eeb880;
+}
+.habitRow:nth-of-type(4n + 3) {
+  --tint: #9abffd;
+}
+.habitRow:nth-of-type(4n + 4) {
+  --tint: #c1a6ea;
+}
+[data-theme='horizon-light'] .habitRow {
+  --tint: #297958;
+}
+[data-theme='horizon-light'] .habitRow:nth-of-type(4n + 2) {
+  --tint: #a06017;
+}
+[data-theme='horizon-light'] .habitRow:nth-of-type(4n + 3) {
+  --tint: #3b63b0;
+}
+[data-theme='horizon-light'] .habitRow:nth-of-type(4n + 4) {
+  --tint: #8550a8;
+}
+.habitName i {
+  width: 35px;
+  height: 35px;
+  border-radius: 12px;
+  flex: none;
+  background: color-mix(in srgb, var(--tint) 14%, transparent);
+  color: var(--tint);
+  display: grid;
+  place-items: center;
+}
+.week i {
+  width: 10px;
+  height: 10px;
+  background: color-mix(in srgb, var(--muted) 24%, transparent);
+  border-radius: 50%;
+}
+.week i[data-on='true'] {
+  background: var(--tint);
+}
+.habitRow .tick {
+  --accent: var(--tint);
+}
+.habitRow:active .tick,
+.tickTask:active .tick {
+  transform: scale(0.86);
+}
+.counters {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: var(--gap);
+}
+.horizon .meter {
+  padding: 19px 21px;
+  --meter: var(--blue);
+}
+.horizon .steps {
+  --meter: var(--good);
+}
+.meter h2 svg,
+.reading svg {
+  color: var(--meter);
+}
+.meter h2 {
+  font-size: 17px;
+}
+.reading {
+  gap: 17px;
+  margin: 16px 0;
+  min-height: 64px;
+}
+.reading svg {
+  flex: none;
+}
+.reading circle {
+  transition: stroke-dashoffset 0.35s;
+}
+.horizon .measure {
+  text-align: left;
+  overflow-wrap: anywhere;
+  line-height: 1.2;
+}
+.measure strong {
+  display: block;
+  font: 560 30px var(--sans);
+  letter-spacing: -0.05em;
+}
+.measure small {
+  font-size: 13px;
+  color: var(--muted);
+}
+.reading .glass-cup {
+  height: 62px;
+  width: 45px;
+  margin: 0 5px;
+}
+.adjust {
+  gap: 8px;
+}
+.horizon .adjust button,
+.goalLine .plain {
+  background: var(--surface-2);
+  width: 44px;
+  height: 42px;
+  border-radius: 13px;
+  font-size: 20px;
+}
+.horizon .adjust button:disabled {
+  opacity: 0.4;
+}
+.horizon .adjust button + button {
+  flex: 1;
+  font: 570 14px var(--sans);
+  background: color-mix(in srgb, var(--meter) 14%, transparent);
+  color: var(--meter);
+}
+.goalLine {
+  gap: 14px;
+  min-height: 66px;
+}
+.goalLine a {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 10px;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+.goalLine a span {
+  font-size: 13px;
+  color: var(--muted);
+}
+.goalLine i {
+  grid-column: 1/-1;
+  background: var(--border);
+  height: 6px;
+  border-radius: 6px;
+}
+.goalLine b {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--brand);
+  transition: width 0.35s;
+}
+.goalLine:nth-child(odd) b {
+  background: var(--good);
+}
+.horizon .goalLine .plain {
+  margin-right: -5px;
+  background: var(--surface-2);
+  border-radius: 14px;
+}
+.goalsMini .tickTask {
+  width: 100%;
+}
+.horizon .t-curve {
+  --teal-muted: var(--muted);
+  --teal-text: var(--text);
+  --teal-bg: var(--surface);
+  --lime: var(--brand);
+  --on-lime: var(--surface);
+  color: var(--text);
+}
+.horizon .t-curve-line {
+  stroke: var(--brand);
+}
+.horizon .t-curve-guide {
+  stroke: var(--border);
+}
+.horizon .t-curve-plot {
+  max-width: 100%;
+  padding-top: 14px;
+}
+.horizon footer {
+  justify-content: center;
+  color: var(--muted);
+  font-size: 12px;
+  margin-top: 25px;
+  gap: 7px;
+}
+.horizon .t-hint:empty {
+  display: none;
+}
+.horizon .t-streak {
+  margin-top: 12px;
+}
+.horizon button:focus-visible,
+.mast :focus-visible,
+.horizon a:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+@media (hover: hover) {
+  .horizon .plain:hover,
+  .mast nav a:hover,
+  .mast .plain:hover,
+  .horizon .checkin:hover {
+    background: var(--surface-2);
+    color: var(--text);
+  }
+  .tickTask:hover .tick,
+  .habitRow:hover .tick {
+    border-color: var(--accent);
+  }
+  .horizon a:hover {
+    color: var(--brand);
+  }
+  .horizon .adjust button:hover,
+  .horizon .measure:hover,
+  .create:hover {
+    filter: brightness(1.18);
+  }
+}
+@media (max-width: 1023px) {
+  .mast nav,
+  .mast .create {
+    display: none;
+  }
+  :root[data-theme] {
+    --gap: 14px;
+    --gutter: 18px;
+  }
+  .tabbar {
+    height: calc(69px + env(safe-area-inset-bottom));
+    background: var(--surface);
+    padding-top: 9px;
+  }
+  .tab-add {
+    margin-top: -4px;
+    box-shadow: none;
+    width: 50px;
+    height: 50px;
+  }
+  .tab[aria-current='page'] {
+    color: var(--brand);
+  }
+  .mast {
+    height: calc(68px + env(safe-area-inset-top));
+  }
+  .mast .word {
+    font-size: 25px;
+    gap: 8px;
+  }
+  .mast .word svg {
+    width: 25px;
+  }
+  .tools {
+    margin-right: -8px;
+  }
+  .horizon .pane,
+  .horizon .t-card {
+    padding: 17px;
+  }
+  .habitsMini {
+    --trail: 126px;
+    --sp: 12px;
+  }
+  .reading {
+    gap: 8px;
+  }
+  .reading .glass-cup {
+    margin: 0;
+    width: 36px;
+    height: 52px;
+  }
+  .reading svg {
+    width: 50px;
+    height: 50px;
+  }
+  .measure strong {
+    font-size: 24px;
+  }
+}
+@media (max-width: 850px) {
+  .screen.wide,
+  .mast {
+    max-width: 670px;
+  }
+  .daily {
+    display: flex;
+    flex-direction: column;
+  }
+  .stack {
+    display: contents;
+  }
+  .tasks {
+    order: 1;
+  }
+  .habitsMini {
+    order: 2;
+  }
+  .counters {
+    order: 3;
+  }
+  .t-today-rhythm {
+    order: 4;
+  }
+  .goalsMini {
+    order: 5;
+  }
+  .daily .trip-banner {
+    order: 6;
+  }
+  .journal {
+    order: 7;
+  }
+  .history {
+    order: 8;
+  }
+  .horizon .habitRow {
+    min-height: 54px;
+  }
+  .horizon .scene {
+    border-radius: 20px;
+  }
+  .welcome {
+    padding: 24px 22px;
+  }
+  .welcome h1 {
+    font-size: clamp(28px, 7.5vw, 42px);
+    margin: 10px 0 6px;
+  }
+  .welcome a {
+    font-size: 12px;
+  }
+  .welcome p {
+    font-size: 13px;
+  }
+  .yearStamp {
+    display: none;
+  }
+  .horizon .welcome .checkin {
+    margin-top: 20px;
+    min-height: 40px;
+    font-size: 13px;
+  }
+  .habitName {
+    gap: 9px;
+  }
+}
+@media (max-width: 520px) {
+  :root[data-theme] {
+    --gutter: 13px;
+    --gap: 12px;
+    --radius-card: 19px;
+  }
+  .mast {
+    padding: env(safe-area-inset-top) 18px 0;
+  }
+  .horizon .paneHead {
+    margin-bottom: 4px;
+  }
+  .horizon .pane {
+    padding: 15px 17px;
+  }
+  .horizon .meter {
+    padding: 16px 13px;
+  }
+  .pane h2,
+  .horizon .t-flat {
+    font-size: 17px;
+    gap: 8px;
+  }
+  .horizon .tickTask,
+  .habitRow {
+    font-size: 14px;
+  }
+  .habitName i {
+    width: 29px;
+    height: 29px;
+    border-radius: 10px;
+  }
+  .habitName svg {
+    width: 16px;
+  }
+  .habitsMini {
+    --trail: 98px;
+    --sp: 10px;
+    --col: 21px;
+  }
+  .week i {
+    width: 8px;
+    height: 8px;
+  }
+  .quick {
+    margin-top: 6px;
+  }
+  .quick input {
+    font-size: 16px;
+  }
+  .reading {
+    min-height: 54px;
+    gap: 9px;
+  }
+  .horizon .adjust button {
+    width: 39px;
+  }
+  .measure small {
+    font-size: 12px;
+  }
+  .t-row .t-flat {
+    font-size: 16px;
+  }
+}
+@media (max-width: 370px) {
+  .welcome {
+    padding: 22px 15px;
+  }
+  .welcome h1 {
+    font-size: 26px;
+  }
+  .habitsMini {
+    --trail: 84px;
+    --sp: 7px;
+  }
+  .habitName i {
+    display: none;
+  }
+  .reading svg {
+    width: 39px;
+  }
+  .measure strong {
+    font-size: 21px;
+  }
+  .horizon .meter {
+    padding: 13px 10px;
+  }
+  .horizon .adjust button + button {
+    font-size: 13px;
+  }
+  .counters {
+    gap: 8px;
+  }
+}
+.phonePreview {
+  border: none;
+  background: none;
+  color: white;
+  width: min(393px, 96vw);
+  margin: auto;
+  padding: 0;
+  max-height: 98dvh;
+}
+.phonePreview::backdrop {
+  background: #090b10dc;
+  backdrop-filter: blur(12px);
+}
+.phonePreview > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-left: 12px;
+}
+.phonePreview iframe {
+  display: block;
+  width: 100%;
+  height: min(852px, calc(98dvh - 50px));
+  border: 1px solid #ffffff40;
+  border-radius: 26px;
+}
+.horizon .t-toggle {
+  background: var(--surface-2);
+}
+.horizon .t-toggle button[aria-pressed='true'] {
+  background: var(--text);
+  color: var(--bg);
+}
+.horizon .t-curve-chip {
+  top: auto !important;
+  bottom: 100%;
+  right: 0;
+  left: auto !important;
+  transform: none !important;
+}
+
+.horizon .t-capture {
+  flex-wrap: nowrap;
+}
+.horizon .t-capture-input {
+  flex: 1;
+  border-radius: 13px;
+}
+.horizon .t-sort {
+  border-radius: 13px;
+  box-shadow: none;
+  background: var(--surface-2);
+  color: var(--text);
+}
+.horizon .adjust button,
+.horizon .checkin {
+  min-height: 44px;
+}
+.horizon .habitRow {
+  cursor: pointer;
+}
+.horizon .quick button {
+  height: 40px;
+  width: 40px;
+}
+.horizon .welcome h1 {
+  text-shadow: 0 1px 12px #16182a3d;
+}
+.horizon .paneHead a {
+  min-height: 36px;
+}
+.horizon .paneHead {
+  margin-top: -3px;
+  margin-bottom: 7px;
+}
+.horizon .paneHead span {
+  line-height: 36px;
+}
+.horizon .taskRow {
+  min-height: 49px;
+}
+.horizon .tickTask {
+  min-height: 48px;
+}
+.horizon .tasks .taskRow + .taskRow {
+  min-height: 49px;
+}
+.horizon .t-streak .t-held[aria-pressed='true'] {
+  color: var(--on-good);
+}
+.horizon .goalLine button:hover {
+  background: var(--input);
+}
+.horizon .t-capture-input::placeholder {
+  font-size: 14px;
+}
+@media (min-width: 1024px) {
+  dialog.sheet {
+    margin: auto;
+    inset: 0;
+    translate: none;
+    border-radius: 22px;
+    border-bottom: 1px solid var(--border);
+  }
+  .sheet-body {
+    padding: 18px 24px 24px;
+  }
+  .sheet-body::before {
+    display: none;
+  }
+  .mast nav a {
+    padding: 0 13px;
+  }
+  .horizon .t-curve-plot {
+    width: min(100%, 460px);
+    margin: 4px auto 0;
+  }
+  .horizon .tasks {
+    padding-bottom: 20px;
+  }
+}
+@media (max-width: 1023px) {
+  .mast .phoneBtn {
+    display: none;
+  }
+  .horizon .scene .welcome em {
+    color: #ffe3ac;
+  }
+  .horizon .paneHead {
+    margin-bottom: 2px;
+  }
+  .horizon .welcome h1 {
+    letter-spacing: -0.036em;
+  }
+  .horizon .welcome {
+    padding: 20px 18px;
+  }
+  .horizon .welcome .checkin {
+    margin-top: 15px;
+  }
+  .horizon .taskRow,
+  .horizon .tickTask,
+  .horizon .tasks .taskRow + .taskRow {
+    min-height: 44px;
+  }
+  .horizon .habitRow {
+    min-height: 51px;
+  }
+}
+@media (max-width: 370px) {
+  .horizon .welcome {
+    padding: 18px 12px;
+  }
+  .horizon .welcome h1 {
+    font-size: 24px;
+  }
+  .horizon .welcome p {
+    font-size: 12px;
+  }
+}
+
+.tasks .t-btn[aria-pressed='true'] {
+  background: var(--lime);
+  color: var(--on-lime);
+}
+.horizon .habitRow .tick {
+  margin: auto;
+}
+@media (max-width: 520px) {
+  .horizon .welcome h1 {
+    font-size: clamp(23px, 7.25vw, 36px);
+  }
+  .horizon .t-curve .t-toggle button {
+    padding: 0 9px;
+  }
+  .horizon .t-curve .t-avg {
+    font-size: 12px;
+  }
+}
+.curveNote {
+  font-size: 12px;
+  color: var(--muted);
+  margin: 8px 4px 0;
+  text-align: center;
+}
+
+.horizon .goalLine .plain {
+  width: auto;
+  min-width: 48px;
+  max-width: 30%;
+  font-size: 13px;
+  font-weight: 580;
+  padding: 0 10px;
+  overflow-wrap: anywhere;
+}
+@media(max-width: 520px) {
+  .goalLine a { grid-template-columns: 1fr; gap: 5px; padding: 9px 0; }
+}

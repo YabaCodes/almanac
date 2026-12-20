@@ -628,3 +628,38 @@ test('a later plan edit wins on both devices', async () => {
   expect((await dbA.plans.get(p.id))?.data).toMatchObject({ saved: 10 });
   expect(await dbB.plans.get(p.id)).toEqual(await dbA.plans.get(p.id));
 });
+
+test('five-page plans, links, pins, tasks, memories and reviews survive sync and backup alongside legacy entries', async () => {
+  const old = await entryOnBoth('Original journal');
+  const { pinTrip,saveTrip,addPrep,editMoment,createMoment }=await import('../../src/data/repo');
+  const {archivePlan}=await import('../../src/data/plans');
+  const habit = await saveHabit({name:'Walk',icon:'footprints',kind:'done',target:null,unit:null},at,dbA);
+  await savePlan({kind:'progress',title:'Run',data:{area:'Health',note:'',quarter:'Q1',percent:20,habitId:habit.id}},at,dbA);
+  await savePlan({kind:'expense',title:'Bike',data:{value:35,category:'Transport',currency:'TWD',freq:'monthly',date:'2027-01-31'}},at,dbA);
+  const wish=await savePlan({kind:'destination',title:'Taipei',data:{}},at,dbA);
+  await savePlan({kind:'intention',title:'Move',data:{year:2027}},at,dbA);
+  await createEntry({type:'review',text:'',extra:{period:'quarter',start:'2027-01-01',answers:{wentWell:'Good'}}},at,dbA);
+  await createEntry({type:'commitment',text:'Read',extra:{repeat:'weekly',status:'open',dueDay:'2027-01-07'}},at,dbA);
+  const trip=await saveTrip({name:'Trip',startDay:'2027-01-01',endDay:'2027-01-05'},at,dbA);
+  await addPrep(trip.id,'Book',at,dbA);
+  await pinTrip(trip.id,[120,35],at,dbA);
+  const photo={thumb:new ArrayBuffer(2),full:new ArrayBuffer(8),width:20,height:22,takenAt:null};
+  const memory=await createMoment({type:'moment',text:'Hike'},[photo],at,dbA);
+  await editMoment(memory.id,'Walk','2027-01-02','Hill',photo,at,dbA);
+  await pushOutbox(dbA,remote);
+  await pullAll(dbB,remote);
+  expect((await dbB.entries.get(memory.id))?.photoIds).toHaveLength(2);
+  expect((await dbB.entries.get(memory.id))?.photoIds[0]).toBe(memory.photoIds[0]);
+  expect((await dbB.entries.get(trip.id))?.extra).toMatchObject({pin:[120,35],prep:[{text:'Book'}]});
+  await archivePlan(wish.id,T('11:00'),dbB);
+  await pushOutbox(dbB,remote);
+  await pullAll(dbA,remote);
+  const copy=new AlmanacDB('almanac-test-'+crypto.randomUUID());
+  await restoreBackup(await exportBackup(dbA),copy);
+  for(const table of SYNC_TABLES){
+    expect(await dbB.table(table).toArray()).toEqual(await dbA.table(table).toArray());
+    expect(await copy.table(table).toArray()).toEqual(await dbA.table(table).toArray());
+  }
+  expect(await copy.entries.get(old.id)).toEqual(old);
+  expect((await copy.plans.get(wish.id))?.archivedAt).toBe(T('11:00').toISOString());
+});

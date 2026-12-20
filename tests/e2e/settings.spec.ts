@@ -1,7 +1,10 @@
 import { expect, test } from '@playwright/test';
 import { createHabitViaUi } from './helpers';
 
-test('export downloads a dated backup', async ({ page }) => {
+test('export downloads a dated backup without file sharing', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'canShare', { configurable: true, value: () => false });
+  });
   await page.clock.setFixedTime(new Date('2027-01-05T04:00:00Z'));
   await page.goto('/almanac/#/settings');
   const download = page.waitForEvent('download');

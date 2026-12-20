@@ -7,7 +7,7 @@ export const THEMES: { value: Theme; label: string }[] = [
   { value: 'obsidian-dark', label: 'Obsidian Dark' },
   { value: 'solarized', label: 'Solarized' },
 ];
-export const THEME_KEY = 'almanac-theme';
+export const THEME_KEY = import.meta.env.MODE === 'showcase' ? 'almanac-five-theme' : 'almanac-theme';
 const COLORS: Record<Theme, string> = { 'horizon-light': '#F3EFE7', 'obsidian-dark': '#0A0B10', solarized: '#002029' };
 
 export function asTheme(v: unknown): Theme {
