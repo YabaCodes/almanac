@@ -5,6 +5,7 @@ import { TabBar } from './ui/common/TabBar';
 import { ToastHost } from './ui/common/Toast';
 import { HabitsScreen } from './ui/habits/HabitsScreen';
 import { TodayScreen } from './ui/today/TodayScreen';
+import { YearScreen } from './ui/year/YearScreen';
 
 const TITLES: Record<Route, string> = {
   today: 'Today',
@@ -19,7 +20,7 @@ export function App() {
   return (
     <>
       <main class="screen">
-        {route === 'habits' ? <HabitsScreen /> : route === 'today' ? <TodayScreen /> : <h1>{TITLES[route]}</h1>}
+        {route === 'habits' ? <HabitsScreen /> : route === 'today' ? <TodayScreen /> : route === 'year' ? <YearScreen /> : <h1>{TITLES[route]}</h1>}
       </main>
       <ToastHost />
       <TabBar route={route} onAdd={() => setCapturing(true)} />

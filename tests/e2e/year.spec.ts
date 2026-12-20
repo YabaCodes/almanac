@@ -1,0 +1,31 @@
+import { test, expect } from '@playwright/test';
+import { createHabitViaUi } from './helpers';
+
+test('today on the Year grid reflects a tick on Today', async ({ page }) => {
+  await createHabitViaUi(page, 'Train');
+  await page.goto('/almanac/#/today');
+  await page.getByRole('button', { name: /^Train: not done/ }).click();
+  await page.getByRole('link', { name: 'Year' }).click();
+  await expect(page.locator('[data-today="true"]')).toHaveAttribute('data-step', '4');
+});
+
+test('chips colour the grid and a month column selects its summary', async ({ page }) => {
+  await createHabitViaUi(page, 'Train');
+  await page.goto('/almanac/#/today');
+  await page.getByRole('button', { name: /^Train: not done/ }).click();
+  await page.goto('/almanac/#/year');
+  await expect(page.getByRole('button', { name: 'All', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Moments', exact: true }).click();
+  await expect(page.locator('[data-today="true"]')).toHaveAttribute('data-step', '0');
+  await page.getByRole('button', { name: 'Train', exact: true }).click();
+  await expect(page.locator('[data-today="true"]')).toHaveAttribute('data-step', '4');
+  await page.getByRole('button', { name: /^January/ }).click();
+  await expect(page.getByRole('button', { name: 'January, selected' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Selected month' }).getByRole('heading', { name: 'January' })).toBeVisible();
+});
+
+test('the gear opens Settings', async ({ page }) => {
+  await page.goto('/almanac/#/year');
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await expect(page).toHaveURL(/#\/settings$/);
+});

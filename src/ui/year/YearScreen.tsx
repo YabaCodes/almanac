@@ -1,0 +1,81 @@
+import { useLiveQuery } from 'dexie-react-hooks';
+import { useMemo, useState } from 'preact/hooks';
+import { allSchedules, entriesBetween, listHabits } from '../../data/repo';
+import { buildYearGrid, monthSummary, type YearFilter } from '../../domain/yearGrid';
+import { navigate } from '../../router';
+import { Icon } from '../common/Icon';
+import { useToday } from '../hooks';
+import { MonthSummary } from './MonthSummary';
+import { YearGrid } from './YearGrid';
+
+const ALL: YearFilter = { kind: 'all' };
+const MOMENTS: YearFilter = { kind: 'moments' };
+
+export function YearScreen() {
+  const today = useToday();
+  const year = Number(today.slice(0, 4));
+  const everHabits = useLiveQuery(() => listHabits(true), []);
+  const schedules = useLiveQuery(() => allSchedules(), []);
+  const entries = useLiveQuery(() => entriesBetween(`${year}-01-01`, `${year}-12-31`), [year]);
+  const [filterChoice, setFilter] = useState<YearFilter>(ALL);
+  const [picked, setPicked] = useState<number | null>(null);
+  const month = picked ?? Number(today.slice(5, 7)) - 1;
+
+  const active = (everHabits ?? []).filter((h) => h.archivedAt === null);
+  // A habit archived while its chip was chosen falls back to All.
+  const filter = filterChoice.kind === 'habit' && !active.some((h) => h.id === filterChoice.habitId) ? ALL : filterChoice;
+  const ready = everHabits !== undefined && schedules !== undefined && entries !== undefined;
+
+  const vm = useMemo(
+    () => (ready ? buildYearGrid({ year, today, habits: everHabits, schedules, entries, filter }) : null),
+    [ready, year, today, everHabits, schedules, entries, filter],
+  );
+  const summary = useMemo(
+    () => (ready ? monthSummary(month, { year, today, habits: everHabits, schedules, entries }) : null),
+    [ready, month, year, today, everHabits, schedules, entries],
+  );
+
+  const chips: { label: string; value: YearFilter }[] = [
+    { label: 'All', value: ALL },
+    ...active.map((h) => ({ label: h.name, value: { kind: 'habit', habitId: h.id } as YearFilter })),
+    { label: 'Moments', value: MOMENTS },
+  ];
+  const same = (a: YearFilter, b: YearFilter) =>
+    a.kind === b.kind && (a.kind !== 'habit' || (b.kind === 'habit' && a.habitId === b.habitId));
+
+  return (
+    <>
+      <header class="year-head">
+        <div>
+          <h1 class="year-title">{year}</h1>
+          <p class="year-stats">
+            {vm ? `${vm.stats.daysLogged} days logged · ${vm.stats.moments} moments` : '\u00a0'}
+          </p>
+        </div>
+        <button type="button" class="icon-btn year-gear" aria-label="Settings" onClick={() => navigate('settings')}>
+          <Icon name="Settings" size={22} />
+        </button>
+      </header>
+
+      <div class="chips" role="group" aria-label="Colour the year by">
+        {chips.map((c) => {
+          const on = same(c.value, filter);
+          return (
+            <button key={c.label + (c.value.kind === 'habit' ? c.value.habitId : '')} type="button" class="chip" aria-pressed={on} onClick={() => setFilter(c.value)}>
+              {c.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {vm && <YearGrid vm={vm} year={year} selected={month} onSelect={setPicked} />}
+
+      <div class="yg-legend" aria-label="Legend">
+        <span>Less <i data-step="0" /><i data-step="1" /><i data-step="2" /><i data-step="3" /><i data-step="4" /> More</span>
+        <span><i class="yg-legend-dot" /> Moment</span>
+      </div>
+
+      {summary && <MonthSummary {...summary} />}
+    </>
+  );
+}

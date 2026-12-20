@@ -1,0 +1,108 @@
+/** View-models for the Year screen: the whole year as one grid, one column per month. */
+import { dayFraction, isDone, tileStep } from './scoring';
+import type { Entry, Habit, HabitSchedule } from './types';
+
+export type YearFilter = { kind: 'all' } | { kind: 'habit'; habitId: string } | { kind: 'moments' };
+export interface GridCell {
+  day: string | null;
+  state: 'invalid' | 'future' | 'past';
+  step: 0 | 1 | 2 | 3 | 4;
+  moment: boolean;
+  today: boolean;
+}
+export interface YearGridVM {
+  months: { name: string; letter: string; cells: GridCell[] }[];
+  stats: { daysLogged: number; moments: number };
+}
+interface Input { year: number; today: string; habits: Habit[]; schedules: HabitSchedule[]; entries: Entry[] }
+
+export const MONTH_NAMES = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+] as const;
+const LETTERS = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
+
+const pad = (n: number) => String(n).padStart(2, '0');
+function monthLength(year: number, month: number): number {
+  return new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+}
+
+/** Live entries grouped by their day, in one pass. */
+function groupByDay(entries: Entry[]): Map<string, Entry[]> {
+  const map = new Map<string, Entry[]>();
+  for (const e of entries) {
+    if (e.deletedAt !== null) continue;
+    const list = map.get(e.day);
+    if (list) list.push(e); else map.set(e.day, [e]);
+  }
+  return map;
+}
+
+export function buildYearGrid(input: Input & { filter: YearFilter }): YearGridVM {
+  const { year, today, habits, schedules, filter } = input;
+  const byDay = groupByDay(input.entries);
+  let daysLogged = 0;
+  let moments = 0;
+  const months = MONTH_NAMES.map((name, m) => {
+    const length = monthLength(year, m);
+    const cells: GridCell[] = [];
+    for (let d = 1; d <= 31; d++) {
+      if (d > length) {
+        cells.push({ day: null, state: 'invalid', step: 0, moment: false, today: false });
+        continue;
+      }
+      const day = `${year}-${pad(m + 1)}-${pad(d)}`;
+      if (day > today) {
+        cells.push({ day, state: 'future', step: 0, moment: false, today: false });
+        continue;
+      }
+      const list = byDay.get(day) ?? [];
+      const isMoment = list.some((e) => e.type === 'moment');
+      if (list.length > 0) daysLogged++;
+      if (isMoment) moments++;
+      let step: GridCell['step'] = 0;
+      if (filter.kind === 'all') step = tileStep(dayFraction(day, habits, schedules, list));
+      else if (filter.kind === 'moments') step = isMoment ? 3 : 0;
+      else {
+        const habit = habits.find((h) => h.id === filter.habitId);
+        if (habit) {
+          let value: number | null = null;
+          for (const e of list) {
+            if (e.type === 'habit_check' && e.habitId === habit.id) value = (value ?? 0) + (e.value ?? 0);
+          }
+          step = isDone(habit, value) ? 4 : 0;
+        }
+      }
+      cells.push({ day, state: 'past', step, moment: filter.kind === 'all' && isMoment, today: day === today });
+    }
+    return { name, letter: LETTERS[m], cells };
+  });
+  return { months, stats: { daysLogged, moments } };
+}
+
+export function monthSummary(month: number, input: Input): {
+  name: string; sub: string; habitPct: number | null; moments: number; daysLogged: number;
+} {
+  const { year, today, habits, schedules } = input;
+  const byDay = groupByDay(input.entries);
+  const length = monthLength(year, month);
+  const first = `${year}-${pad(month + 1)}-01`;
+  const last = `${year}-${pad(month + 1)}-${pad(length)}`;
+  const name = MONTH_NAMES[month];
+  if (first > today) return { name, sub: 'Not started yet', habitPct: null, moments: 0, daysLogged: 0 };
+  const pastDays = last <= today ? length : Number(today.slice(8, 10));
+  let sum = 0;
+  let counted = 0;
+  let moments = 0;
+  let daysLogged = 0;
+  for (let d = 1; d <= pastDays; d++) {
+    const day = `${year}-${pad(month + 1)}-${pad(d)}`;
+    const list = byDay.get(day) ?? [];
+    if (list.length > 0) daysLogged++;
+    if (list.some((e) => e.type === 'moment')) moments++;
+    const f = dayFraction(day, habits, schedules, list);
+    if (f !== null) { sum += f; counted++; }
+  }
+  const sub = last <= today ? `${length} days` : `${pastDays} ${pastDays === 1 ? 'day' : 'days'} so far`;
+  return { name, sub, habitPct: counted === 0 ? null : Math.round((sum / counted) * 100), moments, daysLogged };
+}
