@@ -10,7 +10,7 @@ const MONTHS_LONG = [
 
 const pad = (n: number, w = 2) => String(n).padStart(w, '0');
 
-function parseDay(day: string): { y: number; m: number; d: number } {
+export function parseDay(day: string): { y: number; m: number; d: number } {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
   if (!match) throw new Error(`Invalid day: ${day}`);
   return { y: +match[1], m: +match[2], d: +match[3] };

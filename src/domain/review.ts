@@ -1,0 +1,55 @@
+/** The weekly review and the resurfaced moment: which week is due, which old moment to show. Pure. */
+import { addDays, parseDay, weekday } from './day';
+import type { Entry } from './types';
+
+export interface ReviewAnswers { wentWell: string; learned: string; next: string }
+
+/** Monday of the week containing `day`. */
+export function weekStartOf(day: string): string {
+  const w = weekday(day);
+  return addDays(day, -(w === 0 ? 6 : w - 1));
+}
+
+/**
+ * The week to review: this week's Monday on a Sunday, last week's on a Monday, else null. Null too once a live
+ * weekly review for that week exists.
+ */
+export function reviewWeekDue(today: string, reviews: Entry[]): string | null {
+  const w = weekday(today);
+  const start = w === 0 ? weekStartOf(today) : w === 1 ? addDays(weekStartOf(today), -7) : null;
+  if (start === null) return null;
+  const done = reviews.some((r) => {
+    const x = r.extra as { period?: unknown; weekStart?: unknown };
+    return r.type === 'review' && r.deletedAt === null && x.period === 'week' && x.weekStart === start;
+  });
+  return done ? null : start;
+}
+
+/** The same day of the previous month, or null when that month lacks the day. */
+export function monthAgo(today: string): string | null {
+  const { y, m, d } = parseDay(today);
+  const py = m === 1 ? y - 1 : y;
+  const pm = m === 1 ? 12 : m - 1;
+  const last = new Date(Date.UTC(py, pm, 0)).getUTCDate();
+  if (d > last) return null;
+  return `${String(py).padStart(4, '0')}-${String(pm).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+}
+
+/** The two days a resurfaced moment can come from, in order of preference. */
+export function resurfaceDays(today: string): string[] {
+  const month = monthAgo(today);
+  return month === null ? [addDays(today, -7)] : [addDays(today, -7), month];
+}
+
+/** A live moment from exactly 7 days ago, else from a month ago; photos first, then the latest created. */
+export function resurfaceFor(today: string, entries: Entry[]): Entry | null {
+  for (const day of resurfaceDays(today)) {
+    const found = entries
+      .filter((e) => e.type === 'moment' && e.deletedAt === null && e.day === day)
+      .sort((a, b) =>
+        Number(b.photoIds.length > 0) - Number(a.photoIds.length > 0)
+        || b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id));
+    if (found.length > 0) return found[0];
+  }
+  return null;
+}

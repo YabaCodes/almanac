@@ -1,6 +1,7 @@
 /** All local reads and writes. Every write commits its row and an outbox item in one transaction. */
-import { currentTz, localDay, localTime } from '../domain/day';
+import { addDays, currentTz, localDay, localTime } from '../domain/day';
 import { newId } from '../domain/ids';
+import { resurfaceDays, type ReviewAnswers } from '../domain/review';
 import type { Entry, EntryType, Habit, HabitSchedule, ScheduleRule } from '../domain/types';
 import { MAX_PHOTOS } from '../photos/process';
 import { db as defaultDb, type AlmanacDB, type PhotoFullRow, type PhotoRow, type TableName } from './db';
@@ -118,17 +119,22 @@ export async function pendingPhotos(database: AlmanacDB = defaultDb): Promise<Ph
   return rows.filter((r): r is PhotoRow => r !== undefined && r.uploadedAt === null && r.deletedAt === null);
 }
 
-async function mutateEntry(
+/** Reads, changes and writes one entry with its outbox row; runs inside a caller's transaction. */
+async function changeEntry(
   id: string, change: (e: Entry) => Partial<Entry>, at: Date, database: AlmanacDB,
 ): Promise<Entry> {
-  return write(database, ['entries'], async () => {
-    const prev = await database.entries.get(id);
-    if (!prev) throw new Error(`Entry not found: ${id}`);
-    const next: Entry = { ...prev, ...change(prev), updatedAt: stamp(at, prev.updatedAt) };
-    await database.entries.put(next);
-    await queue(database, 'entries', id, at);
-    return next;
-  });
+  const prev = await database.entries.get(id);
+  if (!prev) throw new Error(`Entry not found: ${id}`);
+  const next: Entry = { ...prev, ...change(prev), updatedAt: stamp(at, prev.updatedAt) };
+  await database.entries.put(next);
+  await queue(database, 'entries', id, at);
+  return next;
+}
+
+function mutateEntry(
+  id: string, change: (e: Entry) => Partial<Entry>, at: Date, database: AlmanacDB,
+): Promise<Entry> {
+  return write(database, ['entries'], () => changeEntry(id, change, at, database));
 }
 
 export function updateEntry(
@@ -144,6 +150,36 @@ export function setCommitmentStatus(
   id: string, status: 'kept' | 'released', closedOn: string, at: Date = new Date(), database: AlmanacDB = defaultDb,
 ): Promise<void> {
   return mutateEntry(id, (e) => ({ extra: { ...e.extra, status, closedOn } }), at, database).then(() => undefined);
+}
+
+export interface WeeklyReviewInput {
+  weekStart: string; answers: ReviewAnswers; carry: string[]; release: string[];
+}
+
+/**
+ * Saves a weekly review on the week's Sunday and, in the same transaction, moves each `carry` commitment to the
+ * next Monday and releases each `release` one (closed on that Sunday). Any failure leaves nothing written.
+ */
+export async function saveWeeklyReview(
+  input: WeeklyReviewInput, at: Date = new Date(), database: AlmanacDB = defaultDb,
+): Promise<Entry> {
+  const sunday = addDays(input.weekStart, 6);
+  const nextMonday = addDays(input.weekStart, 7);
+  const entry = await buildEntry({
+    type: 'review', text: '', day: sunday,
+    extra: { period: 'week', weekStart: input.weekStart, answers: input.answers },
+  }, [], at, database);
+  return write(database, ['entries'], async () => {
+    await database.entries.add(entry);
+    await queue(database, 'entries', entry.id, at);
+    for (const id of input.carry) {
+      await changeEntry(id, (e) => ({ extra: { ...e.extra, dueDay: nextMonday, status: 'open', closedOn: null } }), at, database);
+    }
+    for (const id of input.release) {
+      await changeEntry(id, (e) => ({ extra: { ...e.extra, status: 'released', closedOn: sunday } }), at, database);
+    }
+    return entry;
+  });
 }
 
 /** Moves a commitment to a new due day and reopens it. */
@@ -252,6 +288,18 @@ export async function entriesBetween(from: string, to: string, database: Almanac
 export async function listCommitments(database: AlmanacDB = defaultDb): Promise<Entry[]> {
   const rows = await database.entries.where('type').equals('commitment').toArray();
   return rows.filter((e) => e.deletedAt === null);
+}
+
+/** Every live weekly review. */
+export async function listReviews(database: AlmanacDB = defaultDb): Promise<Entry[]> {
+  const rows = await database.entries.where('type').equals('review').toArray();
+  return rows.filter((e) => e.deletedAt === null);
+}
+
+/** The live entries on the days a moment can resurface from (7 days ago, a month ago). */
+export async function resurfaceCandidates(today: string, database: AlmanacDB = defaultDb): Promise<Entry[]> {
+  const lists = await Promise.all(resurfaceDays(today).map((d) => entriesForDay(d, database)));
+  return lists.flat();
 }
 
 // ---------- habits ----------

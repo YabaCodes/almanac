@@ -3,8 +3,9 @@ import type { Entry } from '../../domain/types';
 import { PhotoStrip } from '../photos/PhotoStrip';
 import { PhotoViewer, type PhotoRef } from '../photos/PhotoViewer';
 
-export function EntryList({ entries, heading, onOpen }: { entries: Entry[]; heading: string; onOpen: (e: Entry) => void }) {
+export function EntryList({ entries: all, heading, onOpen }: { entries: Entry[]; heading: string; onOpen: (e: Entry) => void }) {
   const [viewing, setViewing] = useState<PhotoRef | null>(null);
+  const entries = all.filter((e) => e.type === 'note' || e.type === 'moment'); // reviews are never listed
   if (entries.length === 0) return null;
   return (
     <section aria-label="Notes and moments" class="entries">

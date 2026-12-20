@@ -335,3 +335,25 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
 .mg-photo + .mg-num { position: relative; color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7); }
 .mg-cell:has(.mg-photo)::after { display: none; }
 .ms-open { display: inline-flex; align-items: center; min-height: 44px; margin-top: 8px; font-weight: 600; color: var(--ink-4); }
+
+/* ---------- weekly review and resurfaced moment ---------- */
+.review-card { appearance: none; display: flex; flex-direction: column; gap: 3px; width: 100%; min-height: 44px; margin-bottom: 18px; padding: 14px 16px; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.review-card-title { font: 600 17px/1.2 var(--serif); }
+.review-form { display: flex; flex-direction: column; gap: 14px; }
+.review-form textarea { width: 100%; min-height: 76px; padding: 10px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); font: inherit; color: var(--text); resize: vertical; }
+.review-tiles { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+.review-tiles li { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.review-tile { display: block; width: 100%; height: 28px; border-radius: 6px; background: var(--tile-0); }
+.review-tile[data-step='1'] { background: var(--ink-1); }
+.review-tile[data-step='2'] { background: var(--ink-2); }
+.review-tile[data-step='3'] { background: var(--ink-3); }
+.review-tile[data-step='4'] { background: var(--ink-4); }
+.review-tile-label { font-size: 12px; color: var(--muted); }
+.review-commitments h3 { margin: 0 0 8px; font-size: 15px; }
+.review-commitment { display: flex; flex-direction: column; gap: 8px; padding: 12px 16px; }
+.review-choices { display: flex; flex-wrap: wrap; gap: 8px; }
+.review-choices label { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; font-size: 14px; }
+.resurfaced { margin-top: 18px; }
+.resurfaced-card { display: flex; align-items: center; gap: 12px; padding: 12px 16px; min-height: 44px; color: inherit; text-decoration: none; }
+.resurfaced-body { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.resurfaced-title { font-size: 13px; color: var(--muted); }
