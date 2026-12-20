@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useMemo, useState } from 'preact/hooks';
-import { allSchedules, entriesBetween, listHabits } from '../../data/repo';
+import { allSchedules, entriesBetween, listHabits, listTrips } from '../../data/repo';
 import { buildYearGrid, monthSummary, type YearFilter } from '../../domain/yearGrid';
 import { navigate } from '../../router';
 import { SettingsButton } from '../common/SettingsButton';
@@ -10,13 +10,20 @@ import { YearGrid } from './YearGrid';
 
 const ALL: YearFilter = { kind: 'all' };
 const MOMENTS: YearFilter = { kind: 'moments' };
+const TRAVEL: YearFilter = { kind: 'travel' };
 
 export function YearScreen() {
   const today = useToday();
   const year = Number(today.slice(0, 4));
   const everHabits = useLiveQuery(() => listHabits(true), []);
   const schedules = useLiveQuery(() => allSchedules(), []);
-  const entries = useLiveQuery(() => entriesBetween(`${year}-01-01`, `${year}-12-31`), [year]);
+  const yearEntries = useLiveQuery(() => entriesBetween(`${year}-01-01`, `${year}-12-31`), [year]);
+  // A trip is filed on its first day, so one that began last year is read separately.
+  const trips = useLiveQuery(() => listTrips(), []);
+  const entries = useMemo(
+    () => (yearEntries && trips ? [...yearEntries.filter((e) => e.type !== 'trip'), ...trips] : undefined),
+    [yearEntries, trips],
+  );
   const [filterChoice, setFilter] = useState<YearFilter>(ALL);
   const [picked, setPicked] = useState<number | null>(null);
   const month = picked ?? Number(today.slice(5, 7)) - 1;
@@ -43,6 +50,7 @@ export function YearScreen() {
     { label: 'All', value: ALL },
     ...active.map((h) => ({ label: h.name, value: { kind: 'habit', habitId: h.id } as YearFilter })),
     { label: 'Moments', value: MOMENTS },
+    { label: 'Travel', value: TRAVEL },
   ];
   const same = (a: YearFilter, b: YearFilter) =>
     a.kind === b.kind && (a.kind !== 'habit' || (b.kind === 'habit' && a.habitId === b.habitId));
@@ -75,6 +83,7 @@ export function YearScreen() {
       <div class="yg-legend" aria-label="Legend">
         <span>Less <i data-step="0" /><i data-step="1" /><i data-step="2" /><i data-step="3" /><i data-step="4" /> More</span>
         <span><i class="yg-legend-dot" /> Moment</span>
+        <span><i class="yg-legend-trip" /> Trip</span>
       </div>
 
       {summary && <MonthSummary {...summary} month={monthKey} />}

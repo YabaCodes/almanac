@@ -3,6 +3,7 @@ import { addDays, currentTz, localDay, localTime } from '../domain/day';
 import { newId } from '../domain/ids';
 import { resurfaceDays, type ReviewAnswers } from '../domain/review';
 import type { Entry, EntryType, Habit, HabitSchedule, Place, ScheduleRule } from '../domain/types';
+import { tripCountries, TripError } from '../domain/trips';
 import { MAX_PHOTOS } from '../photos/process';
 import { recentPlaces } from '../places/photon';
 import { db as defaultDb, type AlmanacDB, type PhotoFullRow, type PhotoRow, type TableName } from './db';
@@ -291,6 +292,41 @@ export async function entriesBetween(from: string, to: string, database: Almanac
 export async function listRecentPlaces(limit = 5, database: AlmanacDB = defaultDb): Promise<Place[]> {
   const rows = await database.entries.orderBy('updatedAt').reverse().filter((e) => e.place !== null && e.deletedAt === null).limit(60).toArray();
   return recentPlaces(rows, limit);
+}
+
+/** Every live trip, any dates (a trip is filed on its first day, so day ranges can miss one that began earlier). */
+export async function listTrips(database: AlmanacDB = defaultDb): Promise<Entry[]> {
+  const rows = await database.entries.filter((e) => e.type === 'trip' && e.deletedAt === null).toArray();
+  return rows.sort(byDayTime);
+}
+
+export interface TripInput { id?: string; name: string; startDay: string; endDay: string }
+
+/** Creates or updates a trip entry, computing its countries from the places dated inside the span. */
+export async function saveTrip(input: TripInput, at: Date = new Date(), database: AlmanacDB = defaultDb): Promise<Entry> {
+  const name = input.name.trim();
+  if (name === '') throw new TripError('Give the trip a name.');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.startDay) || !/^\d{4}-\d{2}-\d{2}$/.test(input.endDay)) {
+    throw new TripError('Pick the first and last day.');
+  }
+  if (input.endDay < input.startDay) throw new TripError('The trip has to end on or after its first day.');
+  const extra = { startDay: input.startDay, endDay: input.endDay, countries: [] as string[] };
+  if (!input.id) {
+    const entry = await buildEntry({ type: 'trip', text: name, day: input.startDay, extra }, [], at, database);
+    return write(database, ['entries'], async () => {
+      entry.extra = { ...extra, countries: tripCountries(input.startDay, input.endDay, await entriesBetween(input.startDay, input.endDay, database)) };
+      await database.entries.add(entry);
+      await queue(database, 'entries', entry.id, at);
+      return entry;
+    });
+  }
+  const id = input.id;
+  return write(database, ['entries'], async () => {
+    const countries = tripCountries(input.startDay, input.endDay, await entriesBetween(input.startDay, input.endDay, database));
+    return changeEntry(id, (e) => ({
+      text: name, day: input.startDay, extra: { ...e.extra, startDay: input.startDay, endDay: input.endDay, countries },
+    }), at, database);
+  });
 }
 
 export async function listCommitments(database: AlmanacDB = defaultDb): Promise<Entry[]> {

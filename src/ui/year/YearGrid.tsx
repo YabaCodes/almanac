@@ -25,7 +25,7 @@ export function YearGrid({ vm, year, selected, onSelect }: {
                 <span
                   key={k} class="yg-cell" aria-hidden="true" data-state={c.state}
                   data-day={c.day ?? undefined} data-step={c.step}
-                  data-today={c.today ? 'true' : undefined} data-moment={c.moment ? 'true' : undefined}
+                  data-today={c.today ? 'true' : undefined} data-moment={c.moment ? 'true' : undefined} data-trip={c.trip ? 'true' : undefined}
                 />
               ))}
             </button>

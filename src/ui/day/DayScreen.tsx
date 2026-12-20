@@ -1,7 +1,8 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'preact/hooks';
-import { allSchedules, entriesBetween, listCommitments, listHabits, listReviews, resurfaceCandidates, setHabitValue } from '../../data/repo';
+import { allSchedules, entriesBetween, listCommitments, listHabits, listReviews, listTrips, resurfaceCandidates, setHabitValue } from '../../data/repo';
 import { addDays, dayOfYear, daysInYear, formatDay, weekdayName } from '../../domain/day';
+import { tripDayLabel, tripSpan, tripsOn } from '../../domain/trips';
 import { commitmentsFor } from '../../domain/commitments';
 import { resurfaceFor, reviewWeekDue, weekStartOf } from '../../domain/review';
 import { dayFraction, habitDay, isDone, ruleOn, tileStep } from '../../domain/scoring';
@@ -18,6 +19,7 @@ import { HabitRing } from '../today/HabitRing';
 import { doneCount, selectRings, valueOf } from '../today/selection';
 import { WeeklyReviewCard } from '../review/WeeklyReviewCard';
 import { ResurfacedCard } from './ResurfacedCard';
+import { TripSheet, type TripTarget } from '../trips/TripSheet';
 
 /**
  * One day: `today` comes from the app's one clock (App's `useToday`), so Today never disagrees with itself.
@@ -37,6 +39,9 @@ export function DayScreen({ day, today, backLink = false }: { day: string; today
   const [holding, setHolding] = useState<Habit | null>(null);
   const [holdText, setHoldText] = useState('');
   const [editing, setEditing] = useState<Entry | null>(null);
+  const trips = useLiveQuery(() => listTrips(), []);
+  const [tripTarget, setTripTarget] = useState<TripTarget>(null);
+  const tripsToday = tripsOn(day, trips ?? []);
 
   const ready = habits !== undefined && schedules !== undefined && week !== undefined;
   const year = Number(day.slice(0, 4));
@@ -126,6 +131,15 @@ export function DayScreen({ day, today, backLink = false }: { day: string; today
         </div>
       )}
 
+      {tripsToday.map((t) => {
+        const span = tripSpan(t)!;
+        return (
+          <button key={t.id} type="button" class="trip-banner" onClick={() => setTripTarget({ trip: t })}>
+            {t.text} · {tripDayLabel(day, span.startDay, span.endDay)}
+          </button>
+        );
+      })}
+
       {dueWeek !== null && <WeeklyReviewCard weekStart={dueWeek} today={today} />}
 
       {ready && isToday && shown.length === 0 && (habits ?? []).length === 0 && (
@@ -164,6 +178,9 @@ export function DayScreen({ day, today, backLink = false }: { day: string; today
 
       {resurfaced && <ResurfacedCard entry={resurfaced} today={today} />}
 
+      <button type="button" class="btn btn-quiet add-trip" onClick={() => setTripTarget({ day })}>Add trip</button>
+
+      <TripSheet target={tripTarget} onClose={() => setTripTarget(null)} />
       <EditEntrySheet entry={editing} onClose={() => setEditing(null)} />
 
       <Sheet open={holding !== null} onClose={() => setHolding(null)} title={holding?.name ?? ''}>

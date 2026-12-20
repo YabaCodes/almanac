@@ -116,3 +116,42 @@ describe('monthSummary', () => {
     expect(monthSummary(9, input)).toMatchObject({ sub: 'Not started yet', habitPct: null, moments: 0 });
   });
 });
+
+describe('trips on the Year grid', () => {
+  const tripEntry = (startDay: string, endDay: string, over: Partial<Entry> = {}) =>
+    entry({ type: 'trip', day: startDay, text: 'Away', value: null, extra: { startDay, endDay, countries: [] }, ...over });
+  const crossing = tripEntry('2027-08-30', '2027-09-02');
+  const sep = (vm: ReturnType<typeof buildYearGrid>) => vm.months[8].cells;
+
+  test('the travel filter tints exactly the trip days, across a month boundary', () => {
+    const vm = buildYearGrid({ ...base, entries: [crossing], filter: { kind: 'travel' } });
+    expect(vm.months[7].cells.filter((c) => c.state === 'travel').map((c) => c.day)).toEqual(['2027-08-30', '2027-08-31']);
+    expect(sep(vm).filter((c) => c.state === 'travel').map((c) => c.day)).toEqual(['2027-09-01', '2027-09-02']);
+    expect(sep(vm)[2]).toMatchObject({ state: 'empty', step: 0, trip: false });
+    expect(sep(vm)[0]).toMatchObject({ trip: true, step: 0 });
+  });
+
+  test('the all filter keeps habit steps and marks trip days', () => {
+    const input = { ...base, habits: [a], schedules: [daily(a)], entries: [crossing, check(a, '2027-09-01')] };
+    const vm = buildYearGrid({ ...input, filter: { kind: 'all' } });
+    expect(sep(vm)[0]).toMatchObject({ state: 'past', step: 4, trip: true });
+    expect(sep(vm)[1]).toMatchObject({ trip: true });
+    expect(sep(vm)[2].trip).toBe(false);
+  });
+
+  test('a trip that started last year covers the new year, a deleted one nothing, a future one shows', () => {
+    const early = tripEntry('2026-12-30', '2027-01-02');
+    const gone = tripEntry('2027-02-01', '2027-02-05', { deletedAt: T });
+    const ahead = tripEntry('2027-09-20', '2027-09-21');
+    const vm = buildYearGrid({ ...base, entries: [early, gone, ahead], filter: { kind: 'all' } });
+    expect(vm.months[0].cells.filter((c) => c.trip).map((c) => c.day)).toEqual(['2027-01-01', '2027-01-02']);
+    expect(vm.months[1].cells.some((c) => c.trip)).toBe(false);
+    expect(sep(vm)[19]).toMatchObject({ state: 'future', trip: true });
+  });
+
+  test('trips never change the stats or the month summary', () => {
+    const vm = buildYearGrid({ ...base, entries: [crossing], filter: { kind: 'all' } });
+    expect(vm.stats).toEqual({ daysLogged: 0, moments: 0 });
+  });
+});
+
