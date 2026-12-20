@@ -103,14 +103,19 @@ export async function undoDelete(id: string, at: Date = new Date(), database: Al
   await mutateEntry(id, () => ({ deletedAt: null }), at, database);
 }
 
+/** Newest first; on equal `updatedAt` the larger id first, so every device picks the same survivor. */
+function newestFirst(a: Entry, b: Entry): number {
+  if (a.updatedAt !== b.updatedAt) return a.updatedAt < b.updatedAt ? 1 : -1;
+  return a.id < b.id ? 1 : a.id > b.id ? -1 : 0;
+}
+
 export async function setHabitValue(
   habitId: string, day: string, value: number | null, at: Date = new Date(), database: AlmanacDB = defaultDb,
 ): Promise<void> {
   const tz = currentTz();
   await write(database, ['entries'], async () => {
     const rows = await database.entries.where('[habitId+day]').equals([habitId, day]).toArray();
-    const live = rows.filter((r) => r.type === 'habit_check' && r.deletedAt === null)
-      .sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1))[0];
+    const live = rows.filter((r) => r.type === 'habit_check' && r.deletedAt === null).sort(newestFirst)[0];
     if (value === null) {
       if (!live) return;
       await database.entries.put({ ...live, deletedAt: at.toISOString(), updatedAt: stamp(at, live.updatedAt) });
@@ -128,6 +133,39 @@ export async function setHabitValue(
       await database.entries.add(entry);
       await queue(database, 'entries', entry.id, at);
     }
+  });
+}
+
+/**
+ * Two devices that tick the same habit on the same day while offline leave two live checks once both
+ * have synced. Keeps the newest live check per habit and day (see `newestFirst`) and soft-deletes the
+ * others as ordinary stamped, queued writes, so the server converges too. `pairs` limits the scan to
+ * those [habitId, day] pairs. Returns how many checks it removed. Called by sync after a pull; it does
+ * not notify write listeners, because the sync run pushes the result itself.
+ */
+export async function healDuplicateChecks(
+  database: AlmanacDB = defaultDb, at: Date = new Date(), pairs?: [string, string][],
+): Promise<number> {
+  return database.transaction('rw', [database.entries, database.outbox], async () => {
+    const found = pairs
+      ? (await Promise.all(pairs.map((p) => database.entries.where('[habitId+day]').equals(p).toArray()))).flat()
+      : await database.entries.where('type').equals('habit_check').toArray();
+    const groups = new Map<string, Map<string, Entry>>();
+    for (const r of found) {
+      if (r.type !== 'habit_check' || r.deletedAt !== null || r.habitId === null) continue;
+      const key = `${r.habitId}\u0000${r.day}`;
+      if (!groups.has(key)) groups.set(key, new Map());
+      groups.get(key)!.set(r.id, r);
+    }
+    let removed = 0;
+    for (const group of groups.values()) {
+      for (const dup of [...group.values()].sort(newestFirst).slice(1)) {
+        await database.entries.put({ ...dup, deletedAt: at.toISOString(), updatedAt: stamp(at, dup.updatedAt) });
+        await queue(database, 'entries', dup.id, at);
+        removed++;
+      }
+    }
+    return removed;
   });
 }
 

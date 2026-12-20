@@ -6,6 +6,7 @@ import { ConfirmDialog } from '../common/ConfirmDialog';
 import { Icon } from '../common/Icon';
 import { showToast } from '../common/Toast';
 import { useSetting } from '../hooks';
+import { AccountSection } from './AccountSection';
 
 const MESSAGES: Record<BackupReason, string> = {
   'not-json': "That file isn't a backup.",
@@ -74,10 +75,7 @@ export function SettingsScreen() {
     <>
       <div class="screen-head"><h1>Settings</h1></div>
 
-      <section class="card settings-section" aria-labelledby="set-account">
-        <h2 id="set-account">Account</h2>
-        <p>Sync arrives in this version soon.</p>
-      </section>
+      <AccountSection />
 
       <section class="card settings-section" aria-labelledby="set-habits">
         <h2 id="set-habits">Habits</h2>

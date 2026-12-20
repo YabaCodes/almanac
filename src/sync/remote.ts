@@ -1,0 +1,45 @@
+/** The server as the sync engine sees it: upsert rows, and read rows changed after a point. */
+import type { SupabaseClient } from '@supabase/supabase-js';
+import type { TableName } from '../data/db';
+import { SERVER_TABLE } from './mapping';
+
+export interface Remote {
+  /** Upsert on `id`. The server keeps its row when the pushed `updated_at` is older. */
+  push(table: TableName, rows: Record<string, unknown>[]): Promise<void>;
+  /** Rows with `synced_at > since` (all rows when null), ordered by `synced_at` then `id`, at most `limit`. */
+  pull(table: TableName, since: string | null, limit: number): Promise<Record<string, unknown>[]>;
+}
+
+/** A failed server call. `signedOut` means the server refused the session: keep the data and wait for sign-in. */
+export class RemoteError extends Error {
+  constructor(message: string, readonly signedOut: boolean, readonly status?: number, readonly code?: string) {
+    super(message);
+    this.name = 'RemoteError';
+  }
+}
+
+/** Postgres 42501 (insufficient privilege / row-level security) or HTTP 401–403 → signed out. */
+export function toRemoteError(error: { code?: string; message?: string }, status: number): RemoteError {
+  const signedOut = error.code === '42501' || status === 401 || status === 403;
+  return new RemoteError(error.message || `HTTP ${status}`, signedOut, status, error.code);
+}
+
+export class SupabaseRemote implements Remote {
+  constructor(private readonly client: Pick<SupabaseClient, 'from'>) {}
+
+  async push(table: TableName, rows: Record<string, unknown>[]): Promise<void> {
+    const { error, status } = await this.client.from(SERVER_TABLE[table]).upsert(rows, { onConflict: 'id' });
+    if (error) throw toRemoteError(error, status);
+  }
+
+  async pull(table: TableName, since: string | null, limit: number): Promise<Record<string, unknown>[]> {
+    let query = this.client.from(SERVER_TABLE[table]).select('*');
+    if (since !== null) query = query.gt('synced_at', since);
+    const { data, error, status } = await query
+      .order('synced_at', { ascending: true })
+      .order('id', { ascending: true })
+      .limit(limit);
+    if (error) throw toRemoteError(error, status);
+    return (data ?? []) as Record<string, unknown>[];
+  }
+}

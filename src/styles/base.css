@@ -108,7 +108,7 @@ body {
 .field { display: flex; flex-direction: column; gap: 6px; border: 0; padding: 0; margin: 0; min-width: 0; }
 .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .field label, .field legend { font-size: 13px; font-weight: 600; color: var(--muted); padding: 0; }
-.field input[type='text'], .field input[type='number'] {
+.field input[type='text'], .field input[type='number'], .field input[type='email'], .field input[type='password'] {
   font: inherit; font-size: 16px; min-height: 44px; padding: 0 12px; width: 100%;
   border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--text);
 }
@@ -265,3 +265,6 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
 .settings-input-file { font-size: 15px; color: var(--text); min-height: 44px; }
 .settings-error { color: var(--text); font-size: 15px; margin: 0; }
 .settings-error::before { content: '! '; font-weight: 700; }
+.account-form { display: flex; flex-direction: column; gap: 12px; }
+.account-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.settings-section .account-email { color: var(--text); font-weight: 600; overflow-wrap: anywhere; }

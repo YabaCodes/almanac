@@ -1,6 +1,14 @@
 import { render } from 'preact';
 import { App } from './app';
+import { loadSync } from './sync';
 import './styles/tokens.css';
 import './styles/base.css';
 
 render(<App />, document.getElementById('app')!);
+
+// Sync, and supabase-js with it, loads only after the first render, when the main thread is free.
+const startSync = () => {
+  loadSync().then((m) => m.startAutoSync()).catch((err) => console.warn('Almanac sync unavailable', err));
+};
+if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(startSync, { timeout: 3000 });
+else setTimeout(startSync, 1000);

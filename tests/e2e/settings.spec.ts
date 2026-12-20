@@ -14,13 +14,23 @@ test('day-ends-at defaults to 04:00 and is saved', async ({ page }) => {
   const select = page.getByLabel('Day ends at');
   await expect(select).toHaveValue('4');
   await select.selectOption('2');
+  // Reload only once the write has committed; a reload aborts IndexedDB transactions still in flight.
+  await expect.poll(() => page.evaluate(() => new Promise((resolve) => {
+    const open = indexedDB.open('almanac');
+    open.onerror = () => resolve(null);
+    open.onsuccess = () => {
+      const get = open.result.transaction('meta').objectStore('meta').get('rolloverHour');
+      get.onsuccess = () => { resolve(get.result?.value ?? null); open.result.close(); };
+      get.onerror = () => { resolve(null); open.result.close(); };
+    };
+  }))).toBe(2);
   await page.reload();
   await expect(page.getByLabel('Day ends at')).toHaveValue('2');
 });
 
-test('settings shows account placeholder, habits link and version', async ({ page }) => {
+test('settings shows the account sign-in, habits link and version', async ({ page }) => {
   await page.goto('/almanac/#/settings');
-  await expect(page.getByText('Sync arrives in this version soon.')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Account' }).getByLabel('Email')).toBeVisible();
   await expect(page.getByText(/^Almanac v\d+\.\d+\.\d+/)).toBeVisible();
   await page.getByRole('main').getByRole('link', { name: 'Habits' }).click();
   await expect(page).toHaveURL(/#\/habits$/);
