@@ -39,9 +39,11 @@ export function registerServiceWorker(onUpdateReady: (apply: () => void) => void
     if (reg.waiting && sw.controller) announce(reg.waiting);
     reg.addEventListener('updatefound', () => {
       const installing = reg.installing;
-      if (!installing) return;
+      // Only a worker that arrives while an older one controls the page is an update. The first install
+      // is not, even when WebKit delivers its "installed" state after it has already claimed the page.
+      if (!installing || !sw.controller) return;
       installing.addEventListener('statechange', () => {
-        if (installing.state === 'installed' && sw.controller) announce(installing);
+        if (installing.state === 'installed' && reg.waiting === installing) announce(installing);
       });
     });
   }).catch((err) => console.warn('Almanac service worker unavailable', err));

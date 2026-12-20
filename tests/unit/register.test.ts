@@ -74,3 +74,46 @@ test('every load while online asks the active worker to repair its cache', async
   await flush();
   expect(reg.active.postMessage).toHaveBeenCalledWith({ type: 'REPAIR' });
 });
+
+/** A registration whose events really fire, and a worker whose state changes can be played back. */
+function liveRegistration() {
+  const target = new EventTarget();
+  const live = Object.assign(target, {
+    waiting: null as unknown, installing: null as unknown, active: { postMessage: vi.fn() }, update: vi.fn(async () => {}),
+  });
+  const sw = (navigator as unknown as { serviceWorker: { register: ReturnType<typeof vi.fn>; controller: unknown } }).serviceWorker;
+  sw.register.mockResolvedValue(live);
+  const worker = Object.assign(new EventTarget(), { state: 'installing', postMessage: vi.fn() });
+  return { live, sw, worker };
+}
+
+test('the very first install is never announced as an update, even if the page is claimed before "installed" arrives', async () => {
+  const { live, sw, worker } = liveRegistration();
+  const onUpdateReady = vi.fn();
+  registerServiceWorker(onUpdateReady);
+  await flush();
+
+  live.installing = worker; // first install: nothing controls the page yet
+  live.dispatchEvent(new Event('updatefound'));
+  // WebKit can deliver the state change late, after the new worker has activated and claimed the page.
+  sw.controller = worker;
+  live.installing = null; live.active = worker as never;
+  worker.state = 'installed';
+  worker.dispatchEvent(new Event('statechange'));
+  expect(onUpdateReady).not.toHaveBeenCalled();
+});
+
+test('a new version found while an older one controls the page is announced once it is waiting', async () => {
+  const { live, sw, worker } = liveRegistration();
+  sw.controller = { state: 'activated' };
+  const onUpdateReady = vi.fn();
+  registerServiceWorker(onUpdateReady);
+  await flush();
+
+  live.installing = worker;
+  live.dispatchEvent(new Event('updatefound'));
+  live.installing = null; live.waiting = worker;
+  worker.state = 'installed';
+  worker.dispatchEvent(new Event('statechange'));
+  expect(onUpdateReady).toHaveBeenCalledTimes(1);
+});
