@@ -57,9 +57,10 @@ export function buildYearGrid(input: Input & { filter: YearFilter }): YearGridVM
         continue;
       }
       const list = byDay.get(day) ?? [];
-      const isMoment = list.some((e) => e.type === 'moment');
+      const momentCount = list.filter((e) => e.type === 'moment').length;
+      const isMoment = momentCount > 0;
       if (list.length > 0) daysLogged++;
-      if (isMoment) moments++;
+      moments += momentCount;
       let step: GridCell['step'] = 0;
       if (filter.kind === 'all') step = tileStep(dayFraction(day, habits, schedules, list));
       else if (filter.kind === 'moments') step = isMoment ? 3 : 0;
@@ -99,7 +100,7 @@ export function monthSummary(month: number, input: Input): {
     const day = `${year}-${pad(month + 1)}-${pad(d)}`;
     const list = byDay.get(day) ?? [];
     if (list.length > 0) daysLogged++;
-    if (list.some((e) => e.type === 'moment')) moments++;
+    for (const e of list) if (e.type === 'moment') moments++;
     const f = dayFraction(day, habits, schedules, list);
     if (f !== null) { sum += f; counted++; }
   }

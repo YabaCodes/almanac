@@ -61,7 +61,7 @@ export function YearScreen() {
         {chips.map((c) => {
           const on = same(c.value, filter);
           return (
-            <button key={c.label + (c.value.kind === 'habit' ? c.value.habitId : '')} type="button" class="chip" aria-pressed={on} onClick={() => setFilter(c.value)}>
+            <button key={c.label + (c.value.kind === 'habit' ? c.value.habitId : '')} type="button" class="year-chip" aria-pressed={on} onClick={() => setFilter(c.value)}>
               {c.label}
             </button>
           );

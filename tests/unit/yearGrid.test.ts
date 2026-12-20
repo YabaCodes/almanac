@@ -77,6 +77,17 @@ describe('buildYearGrid', () => {
   });
 });
 
+describe('moment counts', () => {
+  test('two moments on one day count twice, and the day once', () => {
+    const entries = [
+      entry({ type: 'moment', day: '2027-09-12' }), entry({ type: 'moment', day: '2027-09-12' }),
+    ];
+    const vm = buildYearGrid({ ...base, entries, filter: { kind: 'all' } });
+    expect(vm.stats).toEqual({ daysLogged: 1, moments: 2 });
+    expect(monthSummary(8, { ...base, entries })).toMatchObject({ moments: 2, daysLogged: 1 });
+  });
+});
+
 describe('monthSummary', () => {
   test('a month with nothing scheduled has no percentage', () => {
     const s = monthSummary(0, { year: 2027, today: '2027-01-10', habits: [], schedules: [], entries: [] });

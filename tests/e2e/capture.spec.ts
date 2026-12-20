@@ -97,3 +97,21 @@ test('a captured note can be deleted from Today and restored with Undo', async (
   await page.getByRole('button', { name: 'Undo' }).click();
   await expect(page.getByRole('main')).toContainText('call the plumber');
 });
+
+test('preview chips keep their own styling', async ({ page }) => {
+  await page.goto('/almanac/');
+  const input = await openCapture(page);
+  await input.fill('#moment hike with @Sam');
+  const preview = page.getByTestId('capture-preview');
+  const strong = preview.locator('.chip-strong');
+  const plain = preview.locator('.chip:not(.chip-strong)').first();
+  const css = (l: typeof strong, prop: string) => l.evaluate((el, p) => getComputedStyle(el).getPropertyValue(p), prop);
+  const token = (name: string) => page.evaluate((n) => {
+    const d = document.createElement('i'); d.style.background = `var(${n})`; document.body.append(d);
+    const v = getComputedStyle(d).backgroundColor; d.remove(); return v;
+  }, name);
+  expect(await css(strong, 'background-color')).toBe(await token('--ink-4'));
+  expect(await css(plain, 'background-color')).toBe(await token('--tile-0'));
+  expect(Math.round((await plain.boundingBox())!.height)).toBeLessThan(44);
+  await page.screenshot({ path: '.superpowers/sdd/2026-12-20-almanac-v0.1/shots/task9-fix-capture-light.png' });
+});
