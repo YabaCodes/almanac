@@ -1,0 +1,126 @@
+import { useRef, useState } from 'preact/hooks';
+import { BackupError, exportBackup, restoreBackup, type BackupReason } from '../../data/backup';
+import { currentTz, localDay } from '../../domain/day';
+import { APP_VERSION } from '../../version';
+import { ConfirmDialog } from '../common/ConfirmDialog';
+import { Icon } from '../common/Icon';
+import { showToast } from '../common/Toast';
+import { useSetting } from '../hooks';
+
+const MESSAGES: Record<BackupReason, string> = {
+  'not-json': "That file isn't a backup.",
+  'not-almanac': 'That file is from another app.',
+  'newer-format': 'That backup is from a newer version of Almanac. Update the app first.',
+  'invalid-row': 'That backup is damaged, so nothing was changed.',
+};
+
+/** A stored rollover hour outside 0–6 (or not a whole number) displays as the default, 4. */
+export function displayRollover(v: unknown): number {
+  return typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 6 ? v : 4;
+}
+
+const HOURS = [0, 1, 2, 3, 4, 5, 6];
+const pad = (n: number) => `${String(n).padStart(2, '0')}:00`;
+
+export function SettingsScreen() {
+  const [rawRollover, setRollover] = useSetting<unknown>('rolloverHour', 4);
+  const rollover = displayRollover(rawRollover);
+  const [pending, setPending] = useState<File | null>(null);
+  const [error, setError] = useState('');
+  const fileInput = useRef<HTMLInputElement>(null);
+
+  async function doExport() {
+    setError('');
+    const blob = await exportBackup();
+    const name = `almanac-backup-${localDay(new Date(), currentTz(), rollover)}.json`;
+    const file = new File([blob], name, { type: 'application/json' });
+    if (navigator.canShare?.({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file] });
+      } catch (err) {
+        if (!(err instanceof DOMException && err.name === 'AbortError')) setError("Couldn't export the backup.");
+      }
+      return;
+    }
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  }
+
+  function clearPicker() {
+    setPending(null);
+    if (fileInput.current) fileInput.current.value = '';
+  }
+
+  async function doRestore() {
+    const file = pending;
+    clearPicker();
+    if (!file) return;
+    try {
+      const { counts } = await restoreBackup(file);
+      setError('');
+      showToast(`Restored ${counts.entries + counts.habits + counts.habitSchedules} items`);
+    } catch (err) {
+      setError(err instanceof BackupError ? MESSAGES[err.reason] : "Couldn't restore the backup. Nothing was changed.");
+    }
+  }
+
+  return (
+    <>
+      <div class="screen-head"><h1>Settings</h1></div>
+
+      <section class="card settings-section" aria-labelledby="set-account">
+        <h2 id="set-account">Account</h2>
+        <p>Sync arrives in this version soon.</p>
+      </section>
+
+      <section class="card settings-section" aria-labelledby="set-habits">
+        <h2 id="set-habits">Habits</h2>
+        <a class="settings-link" href="#/habits">Habits<Icon name="ChevronRight" size={20} /></a>
+      </section>
+
+      <section class="card settings-section" aria-labelledby="set-day">
+        <h2 id="set-day">Day</h2>
+        <div class="field">
+          <label for="day-ends">Day ends at</label>
+          <select id="day-ends" value={String(rollover)} onChange={(e) => setRollover(Number(e.currentTarget.value))}>
+            {HOURS.map((h) => <option key={h} value={String(h)}>{pad(h)}</option>)}
+          </select>
+        </div>
+        <p>Anything you log before this time counts towards the previous day.</p>
+      </section>
+
+      <section class="card settings-section" aria-labelledby="set-backup">
+        <h2 id="set-backup">Backup</h2>
+        <button type="button" class="btn btn-primary" onClick={() => void doExport()}>Export backup</button>
+        <div class="field">
+          <label for="restore-file">Restore from file</label>
+          <input
+            id="restore-file" ref={fileInput} class="settings-input-file" type="file"
+            accept="application/json,.json"
+            onChange={(e) => { setError(''); setPending(e.currentTarget.files?.[0] ?? null); }}
+          />
+        </div>
+        {error && <p class="settings-error" role="alert">{error}</p>}
+      </section>
+
+      <section class="card settings-section" aria-labelledby="set-about">
+        <h2 id="set-about">About</h2>
+        <p>Almanac v{APP_VERSION}</p>
+      </section>
+
+      <ConfirmDialog
+        open={pending !== null}
+        message="Replace everything on this device with this backup?"
+        confirmLabel="Replace"
+        onConfirm={() => void doRestore()}
+        onCancel={clearPicker}
+      />
+    </>
+  );
+}

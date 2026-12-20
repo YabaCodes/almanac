@@ -18,7 +18,8 @@ export function subscribeWrites(cb: () => void): () => void {
   return () => { listeners.delete(cb); };
 }
 
-function notify(): void {
+/** Tells write subscribers that data changed (for writers outside this module, e.g. restore). */
+export function notifyWrites(): void {
   for (const cb of [...listeners]) {
     try { cb(); } catch (err) { console.error('write listener failed', err); }
   }
@@ -27,7 +28,7 @@ function notify(): void {
 /** Runs `fn` in one rw transaction over `tables` + outbox; listeners fire after commit. */
 async function write<T>(database: AlmanacDB, tables: TableName[], fn: () => Promise<T>): Promise<T> {
   const result = await database.transaction('rw', [...tables.map((t) => database[t]), database.outbox], fn);
-  notify();
+  notifyWrites();
   return result;
 }
 
