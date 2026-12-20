@@ -7,9 +7,13 @@
  * - rows come back the way PostgREST prints them: timestamps as `+00:00` with trailing zeros trimmed,
  *   plus user_id and synced_at.
  * It also rejects what PostgREST would reject: unknown columns, and user_id / synced_at sent by the client.
+ *
+ * Storage mirrors supabase/migrations/20261220120000_photos_storage.sql: one private bucket as a map of
+ * path -> bytes; an upload replaces what is there (upsert); the signed-in user reads and writes only under
+ * their own first folder (`<uid>/...`), and anything else reads as missing.
  */
 import type { TableName } from '../../src/data/db';
-import { toRemoteError, type Remote } from '../../src/sync/remote';
+import { RemoteError, toRemoteError, type Remote } from '../../src/sync/remote';
 
 type Row = Record<string, unknown>;
 interface Stored { row: Row; synced: number; visible: boolean }
@@ -55,6 +59,14 @@ export class FakeRemote implements Remote {
   rejectRow: ((table: TableName, row: Row) => boolean) | null = null;
   private frozen = false;
   private frozenStarted = false;
+  /** Every call in order: `push:<table>`, `pull:<table>`, `upload:<path>`, `download:<path>`. */
+  log: string[] = [];
+  /** The signed-in user's id (the first folder of every photo path); null as if signed out. */
+  uid: string | null = 'u1';
+  /** Stored photo objects by path. */
+  objects = new Map<string, ArrayBuffer>();
+  /** Uploads to a path matching this fail like a dropped connection; nothing is stored. */
+  failUpload: ((path: string) => boolean) | null = null;
 
   /** While frozen, every stamp after the next one reuses it: rows share one synced_at (a tie). */
   freezeClock(on: boolean): void {
@@ -96,6 +108,7 @@ export class FakeRemote implements Remote {
     this.gate = null;
     if (gate) await gate;
     this.pushCalls++;
+    this.log.push(`push:${table}`);
     if (this.failNextPush) { const e = this.failNextPush; this.failNextPush = null; throw e; }
     const hide = this.hidden;
     this.hidden = false;
@@ -125,6 +138,7 @@ export class FakeRemote implements Remote {
 
   async pull(table: TableName, since: string | null, limit: number): Promise<Row[]> {
     this.pulls.push({ table, since, limit });
+    this.log.push(`pull:${table}`);
     if (this.failNextPull) { const e = this.failNextPull; this.failNextPull = null; throw e; }
     const floor = since === null ? -Infinity : micros(since);
     return [...this.tables[table].values()]
@@ -140,6 +154,29 @@ export class FakeRemote implements Remote {
       if (typeof row[k] === 'string') row[k] = pgTimestamp(micros(row[k] as string));
     }
     return { ...row, user_id: USER_ID, synced_at: pgTimestamp(s.synced) };
+  }
+
+  async userId(): Promise<string | null> {
+    return this.uid;
+  }
+
+  private ownPath(path: string): boolean {
+    return this.uid !== null && path.split('/')[0] === this.uid;
+  }
+
+  async uploadPhoto(path: string, bytes: ArrayBuffer): Promise<void> {
+    this.log.push(`upload:${path}`);
+    if (this.failUpload?.(path)) throw new RemoteError('TypeError: Load failed', false);
+    if (!this.ownPath(path)) {
+      throw toRemoteError({ code: '42501', message: 'new row violates row-level security policy' }, 403);
+    }
+    this.objects.set(path, bytes.slice(0));
+  }
+
+  async downloadPhoto(path: string): Promise<ArrayBuffer | null> {
+    this.log.push(`download:${path}`);
+    const bytes = this.ownPath(path) ? this.objects.get(path) : undefined;
+    return bytes ? bytes.slice(0) : null;
   }
 
   /** Server rows of a table as the server would return them, in synced_at order. */

@@ -8,6 +8,8 @@
  *   (a row can commit after a later-stamped one is already visible); applied when newer or equal
  *   (`updatedAt`), without outbox items and without notifying write listeners.
  * - The server trigger applies the same last-writer-wins rule, so every device converges.
+ * - photos: after the rows go up, waiting photo files are uploaded (src/sync/photos.ts); a photo that fails
+ *   waits for the next run and never fails this one. Photos this device lacks are downloaded on demand.
  */
 import {
   createClient, isAuthError, isAuthRetryableFetchError, isAuthWeakPasswordError,
@@ -17,6 +19,7 @@ import { db as defaultDb, HELD_PREFIX, restoreGeneration, type AlmanacDB, type T
 import { healDuplicateChecks, subscribeWrites } from '../data/repo';
 import type { Entry } from '../domain/types';
 import { fromRow, SYNC_TABLES, toRow, type LocalRow } from './mapping';
+import { fetchPhoto, pushPhotos, type PhotoVariant } from './photos';
 import { isAccountRefusal, isRowRejection, RemoteError, SupabaseRemote, timeoutFetch, type Remote } from './remote';
 
 const PUSH_CHUNK = 200;
@@ -80,7 +83,7 @@ const heldKey = (table: TableName, id: string) => `${HELD_PREFIX}${table}:${id}`
  * bad row cannot block the rest. Network, server and session failures still throw (whole outbox kept).
  */
 async function pushChunk(
-  remote: Remote, table: TableName, rows: LocalRow[],
+  remote: Pick<Remote, 'push'>, table: TableName, rows: LocalRow[],
 ): Promise<{ accepted: LocalRow[]; refused: [LocalRow, string][] }> {
   const code = (e: RemoteError) => e.code || String(e.status ?? '');
   try {
@@ -109,7 +112,7 @@ async function pushChunk(
  * A row the server refuses is held (`sync-held:<table>:<id>`): its items stay, and it is not sent
  * again until a later local edit queues a newer item; once accepted, the hold is cleared.
  */
-export async function pushOutbox(database: AlmanacDB, remote: Remote): Promise<number> {
+export async function pushOutbox(database: AlmanacDB, remote: Pick<Remote, 'push'>): Promise<number> {
   const gen = await restoreGeneration(database);
   const last = await database.outbox.orderBy('seq').last();
   if (last?.seq === undefined) return 0;
@@ -245,7 +248,7 @@ function nextSince(rows: Record<string, unknown>[]): string {
 }
 
 /** Pulls every table from its cursor, page by page. Returns how many local rows changed. */
-export async function pullAll(database: AlmanacDB, remote: Remote, pageSize = PAGE_SIZE): Promise<number> {
+export async function pullAll(database: AlmanacDB, remote: Pick<Remote, 'pull'>, pageSize = PAGE_SIZE): Promise<number> {
   const gen = await restoreGeneration(database);
   let applied = 0;
   for (const table of SYNC_TABLES) {
@@ -401,6 +404,7 @@ async function run(full: boolean): Promise<SyncResult> {
       if (err instanceof RemoteError && err.signedOut) throw err;
       pushFailure = err; // still bring this device up to date, then report it
     }
+    if (!pushFailure) await uploadPhotos(d.database, d.remote); // rows first: a photo's entry is on the server
     const pulled = await pullAll(d.database, d.remote);
     if (pushFailure) throw pushFailure;
     // Duplicate checks healed during the pull (and anything written meanwhile) go up now, not next time.
@@ -418,6 +422,15 @@ async function run(full: boolean): Promise<SyncResult> {
     const message = isAccountRefusal(err) ? REFUSED_MESSAGE : RETRY_MESSAGE;
     setState({ phase: 'error', message });
     return { error: message };
+  }
+}
+
+/** Uploads waiting photos. Never fails the run: a photo that didn't go up waits for the next one. */
+async function uploadPhotos(database: AlmanacDB, remote: Remote): Promise<void> {
+  try {
+    await pushPhotos(database, remote);
+  } catch (err) {
+    console.warn('Almanac photo upload skipped; it will retry', err);
   }
 }
 
@@ -446,6 +459,37 @@ export function syncNow(): Promise<SyncResult> {
 /** "Full resync": forget the cursors and the held rows, and sync, as one run. */
 export function fullResync(): Promise<SyncResult> {
   return exclusive(true);
+}
+
+// ---------- photos on demand ----------
+
+const downloads = new Map<string, Promise<ArrayBuffer | null>>();
+
+/**
+ * Downloads a photo this device doesn't have and keeps it here (see `fetchPhoto`). Null when signed out,
+ * offline, not on the server yet, or the download failed: the caller may ask again later. One download per
+ * photo and variant at a time; callers asking meanwhile share it.
+ */
+export function loadPhoto(photoId: string, entryId: string, variant: PhotoVariant): Promise<ArrayBuffer | null> {
+  const key = `${photoId}:${variant}`;
+  let download = downloads.get(key);
+  if (!download) {
+    download = downloadPhoto(photoId, entryId, variant).finally(() => downloads.delete(key));
+    downloads.set(key, download);
+  }
+  return download;
+}
+
+async function downloadPhoto(photoId: string, entryId: string, variant: PhotoVariant): Promise<ArrayBuffer | null> {
+  const d = deps();
+  if (!d.remote || !online()) return null;
+  try {
+    if (!(await d.hasSession())) return null;
+    return await fetchPhoto(d.database, d.remote, photoId, entryId, variant);
+  } catch (err) {
+    console.warn('Almanac photo download failed', photoId, variant, err);
+    return null;
+  }
 }
 
 // ---------- auto-sync ----------

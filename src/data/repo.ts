@@ -106,6 +106,18 @@ export async function createMoment(
   });
 }
 
+/**
+ * Photos still to upload (not uploaded, not deleted), in the order they were added. IndexedDB leaves null out of
+ * the `uploadedAt` index, so the waiting ids are all ids minus the indexed ones: only those rows are read, never
+ * every thumbnail on the device.
+ */
+export async function pendingPhotos(database: AlmanacDB = defaultDb): Promise<PhotoRow[]> {
+  const all = await database.photos.toCollection().primaryKeys();
+  const uploaded = new Set(await database.photos.where('uploadedAt').aboveOrEqual('').primaryKeys());
+  const rows = await database.photos.bulkGet(all.filter((id) => !uploaded.has(id)));
+  return rows.filter((r): r is PhotoRow => r !== undefined && r.uploadedAt === null && r.deletedAt === null);
+}
+
 async function mutateEntry(
   id: string, change: (e: Entry) => Partial<Entry>, at: Date, database: AlmanacDB,
 ): Promise<Entry> {

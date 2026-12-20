@@ -54,7 +54,7 @@ describe('buildMonthGrid', () => {
       entry({ type: 'moment', day: '2027-02-05', photoIds: ['gone'], deletedAt: T }),
     ];
     const cells = buildMonthGrid({ ...base, month: '2027-02', entries }).weeks.flat();
-    expect(cells.find((c) => c.day === '2027-02-04')).toMatchObject({ moment: true, photoId: 'p1' });
-    expect(cells.find((c) => c.day === '2027-02-05')).toMatchObject({ moment: false, photoId: null });
+    expect(cells.find((c) => c.day === '2027-02-04')).toMatchObject({ moment: true, photoId: 'p1', photoEntryId: entries[1].id });
+    expect(cells.find((c) => c.day === '2027-02-05')).toMatchObject({ moment: false, photoId: null, photoEntryId: null });
   });
 });

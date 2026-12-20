@@ -8,6 +8,7 @@ export interface MetaRow { key: string; value: unknown }
  * A photo on this device: its details and thumbnail JPEG. The full JPEG lives apart in `photoFull` (same id),
  * so reading thumbnails never copies full images out of IndexedDB. Never in the outbox or the JSON backup:
  * sync uploads rows whose `uploadedAt` is null on its own. `thumb` is null on a device that has not downloaded it.
+ * A row made by downloading another device's photo has `uploadedAt` set, `width`/`height` 0 and `takenAt` null.
  */
 export interface PhotoRow {
   id: string; entryId: string; thumb: ArrayBuffer | null; width: number; height: number;

@@ -1,10 +1,10 @@
 import { useState } from 'preact/hooks';
 import type { Entry } from '../../domain/types';
 import { PhotoStrip } from '../photos/PhotoStrip';
-import { PhotoViewer } from '../photos/PhotoViewer';
+import { PhotoViewer, type PhotoRef } from '../photos/PhotoViewer';
 
 export function EntryList({ entries, heading, onOpen }: { entries: Entry[]; heading: string; onOpen: (e: Entry) => void }) {
-  const [viewing, setViewing] = useState<string | null>(null);
+  const [viewing, setViewing] = useState<PhotoRef | null>(null);
   if (entries.length === 0) return null;
   return (
     <section aria-label="Notes and moments" class="entries">
@@ -20,12 +20,12 @@ export function EntryList({ entries, heading, onOpen }: { entries: Entry[]; head
                 {e.text !== '' && <span class="entry-text">{e.text}</span>}
                 <span class="entry-meta">{e.time ?? ''} · {e.type === 'moment' ? 'Moment' : 'Note'}</span>
               </button>
-              <PhotoStrip photoIds={e.photoIds} onOpen={setViewing} />
+              <PhotoStrip entryId={e.id} photoIds={e.photoIds} onOpen={(id) => setViewing({ id, entryId: e.id })} />
             </div>
           </li>
         ))}
       </ul>
-      <PhotoViewer photoId={viewing} onClose={() => setViewing(null)} />
+      <PhotoViewer photo={viewing} onClose={() => setViewing(null)} />
     </section>
   );
 }

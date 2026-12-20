@@ -17,3 +17,9 @@ export function heldText(n: number): string | null {
   if (n <= 0) return null;
   return `${n} ${n === 1 ? 'item' : 'items'} couldn't sync`;
 }
+
+/** "1 photo waiting to upload" while photos on this device aren't in the account yet; null when none are. */
+export function photosWaitingText(n: number): string | null {
+  if (n <= 0) return null;
+  return `${n} ${n === 1 ? 'photo' : 'photos'} waiting to upload`;
+}

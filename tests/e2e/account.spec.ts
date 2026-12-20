@@ -2,13 +2,16 @@
  * Settings › Account. Nothing here reaches the real Supabase project: every request that leaves
  * localhost is intercepted, answered from a stub (auth and REST) or aborted.
  */
-import { expect, test, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { createHabitViaUi } from './helpers';
 
 test.use({ serviceWorkers: 'block' });
 
-interface Call { method: string; url: URL; headers: Record<string, string>; body: unknown }
-interface Reply { status: number; json?: unknown; headers?: Record<string, string> }
+/** `raw` is the request body's bytes (uploads); `body` the same parsed as JSON where it is JSON. */
+interface Call { method: string; url: URL; headers: Record<string, string>; body: unknown; raw: Buffer | null }
+/** `body` (with `contentType`) answers with bytes instead of `json`. */
+interface Reply { status: number; json?: unknown; body?: Buffer; contentType?: string; headers?: Record<string, string> }
 type Handler = (call: Call) => Reply | undefined | Promise<Reply | undefined>;
 
 /** Intercepts every off-machine request; Supabase calls go to `handle`, anything else is aborted. */
@@ -20,19 +23,19 @@ async function stubServer(page: Page, handle: Handler = () => undefined): Promis
     if (!url.hostname.endsWith('.supabase.co')) return route.abort();
     const cors = {
       'access-control-allow-origin': '*',
-      'access-control-allow-methods': 'GET, POST, PATCH, DELETE, OPTIONS',
+      'access-control-allow-methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
       'access-control-allow-headers': req.headers()['access-control-request-headers'] ?? '*',
       'access-control-expose-headers': '*',
     };
     if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
     let body: unknown = null;
     try { body = req.postDataJSON(); } catch { body = req.postData(); }
-    const call = { method: req.method(), url, headers: req.headers(), body };
+    const call = { method: req.method(), url, headers: req.headers(), body, raw: req.postDataBuffer() };
     calls.push(call);
     const reply = (await handle(call)) ?? { status: 500, json: { message: 'unexpected request in test' } };
     return route.fulfill({
-      status: reply.status, headers: { ...cors, ...reply.headers }, contentType: 'application/json',
-      body: reply.json === undefined ? '' : JSON.stringify(reply.json),
+      status: reply.status, headers: { ...cors, ...reply.headers }, contentType: reply.contentType ?? 'application/json',
+      body: reply.body ?? (reply.json === undefined ? '' : JSON.stringify(reply.json)),
     });
   });
   return calls;
@@ -48,10 +51,26 @@ function sessionReply(): Reply {
 const authError = (status: number, code: string, msg: string): Reply =>
   ({ status, json: { code, msg }, headers: { 'x-supabase-api-version': '2024-01-01' } });
 
+/** Signs in on the Account card against the stub and waits for the first sync to finish. */
+async function signIn(card: Locator) {
+  await card.getByLabel('Email').fill('yaba@example.com');
+  await card.getByLabel('Password').fill('the-password');
+  await card.getByRole('button', { name: 'Sign in' }).click();
+  await expect(card.getByText('yaba@example.com')).toBeVisible();
+  await expect(card.getByRole('status')).toHaveText('Last synced just now');
+}
+
 async function openAccount(page: Page) {
   await page.goto('/almanac/#/settings');
   const card = page.getByRole('region', { name: 'Account' });
   await expect(card.getByLabel('Email')).toBeVisible();
+  return card;
+}
+
+async function openAccountSignedIn(page: Page) {
+  await page.goto('/almanac/#/settings');
+  const card = page.getByRole('region', { name: 'Account' });
+  await expect(card.getByText('yaba@example.com')).toBeVisible();
   return card;
 }
 
@@ -260,4 +279,154 @@ test('a row the server refuses is named on the card while the rest syncs; Full r
   await expect(card.getByText("1 item couldn't sync")).toHaveCount(0);
   const resent = calls.filter((c) => c.method === 'POST' && c.url.pathname === '/rest/v1/habits').at(-1)!;
   expect((resent.body as { name: string }[]).map((r) => r.name)).toEqual(['Poison']);
+});
+
+// ---------- photos ----------
+
+const PHOTO = 'tests/fixtures/photo.jpg';
+const PHOTO_PREFIX = `/storage/v1/object/photos/${USER.id}/`;
+const isUpload = (c: Call) => c.url.pathname.startsWith('/storage/v1/object/photos/') && (c.method === 'POST' || c.method === 'PUT');
+const isRowSync = (c: Call) => c.url.pathname.startsWith('/rest/v1/');
+
+/** The server side of the row tables that the photo tests don't look at. */
+function rowsAndAuth(c: Call, entries: unknown[] = []): Reply | undefined {
+  const p = c.url.pathname;
+  if (p === '/auth/v1/token') return sessionReply();
+  if (p.startsWith('/rest/v1/') && c.method === 'POST') return { status: 201 };
+  if (p === '/rest/v1/entries' && c.method === 'GET') return { status: 200, json: entries };
+  if (p.startsWith('/rest/v1/') && c.method === 'GET') return { status: 200, json: [] };
+  return undefined;
+}
+
+async function captureMomentWithPhoto(page: Page, text: string) {
+  await page.goto('/almanac/');
+  await page.getByRole('button', { name: 'Add an entry' }).click();
+  await page.getByLabel('What happened?').fill(text);
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'Add photo' }).click();
+  await (await chooser).setFiles(PHOTO);
+  await expect(page.getByRole('button', { name: 'Remove photo' })).toHaveCount(1);
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('Saved to Today')).toBeVisible();
+}
+
+/** The two uploads of one photo: its thumbnail, then its full image, both JPEGs under the user's folder. */
+function expectPhotoUploads(uploads: Call[], token: string): string {
+  expect(uploads).toHaveLength(2);
+  for (const c of uploads) {
+    expect(['POST', 'PUT']).toContain(c.method);
+    expect(c.url.pathname.startsWith(PHOTO_PREFIX)).toBe(true);
+    expect(c.headers['content-type']).toBe('image/jpeg');
+    expect(c.headers.authorization).toBe(`Bearer ${token}`); // the session: the bucket is private
+    expect([...c.raw!.subarray(0, 3)]).toEqual([0xff, 0xd8, 0xff]); // the JPEG itself, not a form
+  }
+  const names = uploads.map((c) => c.url.pathname.slice(PHOTO_PREFIX.length));
+  const photoId = names[0].split('/')[0];
+  expect(names).toEqual([`${photoId}/thumb.jpg`, `${photoId}/full.jpg`]);
+  expect(uploads[1].raw!.length).toBeGreaterThan(uploads[0].raw!.length);
+  return photoId;
+}
+
+test('signed in, a moment with a photo uploads its thumbnail and full image to the account folder after its row', async ({ page }) => {
+  let token = '';
+  const calls = await stubServer(page, (c) => {
+    if (isUpload(c)) return { status: 200, json: { Id: 'obj', Key: c.url.pathname.slice('/storage/v1/object/'.length) } };
+    const reply = rowsAndAuth(c);
+    if (c.url.pathname === '/auth/v1/token') token = (reply!.json as { access_token: string }).access_token;
+    return reply;
+  });
+  await signIn(await openAccount(page));
+
+  await captureMomentWithPhoto(page, 'harbour lights');
+  await expect.poll(() => calls.filter(isUpload).length, { timeout: 15_000 }).toBe(2);
+  const uploads = calls.filter(isUpload);
+  const photoId = expectPhotoUploads(uploads, token);
+  const rowPush = calls.find((c) => c.method === 'POST' && c.url.pathname === '/rest/v1/entries'
+    && (c.body as { photo_ids: string[] }[]).some((r) => r.photo_ids.includes(photoId)));
+  expect(rowPush).toBeDefined();
+  expect(calls.indexOf(rowPush!)).toBeLessThan(calls.indexOf(uploads[0])); // the row goes first
+
+  const card = await openAccountSignedIn(page);
+  await expect(card.getByText(/waiting to upload/)).toHaveCount(0);
+  const pulls = () => calls.filter((c) => c.method === 'GET' && c.url.pathname === '/rest/v1/entries').length;
+  const pullsBefore = pulls();
+  await card.getByRole('button', { name: 'Sync now' }).click();
+  await expect.poll(pulls).toBeGreaterThan(pullsBefore);
+  expect(calls.filter(isUpload)).toHaveLength(2); // an uploaded photo is never sent again
+});
+
+test('a photo added before sign-in waits on the Account card while rows sync, and uploads once the server takes it', async ({ page }) => {
+  let storageUp = false;
+  const calls = await stubServer(page, (c) => {
+    if (isUpload(c)) {
+      return storageUp
+        ? { status: 200, json: { Id: 'obj', Key: c.url.pathname.slice('/storage/v1/object/'.length) } }
+        : { status: 503, json: { statusCode: '503', error: 'Service Unavailable', message: 'Service Unavailable' } };
+    }
+    return rowsAndAuth(c);
+  });
+  await captureMomentWithPhoto(page, 'lantern market');
+  const card = await openAccount(page);
+  await signIn(card);
+  await expect(card.getByText('1 photo waiting to upload')).toBeVisible();
+  await expect(card.getByRole('status')).toHaveText('Last synced just now'); // the photo didn't fail the sync
+  expect(calls.some((c) => isRowSync(c) && c.method === 'POST' && c.url.pathname === '/rest/v1/entries')).toBe(true);
+  expect(calls.some(isUpload)).toBe(true);
+
+  storageUp = true;
+  const before = calls.length;
+  await card.getByRole('button', { name: 'Sync now' }).click();
+  await expect(card.getByText('1 photo waiting to upload')).toHaveCount(0);
+  const token = calls.find((c) => c.url.pathname === '/rest/v1/entries')!.headers.authorization!.slice('Bearer '.length);
+  expectPhotoUploads(calls.slice(before).filter(isUpload), token);
+});
+
+test("another device's photo shows here after sync: the thumbnail on the day, the full image in the viewer", async ({ page }) => {
+  const photoId = '01JPHOTOFROMOTHERPHONE0000';
+  const entry = {
+    id: '01JENTRYFROMOTHERPHONE0000', type: 'moment', day: '2026-12-19', time: '18:42', tz: 'Asia/Taipei',
+    text: 'from the other phone', tags: [], people: [], place: null, photo_ids: [photoId], goal_ids: [],
+    habit_id: null, value: null, extra: {}, created_at: '2026-12-19T10:42:00+00:00', updated_at: '2026-12-19T10:42:00+00:00',
+    deleted_at: null, user_id: USER.id, synced_at: '2027-01-01T00:00:00.123456+00:00',
+  };
+  const jpeg = readFileSync(PHOTO);
+  let uploaded = false; // the other phone hasn't uploaded the photo yet
+  const calls = await stubServer(page, (c) => {
+    if (c.method === 'GET' && c.url.pathname.startsWith(`${PHOTO_PREFIX}${photoId}/`)) {
+      return uploaded
+        ? { status: 200, body: jpeg, contentType: 'image/jpeg' }
+        : { status: 400, json: { statusCode: '404', error: 'not_found', message: 'Object not found' } };
+    }
+    return rowsAndAuth(c, [entry]);
+  });
+  await signIn(await openAccount(page));
+
+  await page.goto('/almanac/#/day/2026-12-19');
+  const card = page.locator('.entry-card').filter({ hasText: 'from the other phone' });
+  const thumb = card.getByRole('button', { name: 'Open photo' });
+  await expect(thumb).toBeVisible();
+  const downloads = () => calls.filter((c) => c.method === 'GET' && c.url.pathname.startsWith(PHOTO_PREFIX));
+  await expect.poll(() => downloads().length).toBeGreaterThan(0);
+  await expect(thumb.locator('img')).toHaveCount(0); // nothing to show yet, and no broken image
+
+  uploaded = true;
+  await page.evaluate(() => window.dispatchEvent(new Event('online'))); // the next sync tries again
+  const img = thumb.locator('img');
+  await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0), { timeout: 15_000 }).toBe(true);
+  const thumbGets = downloads().filter((c) => c.url.pathname === `${PHOTO_PREFIX}${photoId}/thumb.jpg`);
+  expect(thumbGets.at(-1)!.headers.authorization).toMatch(/^Bearer /);
+  expect(downloads().some((c) => c.url.pathname.endsWith('/full.jpg'))).toBe(false); // the day loads thumbnails only
+
+  await thumb.click();
+  const full = page.getByRole('dialog', { name: 'Photo' }).locator('img');
+  await expect.poll(() => full.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0)).toBe(true);
+  await expect.poll(() => downloads().some((c) => c.url.pathname === `${PHOTO_PREFIX}${photoId}/full.jpg`)).toBe(true);
+  await page.keyboard.press('Escape');
+
+  // Stored on this device: the Month view shows it with no new download.
+  const seen = downloads().length;
+  await page.goto('/almanac/#/month/2026-12');
+  const cell = page.locator('[data-day="2026-12-19"] img.mg-photo');
+  await expect.poll(() => cell.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0)).toBe(true);
+  expect(downloads()).toHaveLength(seen);
 });

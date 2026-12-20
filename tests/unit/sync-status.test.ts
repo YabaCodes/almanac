@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { heldText, lastSyncedText } from '../../src/ui/settings/syncStatus';
+import { heldText, lastSyncedText, photosWaitingText } from '../../src/ui/settings/syncStatus';
 
 const now = new Date('2027-01-14T10:00:00Z');
 const ago = (ms: number) => new Date(now.getTime() - ms).toISOString();
@@ -27,4 +27,12 @@ test.each([
   [3, "3 items couldn't sync"],
 ])('%s held rows → %s', (n, text) => {
   expect(heldText(n)).toBe(text);
+});
+
+test.each([
+  [0, null],
+  [1, '1 photo waiting to upload'],
+  [4, '4 photos waiting to upload'],
+])('%s photos not uploaded → %s', (n, text) => {
+  expect(photosWaitingText(n)).toBe(text);
 });

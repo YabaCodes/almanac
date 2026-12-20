@@ -12,6 +12,8 @@ export interface MonthCell {
   future: boolean;
   today: boolean;
   photoId: string | null;
+  /** The moment `photoId` belongs to (needed to download the photo on a device that doesn't have it). */
+  photoEntryId: string | null;
 }
 
 interface Input { month: string; today: string; habits: Habit[]; schedules: HabitSchedule[]; entries: Entry[] }
@@ -55,6 +57,7 @@ export function buildMonthGrid(input: Input): { title: string; weeks: MonthCell[
         future,
         today: day === today,
         photoId: withPhoto ? withPhoto.photoIds[0] : null,
+        photoEntryId: withPhoto ? withPhoto.id : null,
       });
     }
     weeks.push(row);

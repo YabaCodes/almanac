@@ -13,8 +13,8 @@ import { doneCount } from '../today/selection';
 const WEEKDAY_LETTERS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 
 /** The day's first photo, behind the day number. */
-function CellPhoto({ id }: { id: string }) {
-  const url = usePhotoUrl(id, 'thumb');
+function CellPhoto({ id, entryId }: { id: string; entryId: string }) {
+  const url = usePhotoUrl(id, entryId, 'thumb');
   return url ? <img class="mg-photo" src={url} alt="" /> : null;
 }
 
@@ -75,7 +75,7 @@ export function MonthScreen({ month }: { month: string }) {
                 data-moment={c.moment ? 'true' : undefined} data-photo={c.photoId ? 'true' : undefined}
                 aria-label={label(c.day, c.future)}
               >
-                {c.photoId && <CellPhoto key={c.photoId} id={c.photoId} />}
+                {c.photoId && c.photoEntryId && <CellPhoto key={c.photoId} id={c.photoId} entryId={c.photoEntryId} />}
                 <span class="mg-num" aria-hidden="true">{Number(c.day.slice(8, 10))}</span>
               </a>
             ))}

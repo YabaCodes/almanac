@@ -1,4 +1,7 @@
-/** The server as the sync engine sees it: upsert rows, and read rows changed after a point. */
+/**
+ * The server as the sync engine sees it: upsert rows, read rows changed after a point, and keep photo files
+ * in the private `photos` bucket (supabase/migrations/20261220120000_photos_storage.sql).
+ */
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { TableName } from '../data/db';
 import { SERVER_TABLE } from './mapping';
@@ -8,7 +11,16 @@ export interface Remote {
   push(table: TableName, rows: Record<string, unknown>[]): Promise<void>;
   /** Rows with `synced_at > since` (all rows when null), ordered by `synced_at` then `id`, at most `limit`. */
   pull(table: TableName, since: string | null, limit: number): Promise<Record<string, unknown>[]>;
+  /** The signed-in user's id (the first folder of every photo path), or null when signed out. */
+  userId(): Promise<string | null>;
+  /** Stores a JPEG at `path` in the photos bucket, replacing whatever is there. */
+  uploadPhoto(path: string, bytes: ArrayBuffer): Promise<void>;
+  /** The JPEG at `path` in the photos bucket, or null when there is none. */
+  downloadPhoto(path: string): Promise<ArrayBuffer | null>;
 }
+
+/** The private Supabase Storage bucket that holds every photo. */
+const PHOTO_BUCKET = 'photos';
 
 /** How long any one Supabase request may take before it fails (auth included). */
 export const REQUEST_TIMEOUT_MS = 30_000;
@@ -60,8 +72,24 @@ export function isRowRejection(err: unknown): err is RemoteError {
   return [400, 409, 422].includes(err.status ?? 0) || /^2[23]/.test(err.code ?? '');
 }
 
+/** What supabase-js storage reports when a call fails: the HTTP status, and the code from the body. */
+interface StorageFailure { message?: string; status?: number; statusCode?: string; code?: string }
+
+function storageRemoteError(error: StorageFailure): RemoteError {
+  return toRemoteError({ code: error.code ?? error.statusCode, message: error.message }, error.status ?? 0);
+}
+
+/**
+ * A download of an object that isn't there: HTTP 404 (`NoSuchKey` / `not_found`), or HTTP 400 with
+ * `statusCode: "404"` from older storage servers. Row-level security reports another user's object the same way.
+ */
+function isMissingObject(error: StorageFailure): boolean {
+  return error.status === 404 || error.statusCode === '404'
+    || ['NoSuchKey', 'not_found'].includes(error.code ?? error.statusCode ?? '');
+}
+
 export class SupabaseRemote implements Remote {
-  constructor(private readonly client: Pick<SupabaseClient, 'from'>) {}
+  constructor(private readonly client: Pick<SupabaseClient, 'from' | 'storage' | 'auth'>) {}
 
   async push(table: TableName, rows: Record<string, unknown>[]): Promise<void> {
     const { error, status } = await this.client.from(SERVER_TABLE[table]).upsert(rows, { onConflict: 'id' });
@@ -77,5 +105,26 @@ export class SupabaseRemote implements Remote {
       .limit(limit);
     if (error) throw toRemoteError(error, status);
     return (data ?? []) as Record<string, unknown>[];
+  }
+
+  async userId(): Promise<string | null> {
+    const { data } = await this.client.auth.getSession();
+    return data.session?.user.id ?? null;
+  }
+
+  async uploadPhoto(path: string, bytes: ArrayBuffer): Promise<void> {
+    // Raw bytes, not a Blob: supabase-js then sends the JPEG as the body with this content type (no form).
+    const { error } = await this.client.storage.from(PHOTO_BUCKET)
+      .upload(path, bytes, { upsert: true, contentType: 'image/jpeg' });
+    if (error) throw storageRemoteError(error);
+  }
+
+  async downloadPhoto(path: string): Promise<ArrayBuffer | null> {
+    const { data, error } = await this.client.storage.from(PHOTO_BUCKET).download(path);
+    if (error) {
+      if (isMissingObject(error)) return null;
+      throw storageRemoteError(error);
+    }
+    return data.arrayBuffer();
   }
 }
