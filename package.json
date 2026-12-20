@@ -12,6 +12,7 @@
     "check": "tsc --noEmit && vitest run && npm run build && playwright test && node scripts/check-release.mjs"
   },
   "dependencies": {
+    "dexie": "^4.4.7",
     "lucide-preact": "^1.94.0",
     "preact": "^11.3.0",
     "ulid": "^3.0.2"
@@ -20,6 +21,7 @@
     "@playwright/test": "1.63.0",
     "@preact/preset-vite": "^2.10.6",
     "@types/node": "^26.6.12",
+    "fake-indexeddb": "^6.2.9",
     "typescript": "^7.1.2",
     "vite": "^8.4.4",
     "vitest": "^5.1.2"

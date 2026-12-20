@@ -1,0 +1,227 @@
+/** All local reads and writes. Every write commits its row and an outbox item in one transaction. */
+import { currentTz, localDay, localTime } from '../domain/day';
+import { newId } from '../domain/ids';
+import type { Entry, EntryType, Habit, HabitSchedule, ScheduleRule } from '../domain/types';
+import { db as defaultDb, type AlmanacDB, type TableName } from './db';
+
+export interface NewEntry {
+  type: EntryType; text: string; day?: string; tags?: string[]; people?: string[];
+  habitId?: string | null; value?: number | null; extra?: Record<string, unknown>;
+}
+export type HabitInput = Pick<Habit, 'name' | 'icon' | 'kind' | 'target' | 'unit'> & { id?: string; rule?: ScheduleRule };
+
+const listeners = new Set<() => void>();
+
+/** Calls `cb` after each successful write commits. Returns an unsubscribe function. */
+export function subscribeWrites(cb: () => void): () => void {
+  listeners.add(cb);
+  return () => { listeners.delete(cb); };
+}
+
+function notify(): void {
+  for (const cb of [...listeners]) {
+    try { cb(); } catch (err) { console.error('write listener failed', err); }
+  }
+}
+
+/** Runs `fn` in one rw transaction over `tables` + outbox; listeners fire after commit. */
+async function write<T>(database: AlmanacDB, tables: TableName[], fn: () => Promise<T>): Promise<T> {
+  const result = await database.transaction('rw', [...tables.map((t) => database[t]), database.outbox], fn);
+  notify();
+  return result;
+}
+
+async function queue(database: AlmanacDB, table: TableName, rowId: string, at: Date): Promise<void> {
+  await database.outbox.add({ table, rowId, queuedAt: at.toISOString() });
+}
+
+/** `at` as ISO, but strictly later than `prev` when given. */
+function stamp(at: Date, prev?: string): string {
+  const now = at.toISOString();
+  return prev !== undefined && now <= prev ? new Date(new Date(prev).getTime() + 1).toISOString() : now;
+}
+
+async function rolloverHour(database: AlmanacDB): Promise<number> {
+  return getSetting('rolloverHour', 4, database);
+}
+
+export async function getSetting<T>(key: string, fallback: T, database: AlmanacDB = defaultDb): Promise<T> {
+  const row = await database.meta.get(key);
+  return row ? (row.value as T) : fallback;
+}
+
+export async function setSetting(key: string, value: unknown, database: AlmanacDB = defaultDb): Promise<void> {
+  await database.meta.put({ key, value });
+}
+
+// ---------- entries ----------
+
+export async function createEntry(input: NewEntry, at: Date = new Date(), database: AlmanacDB = defaultDb): Promise<Entry> {
+  const tz = currentTz();
+  const hour = await rolloverHour(database);
+  const now = at.toISOString();
+  const entry: Entry = {
+    id: newId(), type: input.type, day: input.day ?? localDay(at, tz, hour), time: localTime(at, tz), tz,
+    text: input.text, tags: input.tags ?? [], people: input.people ?? [], place: null, photoIds: [], goalIds: [],
+    habitId: input.habitId ?? null, value: input.value ?? null, extra: input.extra ?? {},
+    createdAt: now, updatedAt: now, deletedAt: null,
+  };
+  return write(database, ['entries'], async () => {
+    await database.entries.add(entry);
+    await queue(database, 'entries', entry.id, at);
+    return entry;
+  });
+}
+
+async function mutateEntry(
+  id: string, change: (e: Entry) => Partial<Entry>, at: Date, database: AlmanacDB,
+): Promise<Entry> {
+  return write(database, ['entries'], async () => {
+    const prev = await database.entries.get(id);
+    if (!prev) throw new Error(`Entry not found: ${id}`);
+    const next: Entry = { ...prev, ...change(prev), updatedAt: stamp(at, prev.updatedAt) };
+    await database.entries.put(next);
+    await queue(database, 'entries', id, at);
+    return next;
+  });
+}
+
+export function updateEntry(
+  id: string,
+  patch: Partial<Pick<Entry, 'text' | 'day' | 'tags' | 'people' | 'value' | 'extra'>>,
+  at: Date = new Date(), database: AlmanacDB = defaultDb,
+): Promise<Entry> {
+  return mutateEntry(id, () => patch, at, database);
+}
+
+export async function softDeleteEntry(id: string, at: Date = new Date(), database: AlmanacDB = defaultDb): Promise<void> {
+  await mutateEntry(id, () => ({ deletedAt: at.toISOString() }), at, database);
+}
+
+export async function undoDelete(id: string, at: Date = new Date(), database: AlmanacDB = defaultDb): Promise<void> {
+  await mutateEntry(id, () => ({ deletedAt: null }), at, database);
+}
+
+export async function setHabitValue(
+  habitId: string, day: string, value: number | null, at: Date = new Date(), database: AlmanacDB = defaultDb,
+): Promise<void> {
+  const tz = currentTz();
+  await write(database, ['entries'], async () => {
+    const rows = await database.entries.where('[habitId+day]').equals([habitId, day]).toArray();
+    const live = rows.filter((r) => r.type === 'habit_check' && r.deletedAt === null)
+      .sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1))[0];
+    if (value === null) {
+      if (!live) return;
+      await database.entries.put({ ...live, deletedAt: at.toISOString(), updatedAt: stamp(at, live.updatedAt) });
+      await queue(database, 'entries', live.id, at);
+    } else if (live) {
+      await database.entries.put({ ...live, value, updatedAt: stamp(at, live.updatedAt) });
+      await queue(database, 'entries', live.id, at);
+    } else {
+      const now = at.toISOString();
+      const entry: Entry = {
+        id: newId(), type: 'habit_check', day, time: localTime(at, tz), tz, text: '', tags: [], people: [],
+        place: null, photoIds: [], goalIds: [], habitId, value, extra: {},
+        createdAt: now, updatedAt: now, deletedAt: null,
+      };
+      await database.entries.add(entry);
+      await queue(database, 'entries', entry.id, at);
+    }
+  });
+}
+
+function byDayTime(a: Entry, b: Entry): number {
+  return a.day.localeCompare(b.day) || (a.time ?? '').localeCompare(b.time ?? '') || a.id.localeCompare(b.id);
+}
+
+export async function entriesForDay(day: string, database: AlmanacDB = defaultDb): Promise<Entry[]> {
+  return entriesBetween(day, day, database);
+}
+
+export async function entriesBetween(from: string, to: string, database: AlmanacDB = defaultDb): Promise<Entry[]> {
+  const rows = await database.entries.where('day').between(from, to, true, true).toArray();
+  return rows.filter((e) => e.deletedAt === null).sort(byDayTime);
+}
+
+// ---------- habits ----------
+
+export async function listHabits(includeArchived = false, database: AlmanacDB = defaultDb): Promise<Habit[]> {
+  const rows = await database.habits.orderBy('sort').toArray();
+  return rows.filter((h) => h.deletedAt === null && (includeArchived || h.archivedAt === null));
+}
+
+export async function allSchedules(database: AlmanacDB = defaultDb): Promise<HabitSchedule[]> {
+  return (await database.habitSchedules.toArray()).filter((s) => s.deletedAt === null);
+}
+
+/** Must run inside a write() that includes habitSchedules. */
+async function upsertSchedule(
+  database: AlmanacDB, habitId: string, rule: ScheduleRule, effectiveFrom: string, at: Date,
+): Promise<HabitSchedule> {
+  const existing = await database.habitSchedules.where('[habitId+effectiveFrom]').equals([habitId, effectiveFrom]).first();
+  const now = at.toISOString();
+  const row: HabitSchedule = existing
+    ? { ...existing, rule, deletedAt: null, updatedAt: stamp(at, existing.updatedAt) }
+    : { id: newId(), habitId, effectiveFrom, rule, createdAt: now, updatedAt: now, deletedAt: null };
+  await database.habitSchedules.put(row);
+  await queue(database, 'habitSchedules', row.id, at);
+  return row;
+}
+
+export async function saveHabit(input: HabitInput, at: Date = new Date(), database: AlmanacDB = defaultDb): Promise<Habit> {
+  const hour = await rolloverHour(database);
+  return write(database, ['habits', 'habitSchedules'], async () => {
+    const today = localDay(at, currentTz(), hour);
+    const now = at.toISOString();
+    const prev = input.id ? await database.habits.get(input.id) : undefined;
+    if (input.id && !prev) throw new Error(`Habit not found: ${input.id}`);
+    let habit: Habit;
+    if (prev) {
+      habit = {
+        ...prev, name: input.name, icon: input.icon, kind: input.kind, target: input.target, unit: input.unit,
+        updatedAt: stamp(at, prev.updatedAt),
+      };
+    } else {
+      const last = await database.habits.orderBy('sort').last();
+      habit = {
+        id: newId(), name: input.name, icon: input.icon, color: null, kind: input.kind, target: input.target,
+        unit: input.unit, sort: (last?.sort ?? 0) + 1, archivedAt: null, createdAt: now, updatedAt: now, deletedAt: null,
+      };
+    }
+    await database.habits.put(habit);
+    await queue(database, 'habits', habit.id, at);
+    if (!prev) await upsertSchedule(database, habit.id, input.rule ?? { type: 'daily' }, today, at);
+    else if (input.rule) await upsertSchedule(database, habit.id, input.rule, today, at);
+    return habit;
+  });
+}
+
+export function setSchedule(
+  habitId: string, rule: ScheduleRule, effectiveFrom: string, at: Date = new Date(), database: AlmanacDB = defaultDb,
+): Promise<HabitSchedule> {
+  return write(database, ['habitSchedules'], () => upsertSchedule(database, habitId, rule, effectiveFrom, at));
+}
+
+export function archiveHabit(habitId: string, day: string, at: Date = new Date(), database: AlmanacDB = defaultDb): Promise<void> {
+  return write(database, ['habits', 'habitSchedules'], async () => {
+    const prev = await database.habits.get(habitId);
+    if (!prev) throw new Error(`Habit not found: ${habitId}`);
+    await database.habits.put({ ...prev, archivedAt: at.toISOString(), updatedAt: stamp(at, prev.updatedAt) });
+    await queue(database, 'habits', habitId, at);
+    await upsertSchedule(database, habitId, { type: 'none' }, day, at);
+  });
+}
+
+export function moveHabit(habitId: string, direction: -1 | 1, at: Date = new Date(), database: AlmanacDB = defaultDb): Promise<void> {
+  return write(database, ['habits'], async () => {
+    const list = (await database.habits.orderBy('sort').toArray()).filter((h) => h.deletedAt === null && h.archivedAt === null);
+    const i = list.findIndex((h) => h.id === habitId);
+    const j = i + direction;
+    if (i < 0 || j < 0 || j >= list.length) return;
+    const [a, b] = [list[i], list[j]];
+    for (const [row, sort] of [[a, b.sort], [b, a.sort]] as const) {
+      await database.habits.put({ ...row, sort, updatedAt: stamp(at, row.updatedAt) });
+      await queue(database, 'habits', row.id, at);
+    }
+  });
+}
