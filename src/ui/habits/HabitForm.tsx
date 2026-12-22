@@ -27,6 +27,8 @@ export function HabitForm({ habit, rule, onSave, onArchive }: Props) {
   const [sched, setSched] = useState<ScheduleKind>(initialRule.type as ScheduleKind);
   const [days, setDays] = useState<number[]>(initialRule.type === 'weekdays' ? initialRule.days : []);
   const [times, setTimes] = useState(initialRule.type === 'perWeek' ? String(initialRule.times) : '3');
+  const [minimum, setMinimum] = useState(initialRule.type === 'perWeek' && initialRule.minimum ? String(initialRule.minimum) : '');
+  const weekly = sched === 'perWeek' && kind === 'done' && minimum.trim() !== '';
   const [essential, setEssential] = useState(!!initialRule.essential);
   const [errors, setErrors] = useState<{ name?: string; target?: string; days?: string; times?: string }>({});
   const [saving, setSaving] = useState(false);
@@ -50,6 +52,12 @@ export function HabitForm({ habit, rule, onSave, onArchive }: Props) {
       const n = Number(times);
       if (!Number.isInteger(n) || n < 1 || n > 6) next.times = 'Choose 1 to 6 times a week';
       newRule = { type: 'perWeek', times: n };
+      if (weekly) {
+        const min = Number(minimum);
+        if (!Number.isInteger(min) || min < 1 || min > n) next.times = 'Use a minimum from 1 to your weekly target.';
+        if (initialRule.type === 'perWeek') newRule = { ...initialRule, times: n, essential: false };
+        newRule.minimum = min;
+      }
     }
     setErrors(next);
     if (Object.keys(next).length > 0) return;
@@ -61,7 +69,7 @@ export function HabitForm({ habit, rule, onSave, onArchive }: Props) {
           name: trimmed, icon, kind,
           target: kind === 'count' || kind === 'minutes' ? targetNum : null,
           unit: kind === 'count' && unit.trim() ? unit.trim() : null,
-          rule: essential ? { ...newRule, essential } : newRule,
+          rule: essential && !weekly ? { ...newRule, essential } : newRule,
         },
         !habit || essential !== !!initialRule.essential || !sameRule(newRule, initialRule),
       );
@@ -164,13 +172,19 @@ export function HabitForm({ habit, rule, onSave, onArchive }: Props) {
               aria-invalid={errors.times ? 'true' : undefined}
               onInput={(e) => setTimes(e.currentTarget.value)}
             />
+            {kind === 'done' && <>
+              <label for="habit-minimum">Minimum days (optional)</label>
+              <input id="habit-minimum" type="number" inputMode="numeric" min="1" max={times}
+                value={minimum} onInput={e => setMinimum(e.currentTarget.value)} />
+            </>}
             {errors.times && <p class="field-error">{errors.times}</p>}
           </div>
         )}
       </fieldset>
 
+      {weekly ? <small>Weekly progress is separate from the daily score.</small> : <>
       <label><input type="checkbox" checked={essential} onChange={e => setEssential(e.currentTarget.checked)} /> Daily essential</label>
-      <small>When you choose essentials, only those habits count toward your daily score.</small>
+      <small>When you choose essentials, only those habits count toward your daily score.</small></>}
       <div class="form-actions">
         <button type="submit" class="btn btn-primary" disabled={saving}>Save</button>
         {habit && onArchive && (

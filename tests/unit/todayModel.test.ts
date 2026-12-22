@@ -1,3 +1,5 @@
+import { weeklyProgress } from '../../src/domain/weeklyProgress';
+import { dayFraction } from '../../src/domain/scoring';
 import { describe, expect, test } from 'vitest';
 import {
   nextMilestone, percent, readiness, stepsHabit, streakHabits, todayModel, trailOf, waterHabit, type TodayInput,
@@ -305,4 +307,27 @@ test('rhythm blocks respect weekday and year filters', () => {
   const plans = [block('Daily','07:00'), ...[[2027,2],[2026,2],[2027,3]].map(([year,day]) =>
     plan('rhythm',year+'-'+day,{time:'08:00',note:'',checkin:false,habitIds:[],days:[day],year}))];
   expect(todayModel(input({plans})).rhythm.map(item=>item.plan.title)).toEqual(['Daily','2027-2']);
+});
+
+describe('weekly targets', () => {
+  const activity = habit('activity', 2);
+  const rules = [sched('activity', {type:'perWeek', times:5, minimum:4}, '2027-01-01')];
+  const logs = ['03','04','05','05','06','07','08'].map(d=>check('activity',1,'2027-01-'+d));
+
+  test('counts distinct local days, rolls over on Monday and skips future or deleted logs', () => {
+    expect(weeklyProgress(activity,rules,logs,'2027-01-03')).toMatchObject({count:1,status:'Opening week'});
+    expect(weeklyProgress(activity,rules,logs,'2027-01-07')).toMatchObject({count:4,status:'Minimum met'});
+    expect(weeklyProgress(activity,rules,logs,'2027-01-08')).toMatchObject({count:5,status:'Target met'});
+    expect(weeklyProgress(activity,rules,[...logs.slice(0,-1),{...logs[6],deletedAt:TODAY}],'2027-01-08')?.count).toBe(4);
+    expect(weeklyProgress(activity,rules,logs,'2027-01-11')?.count).toBe(0);
+  });
+  test('a weekly minimum never changes a daily score', () => {
+    for (const essential of [false,true]) {
+      const schedules=[sched('a',{type:'daily',essential}),...rules];
+      const habits=[habit('a',1),activity];
+      expect(readiness(TODAY,habits,schedules,logs)).toMatchObject({done:0,total:1,fraction:0});
+      expect(dayFraction(TODAY,habits,schedules,logs)).toBe(0);
+      expect(dayFraction(TODAY,habits,schedules,[...logs,check('a',1)])).toBe(1);
+    }
+  });
 });

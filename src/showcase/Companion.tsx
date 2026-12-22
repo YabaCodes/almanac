@@ -2,7 +2,9 @@ import { usePreview } from '../ui/today/preview';
 import { useState } from 'preact/hooks';
 import { addDays, dayOfYear, formatDay, weekday } from '../domain/day';
 import { weekStartOf } from '../domain/review';
-import type { Entry, Habit, Plan } from '../domain/types';
+import { WeeklyProgress } from './WeeklyProgress';
+import { weeklyProgress } from '../domain/weeklyProgress';
+import type { Entry, Habit, HabitSchedule, Plan } from '../domain/types';
 import { setHabitValue, createEntry, updateEntry } from '../data/repo';
 import { valueOf } from '../ui/today/selection';
 import { showToast } from '../ui/common/Toast';
@@ -166,6 +168,7 @@ export function Flexible({
   today,
   checks,
   habits,
+  schedules,
   edit,
   quiet,
 }: {
@@ -173,6 +176,7 @@ export function Flexible({
   today: string;
   checks: Entry[];
   habits: Habit[];
+  schedules: HabitSchedule[];
   edit: (h: Habit) => void;
   quiet: boolean;
 }) {
@@ -193,10 +197,12 @@ export function Flexible({
       : 0;
     const unit = h.kind === 'minutes' ? 'min' : (h.unit ?? '');
     const toggle = h.kind === 'done';
+    const progress = toggle && weeklyProgress(h, schedules, checks, today);
     return (
       <button
         key={h.id}
         class="sideLog"
+        aria-pressed={toggle ? !!value : undefined}
         onClick={() =>
           toggle
             ? draft
@@ -207,15 +213,19 @@ export function Flexible({
       >
         <span>
           {h.name}
-          <small>
-            {weekly
-              ? sum +
-                ' / ' +
-                weekly.minutes +
-                ' min this week' +
-                (weekly.stretch ? ' · +' + weekly.stretch + ' optional' : '')
-              : hint(guide, h, today, 'Normal')}
-          </small>
+          {progress ? (
+            <WeeklyProgress value={progress} />
+          ) : (
+            <small>
+              {weekly
+                ? sum +
+                  ' / ' +
+                  weekly.minutes +
+                  ' min this week' +
+                  (weekly.stretch ? ' · +' + weekly.stretch + ' optional' : '')
+                : hint(guide, h, today, 'Normal')}
+            </small>
+          )}
           {weekly && (
             <i>
               <b style={{ width: Math.min(100, (sum * 100) / weekly.minutes) + '%' }} />

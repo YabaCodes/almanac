@@ -23,9 +23,12 @@ import {
   toggleCheck,
   patchPlanData,
 } from '../data/plans';
-import { listHabits } from '../data/repo';
+import { WeeklyProgress } from './WeeklyProgress';
+import { weeklyProgress } from '../domain/weeklyProgress';
+import { weekStartOf } from '../domain/review';
+import { allSchedules, entriesBetween, listHabits } from '../data/repo';
 
-import type { Plan } from '../domain/types';
+import type { Habit, Plan } from '../domain/types';
 
 import { useAddIntent } from '../ui/common/addIntent';
 import { Sheet } from '../ui/common/Sheet';
@@ -295,8 +298,19 @@ function Budget({ today, adding, finish }: { today: string; adding: boolean; fin
     </>
   );
 }
-function Progress({ p, edit, index }: { p: Plan; edit: () => void; index: number }) {
-  const habits = useLiveQuery(() => listHabits(), []) ?? [];
+function Progress({
+  p,
+  edit,
+  index,
+  habits,
+  children,
+}: {
+  p: Plan;
+  edit: () => void;
+  index: number;
+  habits: Habit[];
+  children?: import('preact').ComponentChildren;
+}) {
   const linked = p.data.habitId;
   const [choosing, choose] = useState(false);
   const h = habits.find((h) => h.id === linked);
@@ -316,6 +330,7 @@ function Progress({ p, edit, index }: { p: Plan; edit: () => void; index: number
         <h2>{p.title}</h2>
       </div>
       {p.data.note ? <p>{String(p.data.note)}</p> : null}
+      {children}
       <div class="barHead">
         <button class="subLink" onClick={() => choose(true)}>
           <Link2 size={16} />
@@ -358,6 +373,20 @@ function Progress({ p, edit, index }: { p: Plan; edit: () => void; index: number
 type Editor = { type: GoalType; p?: Plan } | 'choose' | null;
 export function Goals({ today }: { today: string }) {
   const plans = useLiveQuery(() => listPlans(), []) ?? [];
+  const tracking = useLiveQuery(
+    async () => ({
+      habits: await listHabits(),
+      schedules: await allSchedules(),
+      checks: await entriesBetween(weekStartOf(today), today),
+    }),
+    [today],
+  );
+  const start = planYear(today) + '-01-01';
+  const asOf = start > today ? start : today;
+  const weekly = tracking?.habits.flatMap((h) => {
+    const value = weeklyProgress(h, tracking.schedules, tracking.checks, asOf);
+    return value?.goalId ? [{ h, value }] : [];
+  });
   const [target, open] = useState<Editor>(null);
   const [adding, add] = useState(false);
   const { tab, control, pick } = useView(['Overview', 'Money'], 'goals-tab');
@@ -402,7 +431,16 @@ export function Goals({ today }: { today: string }) {
                 </button>
               </div>
               {progress.map((p, i) => (
-                <Progress p={p} index={i + 2} edit={() => edit(p)} key={p.id} />
+                <Progress p={p} index={i + 2} edit={() => edit(p)} key={p.id} habits={tracking?.habits ?? []}>
+                  {weekly
+                    ?.filter((w) => w.value.goalId === p.id)
+                    .map(({ h, value }) => (
+                      <div class="weeklySupport" key={h.id}>
+                        {h.name}
+                        <WeeklyProgress value={value} upcoming={asOf > today ? asOf : undefined} />
+                      </div>
+                    ))}
+                </Progress>
               ))}
               {!progress.length && <p>Add a goal and choose a habit to support it.</p>}
             </div>

@@ -19,7 +19,7 @@ export interface Habit {
   createdAt: string; updatedAt: string; deletedAt: string | null;
 }
 export type ScheduleRule = ({ type: 'daily' } | { type: 'weekdays'; days: number[] }
-  | { type: 'perWeek'; times: number } | { type: 'none' }) & { essential?: boolean };
+  | { type: 'perWeek'; times: number; minimum?: number; goalId?: string; note?: string } | { type: 'none' }) & { essential?: boolean };
 export interface HabitSchedule {
   id: string; habitId: string; effectiveFrom: string; rule: ScheduleRule;
   createdAt: string; updatedAt: string; deletedAt: string | null;

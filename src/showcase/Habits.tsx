@@ -1,3 +1,5 @@
+import { WeeklyProgress } from './WeeklyProgress';
+import { weeklyProgress } from '../domain/weeklyProgress';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'preact/hooks';
 import { Check, ChevronRight, Flame, Grid2x2, Repeat2, Pencil, ArrowDown, ArrowUp } from 'lucide-preact';
@@ -75,6 +77,8 @@ export function Habits({ today }: { today: string }) {
     return { item, history, streak: streakOf(item, entries, today) };
   });
   const focus = metrics.find((row) => row.item === h);
+  const date = h && (firstRule(h.id)?.effectiveFrom ?? today);
+  const weekly = h && weeklyProgress(h, rules, checks, date);
   const range = scope === 'Week' ? 7 : 30;
   const required = metrics
     .flatMap((r) => r.history.slice(-range))
@@ -240,19 +244,23 @@ export function Habits({ today }: { today: string }) {
                 />
               ))}
             </div>
-            <div class="miniStats">
-              <div>
-                <small>
-                  <Flame size={15} />
-                  Current streak
-                </small>
-                <b>{focus.streak.current} days</b>
+            {weekly ? (
+              <WeeklyProgress value={weekly} upcoming={date > today ? date : undefined} />
+            ) : (
+              <div class="miniStats">
+                <div>
+                  <small>
+                    <Flame size={15} />
+                    Current streak
+                  </small>
+                  <b>{focus.streak.current} days</b>
+                </div>
+                <div>
+                  <small>Personal best</small>
+                  <b>{focus.streak.best} days</b>
+                </div>
               </div>
-              <div>
-                <small>Personal best</small>
-                <b>{focus.streak.best} days</b>
-              </div>
-            </div>
+            )}
             <div class="rowTools">
               Order
               <button

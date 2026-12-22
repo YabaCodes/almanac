@@ -38,7 +38,7 @@ import {
 } from '../data/repo';
 import { addToSaved, listPlans, toggleCheck } from '../data/plans';
 import { addDays, formatDay, weekdayName, dayOfYear, daysInYear } from '../domain/day';
-import { habitDay, isDone, ruleOn } from '../domain/scoring';
+import { habitDay, isDone, isWeeklyTarget, ruleOn } from '../domain/scoring';
 import { checkinFor, weekStartOf } from '../domain/review';
 import { stepsHabit, waterHabit, todayModel, trailOf, percent } from '../domain/todayModel';
 import { streakOf } from '../domain/streaks';
@@ -379,7 +379,10 @@ function TodayPage({ today }: { today: string }) {
   if (draft?.mode === 'Normal' || draft?.mode === 'Busy' || draft?.mode === 'Travel') state.mode = draft.mode;
   const focused = data.habits.some((h) => !h.archivedAt && ruleOn(schedules, h.id, today).essential);
   const other = due.filter((h) => h !== water && h !== steps && h.kind !== 'streak');
-  const ordinary = focused ? other.filter((h) => ruleOn(schedules, h.id, today).essential) : other;
+  const ordinary = other.filter((h) => {
+    const rule = ruleOn(schedules, h.id, today);
+    return !isWeeklyTarget(rule) && (!focused || rule.essential);
+  });
   const extra = other.filter((h) => !ordinary.includes(h));
   const streaks = due.filter((h) => h.kind === 'streak');
   const hour = now.getHours();
@@ -470,6 +473,7 @@ function TodayPage({ today }: { today: string }) {
             guide={guide}
             checks={entries}
             habits={extra}
+            schedules={schedules}
             today={today}
             edit={setNumber}
             quiet={!!guide && state.mode !== 'Normal'}

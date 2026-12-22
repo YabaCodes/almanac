@@ -90,7 +90,10 @@ const isWholeIn = (v: unknown, min: number, max: number): boolean =>
 function validRule(rule: unknown): boolean {
   if (!isObj(rule) || !isStr(rule.type) || !RULE_TYPES.includes(rule.type)) return false;
   if (rule.type === 'weekdays') return Array.isArray(rule.days) && rule.days.every((d) => isWholeIn(d, 0, 6));
-  if (rule.type === 'perWeek') return isWholeIn(rule.times, 1, 7);
+  if (rule.type === 'perWeek') return isWholeIn(rule.times, 1, 7)
+    && (rule.minimum === undefined || isWholeIn(rule.minimum, 1, Number(rule.times)))
+    && (rule.goalId === undefined || isStr(rule.goalId))
+    && (rule.note === undefined || isStr(rule.note));
   return true;
 }
 

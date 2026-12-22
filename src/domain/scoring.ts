@@ -18,10 +18,17 @@ export function ruleOn(schedules: HabitSchedule[], habitId: string, day: string)
   return best ? best.rule : NONE;
 }
 
+export function isWeeklyTarget(rule: ScheduleRule): rule is Extract<ScheduleRule, {type:'perWeek'}> & {minimum:number} {
+  return rule.type === 'perWeek' && typeof rule.minimum === 'number' &&
+    Number.isInteger(rule.minimum) && rule.minimum > 0 && rule.minimum <= rule.times;
+}
+
 /** A focused day scores essentials alone, even on a rest day. Earlier schedules retain their scores. */
 export function scoringHabits(day: string, habits: Habit[], schedules: HabitSchedule[]) {
-  const core = habits.filter(h => ruleOn(schedules, h.id, day).essential);
-  return core.length ? core : habits;
+  // A weekly minimum has its own score even if no daily essentials are configured.
+  const daily = habits.filter(h => !isWeeklyTarget(ruleOn(schedules, h.id, day)));
+  const core = daily.filter(h => ruleOn(schedules, h.id, day).essential);
+  return core.length ? core : daily;
 }
 
 /** Is the habit expected on this day? Weekly habits are never "expected" on a particular day. */

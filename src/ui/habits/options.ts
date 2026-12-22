@@ -31,7 +31,7 @@ export function describeRule(rule: ScheduleRule): string {
     case 'daily': return 'Daily';
     case 'weekdays':
       return WEEK_TOGGLES.filter((t) => rule.days.includes(t.day)).map((t) => t.label).join(', ');
-    case 'perWeek': return `${rule.times}× a week`;
+    case 'perWeek': return rule.minimum ? `${rule.minimum} minimum · ${rule.times} days/week` : `${rule.times}× a week`;
     case 'none': return 'Not scheduled';
   }
 }
@@ -41,6 +41,6 @@ export function sameRule(a: ScheduleRule, b: ScheduleRule): boolean {
   if (a.type === 'weekdays' && b.type === 'weekdays') {
     return [...a.days].sort().join() === [...b.days].sort().join();
   }
-  if (a.type === 'perWeek' && b.type === 'perWeek') return a.times === b.times;
+  if (a.type === 'perWeek' && b.type === 'perWeek') return a.times === b.times && a.minimum === b.minimum;
   return true;
 }
