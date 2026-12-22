@@ -22,7 +22,7 @@ function NumberForm({ habit, day, value, onClose }: { habit: Habit; day: string;
       <div class="field">
         <label for="hold-value">{label}</label>
         <input
-          id="hold-value" type="number" inputMode="decimal" min="0" value={text}
+          id="hold-value" type="number" inputMode="decimal" min="0" step="any" value={text}
           onInput={(e) => setText(e.currentTarget.value)}
         />
       </div>

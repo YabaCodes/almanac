@@ -1,4 +1,4 @@
-# Almanac — v0.4.0
+# Almanac — v0.5.0
 
 A personal offline-first iPhone PWA for habits, days and moments.
 

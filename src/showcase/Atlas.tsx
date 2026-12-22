@@ -85,7 +85,13 @@ function Postcard({ city }: { city: string }) {
             key={i}
             d="M0 -1L-0.12 -.54H-.07L-.17 -.23H-.09L-.19 0H.19L.09 -.23H.17L.07 -.54H.12Z"
             transform={
-              'translate(' + (i * 3 + 267) + ' ' + (150 - i) + ') scale(' + (10 + i * (1 + (i % 4) * 0.63)) + ')'
+              'translate(' +
+              (i * 3 + 267) +
+              ' ' +
+              (150 - i) +
+              ') scale(' +
+              (10 + i * (1 + (i % 4) * 0.63)) +
+              ')'
             }
             fill="#142d3e"
           />
@@ -165,7 +171,11 @@ function World({ trips, today, open }: { trips: AtlasTrip[]; today: string; open
         {placing ? (
           <button onClick={() => place('')}>Tap map to pin · Cancel</button>
         ) : (
-          <select aria-label="Place a trip on the map" value="" onChange={(e) => place(e.currentTarget.value)}>
+          <select
+            aria-label="Place a trip on the map"
+            value=""
+            onChange={(e) => place(e.currentTarget.value)}
+          >
             <option value="">Set pin</option>
             {trips.map((t) => (
               <option key={t.id} value={t.id}>
@@ -180,7 +190,9 @@ function World({ trips, today, open }: { trips: AtlasTrip[]; today: string; open
 }
 
 function MemoryForm({ today, close, entry }: { today: string; close: () => void; entry: Entry | null }) {
-  const [city, setCity] = useState(String(entry?.extra.city ?? entry?.place?.city ?? entry?.place?.name ?? ''));
+  const [city, setCity] = useState(
+    String(entry?.extra.city ?? entry?.place?.city ?? entry?.place?.name ?? ''),
+  );
   const [text, setText] = useState(entry?.text ?? '');
   const [date, when] = useState(entry?.day ?? today);
   const [photo, attach] = useState<PreparedPhoto>();
@@ -304,6 +316,7 @@ export function Atlas({ today }: { today: string }) {
   const [memory, log] = useState<Entry | null | undefined>(undefined);
   const wish = useLiveQuery(() => listPlans('destination'), []) ?? [];
   const [draft, write] = useState('');
+  const windows = wish.filter((p) => p.data.window && p.data.year === year);
   const { tab, control, pick } = useView(['Trips', 'Memories', 'Wishlist'], 'atlas-tab');
   useAddIntent('trip', () => {
     if (tab === 'Memories') log(null);
@@ -334,7 +347,9 @@ export function Atlas({ today }: { today: string }) {
   return (
     <Page
       title="Atlas"
-      subtitle={past.length + ' trips taken · ' + future.length + ' planned · ' + memories.length + ' memories'}
+      subtitle={
+        past.length + ' trips taken · ' + future.length + ' planned · ' + memories.length + ' memories'
+      }
       tools={control}
     >
       {tab === 'Trips' ? (
@@ -351,9 +366,37 @@ export function Atlas({ today }: { today: string }) {
                   Plan trip
                 </button>
               </div>
-              {future[0] ? tripCard(future[0]) : <p>No trips ahead yet.</p>}
+              {future[0] ? (
+                tripCard(future[0])
+              ) : (
+                <p>{windows.length ? 'Add dates when your plans are confirmed.' : 'No trips ahead yet.'}</p>
+              )}
             </div>
           </div>
+          {windows.length > 0 && (
+            <section class="panel windows">
+              <div class="barHead">
+                <h2>Travel plans · {year}</h2>
+                <button class="textBtn" onClick={() => pick('Wishlist')}>
+                  Wishlist
+                </button>
+              </div>
+              <div class="projectionGrid">
+                {windows.map((p) => (
+                  <details key={p.id}>
+                    <summary>
+                      {p.title}
+                      <small>{String(p.data.window)}</small>
+                    </summary>
+                    <p>{String(p.data.detail || '')}</p>
+                    <button class="textBtn" onClick={() => edit({ day: today })}>
+                      Plan trip
+                    </button>
+                  </details>
+                ))}
+              </div>
+            </section>
+          )}
           {future.length > 1 && <div class="travelList">{future.slice(1).map(tripCard)}</div>}
           <div class="barHead sectionBar">
             <h2>
@@ -430,7 +473,10 @@ export function Atlas({ today }: { today: string }) {
                 class="textBtn"
                 onClick={async () => {
                   await archivePlan(place.id);
-                  showToast('Removed from wishlist', { label: 'Undo', run: () => void unarchivePlan(place.id) });
+                  showToast('Removed from wishlist', {
+                    label: 'Undo',
+                    run: () => void unarchivePlan(place.id),
+                  });
                 }}
               >
                 Remove

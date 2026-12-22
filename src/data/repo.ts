@@ -13,7 +13,7 @@ export interface NewEntry {
   type: EntryType; text: string; day?: string; time?: string; tags?: string[]; people?: string[];
   habitId?: string | null; value?: number | null; extra?: Record<string, unknown>; place?: Place | null;
 }
-export type HabitInput = Pick<Habit, 'name' | 'icon' | 'kind' | 'target' | 'unit'> & { id?: string; rule?: ScheduleRule };
+export type HabitInput = Pick<Habit, 'name' | 'icon' | 'kind' | 'target' | 'unit'> & { id?: string; rule?: ScheduleRule; scheduleFrom?: string };
 /** A prepared photo as `createMoment` takes it (with its full JPEG); the repo adds ids, timestamps and the entry link. */
 export type NewPhoto = Omit<PhotoRow, 'id' | 'entryId' | 'createdAt' | 'uploadedAt' | 'deletedAt'> & { full: ArrayBuffer };
 
@@ -555,7 +555,7 @@ export async function saveHabit(input: HabitInput, at: Date = new Date(), databa
     await database.habits.put(habit);
     await queue(database, 'habits', habit.id, at);
     if (!prev) await upsertSchedule(database, habit.id, input.rule ?? { type: 'daily' }, today, at);
-    else if (input.rule) await upsertSchedule(database, habit.id, input.rule, today, at);
+    else if (input.rule) await upsertSchedule(database, habit.id, input.rule, input.scheduleFrom ?? today, at);
     return habit;
   });
 }

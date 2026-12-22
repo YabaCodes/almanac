@@ -122,7 +122,11 @@ export async function savePlan(input: PlanInput, at: Date = new Date(), database
       const prev = await database.plans.get(input.id);
       if (!prev || prev.deletedAt !== null) throw new PlanError(`Plan not found: ${input.id}`);
       if (prev.kind !== input.kind) throw new PlanError('A plan cannot change its kind.');
-      const data = merging ? kept(input, prev.data) : input.data;
+      const data = merging ? kept(input, prev.data) : { ...input.data };
+      // Preserve optional planning fields when editing in a simpler form.
+      for (const key of ['companion', 'days', 'year', 'dueAtEnd', 'window', 'detail']) {
+        if (key in prev.data && !(key in data)) data[key] = prev.data[key];
+      }
       validatePlanData(prev.kind, data);
       plan = { ...prev, title, data, updatedAt: stamp(at, prev.updatedAt) };
     } else {

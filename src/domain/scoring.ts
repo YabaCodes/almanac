@@ -18,6 +18,12 @@ export function ruleOn(schedules: HabitSchedule[], habitId: string, day: string)
   return best ? best.rule : NONE;
 }
 
+/** A focused day scores essentials alone, even on a rest day. Earlier schedules retain their scores. */
+export function scoringHabits(day: string, habits: Habit[], schedules: HabitSchedule[]) {
+  const core = habits.filter(h => ruleOn(schedules, h.id, day).essential);
+  return core.length ? core : habits;
+}
+
 /** Is the habit expected on this day? Weekly habits are never "expected" on a particular day. */
 export function isScheduled(rule: ScheduleRule, day: string): boolean {
   if (rule.type === 'daily') return true;
@@ -79,7 +85,7 @@ export function dayFraction(
 ): number | null {
   let total = 0;
   let done = 0;
-  for (const habit of habits) {
+  for (const habit of scoringHabits(day, habits, schedules)) {
     const { value, goal } = habitDay(habit, checks, day);
     const finished = isDone(goal, value);
     const rule = ruleOn(schedules, habit.id, day);

@@ -1,3 +1,4 @@
+import { DayMode, Flexible, guideFor, hint, routine, Shortcuts } from './Companion';
 import { commitmentMonth } from './shared';
 import { demo } from '../layout';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -182,6 +183,9 @@ function Counter({
           <small>
             {goal ? '/ ' + fmt(goal) : ''}
             {water ? ' cups' : ''}
+            {water && habit.target === 8 && habit.name.includes('250 ml') && (
+              <span> · {Number((value / 4).toFixed(2))} L</span>
+            )}
           </small>
         </button>
       </div>
@@ -193,15 +197,20 @@ function Counter({
         >
           −
         </button>
-        <button onClick={() => void addToHabitValue(habit.id, day, step)}>{water ? '+1 cup' : '+1,000'}</button>
+        <button onClick={() => void addToHabitValue(habit.id, day, step)}>
+          {water ? '+1 cup' : '+1,000'}
+        </button>
       </div>
     </section>
   );
 }
 
 function Goals({ plans, today }: { plans: Plan[]; today: string }) {
+  plans = plans.filter((p) => !p.data.year || p.data.year === Number(today.slice(0, 4)));
   const goals = plans.filter((p) => p.kind === 'progress' || p.kind === 'money').slice(0, 2);
-  const recurring = plans.filter((p) => p.kind === 'obligation');
+  const recurring = plans.filter(
+    (p) => p.kind === 'obligation' && !(p.data.dueAtEnd && p.data.every === 2 && +today.slice(5, 7) % 2),
+  );
   if (!goals.length && !recurring.length) return null;
   return (
     <section class="pane goalsMini">
@@ -259,7 +268,12 @@ function Goals({ plans, today }: { plans: Plan[]; today: string }) {
         const { key } = commitmentMonth(today, p.data.every);
         const checked = (p.data.checks as Record<string, boolean>)[key] === true;
         return (
-          <button key={p.id} class="tickTask" aria-pressed={checked} onClick={() => void toggleCheck(p.id, key)}>
+          <button
+            key={p.id}
+            class="tickTask"
+            aria-pressed={checked}
+            onClick={() => void toggleCheck(p.id, key)}
+          >
             <span class="tick">{checked && <Check size={14} />}</span>
             <span>{p.title}</span>
             <small>{p.data.every === 2 ? 'Every 2 months' : 'Monthly'}</small>
@@ -315,7 +329,12 @@ export function Today({ today }: { today: string }) {
   const list = tasksForDay(tasks, today);
   const water = waterHabit(due),
     steps = stepsHabit(due);
-  const ordinary = due.filter((h) => h !== water && h !== steps && h.kind !== 'streak');
+  const guide = guideFor(plans, Number(today.slice(0, 4)));
+  const state = routine(current, tripsOn(today, trips).length > 0);
+  const focused = data.habits.some((h) => !h.archivedAt && ruleOn(schedules, h.id, today).essential);
+  const other = due.filter((h) => h !== water && h !== steps && h.kind !== 'streak');
+  const ordinary = focused ? other.filter((h) => ruleOn(schedules, h.id, today).essential) : other;
+  const extra = other.filter((h) => !ordinary.includes(h));
   const streaks = due.filter((h) => h.kind === 'streak');
   const hour = now.getHours();
   const time = hour < rollover || hour >= 18 ? 'evening' : hour < 12 ? 'morning' : 'afternoon';
@@ -352,7 +371,7 @@ export function Today({ today }: { today: string }) {
             {model.total > 0 && (
               <>
                 {' '}
-                <span>·</span> {model.done} of {model.total} habits done
+                <span>·</span> {model.done} of {model.total} {focused ? 'essentials' : 'habits'} done
               </>
             )}
           </p>
@@ -375,7 +394,7 @@ export function Today({ today }: { today: string }) {
         <div class="stack left">
           <Tasks items={list} today={today} />
           {(water || steps) && (
-            <div class="counters">
+            <div class="counters" style={!water || !steps ? { gridTemplateColumns: '1fr' } : undefined}>
               {[water, steps].map(
                 (h) =>
                   h && (
@@ -391,7 +410,17 @@ export function Today({ today }: { today: string }) {
               )}
             </div>
           )}
-          {model.rhythm.length > 0 && <TodayRhythm items={model.rhythm} habits={due} rollover={rollover} />}
+          <Flexible
+            guide={guide}
+            checks={entries}
+            habits={extra}
+            today={today}
+            edit={setNumber}
+            quiet={!!guide && state.mode !== 'Normal'}
+          />
+          {(!guide || state.mode === 'Normal') && model.rhythm.length > 0 && (
+            <TodayRhythm items={model.rhythm} habits={due} rollover={rollover} />
+          )}
           <div class="journal">
             <OneLineCard today={today} entry={dayLine} past={past} rollover={rollover} />
             <EntryList entries={notes} heading="Captured today" onOpen={setEdit} />
@@ -403,12 +432,13 @@ export function Today({ today }: { today: string }) {
               <div class="paneHead">
                 <h2>
                   <Repeat2 />
-                  Habits
+                  {focused ? 'Essentials' : 'Habits'}
                 </h2>
                 <a href="#/habits">
                   Manage <ArrowUpRight size={15} />
                 </a>
               </div>
+              {guide && <DayMode state={state} today={today} guide={guide} />}
               {!!ordinary.length && (
                 <div class="weekHead">
                   <span>Last 7 days</span>
@@ -449,7 +479,9 @@ export function Today({ today }: { today: string }) {
                     class="habitRow"
                     aria-pressed={done}
                     aria-label={numeric ? 'Edit ' + h.name : h.name}
-                    onClick={() => (numeric ? setNumber(h) : void setHabitValue(h.id, today, done ? null : 1))}
+                    onClick={() =>
+                      numeric ? setNumber(h) : void setHabitValue(h.id, today, done ? null : 1)
+                    }
                   >
                     <span class="habitName">
                       <i>
@@ -457,6 +489,9 @@ export function Today({ today }: { today: string }) {
                       </i>
                       <span>
                         {h.name}
+                        {hint(guide, h, today, state.mode) && (
+                          <small>{hint(guide, h, today, state.mode)}</small>
+                        )}
                         {numeric && (
                           <small>
                             {value ?? 0} / {goal.target ?? '–'} {h.kind === 'minutes' ? 'min' : h.unit} · Edit
@@ -476,6 +511,7 @@ export function Today({ today }: { today: string }) {
                   </button>
                 );
               })}
+              {guide && <Shortcuts guide={guide} today={today} checks={entries} due={due} />}
               {streaks.map((h) => {
                 const v = valueOf(current, h.id, today);
                 return (
@@ -490,7 +526,9 @@ export function Today({ today }: { today: string }) {
               })}
               {!due.length && (
                 <a class="empty" href="#/habits">
-                  {data.habits.some((h) => !h.archivedAt) ? 'No habits scheduled today' : 'Add your first habit'}{' '}
+                  {data.habits.some((h) => !h.archivedAt)
+                    ? 'No habits scheduled today'
+                    : 'Add your first habit'}{' '}
                   <ChevronRight size={16} />
                 </a>
               )}
@@ -505,7 +543,11 @@ export function Today({ today }: { today: string }) {
           {model.curve.weekAvg !== null && (
             <div class="history">
               <ConsistencyCurve today={today} curve={model.curve} />
-              <p class="curveNote">Water, steps and other counters earn partial credit.</p>
+              <p class="curveNote">
+                {focused
+                  ? 'Only your scheduled essentials count.'
+                  : 'Water, steps and other counters earn partial credit.'}
+              </p>
             </div>
           )}
         </div>

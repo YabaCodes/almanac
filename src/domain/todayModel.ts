@@ -1,7 +1,7 @@
 /** Today's numbers: readiness, the headline, what is next, the curve, the rhythm, the next trip. Pure. */
-import { addDays, currentTz, dayOfYear, daysInYear, localTime } from './day';
+import { addDays, currentTz, dayOfYear, daysInYear, localTime, weekday } from './day';
 import { checkinFor } from './review';
-import { habitDay, isDone, isScheduled, ruleOn } from './scoring';
+import { habitDay, isDone, isScheduled, ruleOn, scoringHabits } from './scoring';
 import { tripSpan } from './trips';
 import type { Entry, Habit, HabitSchedule, Plan } from './types';
 
@@ -54,7 +54,7 @@ const active = (h: Habit) => h.deletedAt === null && h.archivedAt === null;
 function population(day: string, habits: Habit[], schedules: HabitSchedule[], checks: Entry[]) {
   const scheduled: { habit: Habit; value: number | null; done: boolean; share: number }[] = [];
   const weekly: typeof scheduled = [];
-  for (const habit of [...habits].sort(bySort)) {
+  for (const habit of [...scoringHabits(day, habits, schedules)].sort(bySort)) {
     const rule = ruleOn(schedules, habit.id, day);
     const { value, goal } = habitDay(habit, checks, day);
     const done = isDone(goal, value);
@@ -152,6 +152,8 @@ export function todayModel(input: TodayInput): TodayModel {
   const checkedIn = checkinFor(entries, today) !== null;
   const nowMin = dayMinutes(localTime(now, currentTz()), rolloverHour);
   const blocks = plans
+    .filter(p => (!p.data.year || p.data.year === Number(today.slice(0,4))) &&
+      (!Array.isArray(p.data.days) || p.data.days.includes(weekday(today))))
     .filter((p) => p.kind === 'rhythm' && livePlan(p) && isRhythm(p.data))
     .map((plan) => ({ plan, data: plan.data as unknown as RhythmData }))
     .sort((a, b) => dayMinutes(a.data.time, rolloverHour) - dayMinutes(b.data.time, rolloverHour) || bySort(a.plan, b.plan));

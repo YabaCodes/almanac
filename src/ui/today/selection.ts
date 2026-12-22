@@ -1,4 +1,4 @@
-import { habitDay, isDone, isScheduled, ruleOn } from '../../domain/scoring';
+import { habitDay, isDone, isScheduled, ruleOn, scoringHabits } from '../../domain/scoring';
 import type { Entry, Habit, HabitSchedule } from '../../domain/types';
 
 /** Sum of live check values for a habit on a day (null when none). */
@@ -27,7 +27,7 @@ export function doneCount(
 ): { done: number; total: number } {
   let done = 0;
   let total = 0;
-  for (const h of habits) {
+  for (const h of scoringHabits(day, habits, schedules)) {
     const rule = ruleOn(schedules, h.id, day);
     const { value, goal } = habitDay(h, checks, day);
     const finished = isDone(goal, value);

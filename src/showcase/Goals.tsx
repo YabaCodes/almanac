@@ -12,6 +12,7 @@ import {
   Link2,
   CalendarDays,
 } from 'lucide-preact';
+import { Forecast } from './Companion';
 import { planYear } from '../domain/planYear';
 import {
   archivePlan,
@@ -102,14 +103,22 @@ function ExpenseEditor({
       </label>
       <label class="field">
         Repeat
-        <select value={v.freq} onChange={(e) => set({ ...v, freq: e.currentTarget.value as Expense['freq'] })}>
+        <select
+          value={v.freq}
+          onChange={(e) => set({ ...v, freq: e.currentTarget.value as Expense['freq'] })}
+        >
           <option value="once">Once</option>
           <option value="monthly">Monthly</option>
         </select>
       </label>
       <label class="field">
         {v.freq === 'once' ? 'Date' : 'First payment'}
-        <input required type="date" value={v.date} onInput={(e) => set({ ...v, date: e.currentTarget.value })} />
+        <input
+          required
+          type="date"
+          value={v.date}
+          onInput={(e) => set({ ...v, date: e.currentTarget.value })}
+        />
       </label>
       {v.freq === 'monthly' && <small>Changes apply to every month in this series.</small>}
       <div class="form-actions">
@@ -165,7 +174,12 @@ function Budget({ today, adding, finish }: { today: string; adding: boolean; fin
   async function update(next?: Expense) {
     if (next) {
       const { id, name, ...fields } = next;
-      await savePlan({ id: id || undefined, kind: 'expense', title: name, data: { ...fields, currency: 'TWD' } });
+      await savePlan({
+        id: id || undefined,
+        kind: 'expense',
+        title: name,
+        data: { ...fields, currency: 'TWD' },
+      });
       setMonth(next.date.slice(0, 7));
     } else if (edit?.id) {
       const id = edit.id;
@@ -205,7 +219,9 @@ function Budget({ today, adding, finish }: { today: string; adding: boolean; fin
             <div
               class="donut"
               style={{
-                background: amount ? 'conic-gradient(' + chart.map((c) => c.arc).join(',') + ')' : 'var(--border)',
+                background: amount
+                  ? 'conic-gradient(' + chart.map((c) => c.arc).join(',') + ')'
+                  : 'var(--border)',
               }}
             >
               <span>
@@ -368,7 +384,10 @@ export function Goals({ today }: { today: string }) {
       tools={control}
     >
       {tab === 'Money' ? (
-        <Budget today={today} adding={adding} finish={() => add(false)} />
+        <>
+          <Forecast plans={plans} year={planYear(today)} />
+          <Budget today={today} adding={adding} finish={() => add(false)} />
+        </>
       ) : (
         <>
           <div class="split">
@@ -425,7 +444,10 @@ export function Goals({ today }: { today: string }) {
                         class="addChip"
                         onClick={async () => {
                           await addToSaved(p.id, step);
-                          showToast('Savings updated', { label: 'Undo', run: () => void addToSaved(p.id, -step) });
+                          showToast('Savings updated', {
+                            label: 'Undo',
+                            run: () => void addToSaved(p.id, -step),
+                          });
                         }}
                       >
                         +{fmt(step)}
@@ -445,15 +467,31 @@ export function Goals({ today }: { today: string }) {
                   </button>
                 </div>
                 {obligations.map((p) => {
-                  const { key, label } = commitmentMonth(today, p.data.every),
+                  const active =
+                    (!p.data.year || p.data.year === +today.slice(0, 4)) &&
+                    !(p.data.dueAtEnd && p.data.every === 2 && +today.slice(5, 7) % 2);
+                  const { key, label } = commitmentMonth(
+                      p.data.year && +today.slice(0, 4) !== p.data.year
+                        ? String(p.data.year) + '-01-01'
+                        : today,
+                      p.data.every,
+                    ),
                     done = !!(p.data.checks as Record<string, boolean>)[key];
                   return (
                     <div key={p.id} class="barHead">
-                      <button class="obligation" aria-pressed={done} onClick={() => void toggleCheck(p.id, key)}>
+                      <button
+                        class="obligation"
+                        disabled={!active}
+                        aria-pressed={done}
+                        onClick={() => void toggleCheck(p.id, key)}
+                      >
                         <span class="tick">{done && <Check size={15} />}</span>
                         <span>
                           {p.title}
-                          <small>{label}</small>
+                          <small>
+                            {label}
+                            {p.data.dueAtEnd ? ' · due at period end' : ''}
+                          </small>
                         </span>
                       </button>
                       <button class="textBtn" onClick={() => edit(p)}>
@@ -497,7 +535,8 @@ export function Goals({ today }: { today: string }) {
                     type={target.type}
                     plan={target.p ?? null}
                     quarter={
-                      'Q' + (planYear(today) > +today.slice(0, 4) ? 1 : Math.ceil(Number(today.slice(5, 7)) / 3))
+                      'Q' +
+                      (planYear(today) > +today.slice(0, 4) ? 1 : Math.ceil(Number(today.slice(5, 7)) / 3))
                     }
                     onCancel={close}
                     onDone={close}

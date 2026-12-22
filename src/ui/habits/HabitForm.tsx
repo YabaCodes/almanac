@@ -27,6 +27,7 @@ export function HabitForm({ habit, rule, onSave, onArchive }: Props) {
   const [sched, setSched] = useState<ScheduleKind>(initialRule.type as ScheduleKind);
   const [days, setDays] = useState<number[]>(initialRule.type === 'weekdays' ? initialRule.days : []);
   const [times, setTimes] = useState(initialRule.type === 'perWeek' ? String(initialRule.times) : '3');
+  const [essential, setEssential] = useState(!!initialRule.essential);
   const [errors, setErrors] = useState<{ name?: string; target?: string; days?: string; times?: string }>({});
   const [saving, setSaving] = useState(false);
   const inFlight = useRef(false);
@@ -60,9 +61,9 @@ export function HabitForm({ habit, rule, onSave, onArchive }: Props) {
           name: trimmed, icon, kind,
           target: kind === 'count' || kind === 'minutes' ? targetNum : null,
           unit: kind === 'count' && unit.trim() ? unit.trim() : null,
-          rule: newRule,
+          rule: essential ? { ...newRule, essential } : newRule,
         },
-        !habit || !sameRule(newRule, initialRule),
+        !habit || essential !== !!initialRule.essential || !sameRule(newRule, initialRule),
       );
     } finally {
       inFlight.current = false;
@@ -168,6 +169,8 @@ export function HabitForm({ habit, rule, onSave, onArchive }: Props) {
         )}
       </fieldset>
 
+      <label><input type="checkbox" checked={essential} onChange={e => setEssential(e.currentTarget.checked)} /> Daily essential</label>
+      <small>When you choose essentials, only those habits count toward your daily score.</small>
       <div class="form-actions">
         <button type="submit" class="btn btn-primary" disabled={saving}>Save</button>
         {habit && onArchive && (

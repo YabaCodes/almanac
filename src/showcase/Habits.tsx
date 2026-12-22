@@ -12,7 +12,7 @@ import {
   setStreakDay,
 } from '../data/repo';
 import { addDays, formatDay, weekdayName } from '../domain/day';
-import { habitDay, isDone, isScheduled, ruleOn } from '../domain/scoring';
+import { habitDay, isDone, isScheduled, ruleOn, scoringHabits } from '../domain/scoring';
 import { streakOf } from '../domain/streaks';
 import type { Habit } from '../domain/types';
 import { Sheet } from '../ui/common/Sheet';
@@ -26,7 +26,11 @@ import { showToast } from '../ui/common/Toast';
 import { ConfirmDialog } from '../ui/common/ConfirmDialog';
 export function Habits({ today }: { today: string }) {
   const data = useLiveQuery(
-    async () => ({ habits: await listHabits(true), checks: await listHabitChecks(), rules: await allSchedules() }),
+    async () => ({
+      habits: await listHabits(true),
+      checks: await listHabitChecks(),
+      rules: await allSchedules(),
+    }),
     [],
   );
   const [editing, edit] = useState<Habit | null | undefined>(undefined);
@@ -41,6 +45,19 @@ export function Habits({ today }: { today: string }) {
     archived = habits.filter((h) => h.archivedAt);
   const h = active.find((h) => h.id === selected) ?? active[0];
   const days = Array.from({ length: 84 }, (_, i) => addDays(today, i - 83));
+  const scoring = new Map(days.map((d) => [d, new Set(scoringHabits(d, habits, rules))]));
+  const firstRule = (id: string) =>
+    ruleOn(rules, id, today).type !== 'none'
+      ? undefined
+      : rules
+          .filter((r) => r.habitId === id && r.effectiveFrom > today && r.rule.type !== 'none')
+          .sort((a, b) => a.effectiveFrom.localeCompare(b.effectiveFrom))[0];
+  function scheduleLabel(id: string) {
+    const rule = ruleOn(rules, id, today),
+      next = firstRule(id);
+    if (rule.type === 'none' && next) return 'Starts ' + formatDay(next.effectiveFrom, 'short');
+    return (rule.essential ? 'Essential · ' : '') + describeRule(rule);
+  }
   const metrics = active.map((item) => {
     const entries = checks.filter((c) => c.habitId === item.id);
     const history = days.map((day) => {
@@ -50,6 +67,7 @@ export function Habits({ today }: { today: string }) {
         day,
         value,
         done: isDone(goal, value),
+        scored: scoring.get(day)?.has(item),
         scheduled: isScheduled(rule, day),
         weekly: rule.type === 'perWeek',
       };
@@ -60,7 +78,7 @@ export function Habits({ today }: { today: string }) {
   const range = scope === 'Week' ? 7 : 30;
   const required = metrics
     .flatMap((r) => r.history.slice(-range))
-    .filter((d) => d.scheduled || (d.weekly && d.done));
+    .filter((d) => d.scored && (d.scheduled || (d.weekly && d.done)));
   const done = required.filter((d) => d.done).length;
   const todayCount = metrics.filter((m) => m.history.at(-1)?.done).length;
   function log(item: Habit, d: (typeof metrics)[number]['history'][number]) {
@@ -150,7 +168,7 @@ export function Habits({ today }: { today: string }) {
                 </i>
                 <span>
                   {item.name}
-                  <small>{describeRule(ruleOn(rules, item.id, today))}</small>
+                  <small>{scheduleLabel(item.id)}</small>
                 </span>
                 <ChevronRight size={15} />
               </button>
@@ -264,11 +282,18 @@ export function Habits({ today }: { today: string }) {
       >
         <HabitForm
           habit={editing ?? undefined}
-          rule={editing ? ruleOn(rules, editing.id, today) : undefined}
+          rule={
+            editing ? ruleOn(rules, editing.id, firstRule(editing.id)?.effectiveFrom ?? today) : undefined
+          }
           onArchive={editing ? () => setConfirm(true) : undefined}
           onSave={async (values, changed) => {
             const item = await saveHabit(
-              { ...values, id: editing?.id, rule: !editing || changed ? values.rule : undefined },
+              {
+                ...values,
+                id: editing?.id,
+                scheduleFrom: editing ? firstRule(editing.id)?.effectiveFrom : undefined,
+                rule: !editing || changed ? values.rule : undefined,
+              },
               import.meta.env.MODE === 'showcase' ? new Date(today + 'T12:00:00') : new Date(),
             );
             select(item.id);

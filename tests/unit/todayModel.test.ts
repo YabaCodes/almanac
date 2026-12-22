@@ -291,3 +291,18 @@ describe('the cards’ habits', () => {
     expect([0, 1, 6, 7, 13, 29, 30, 364, 365, 400].map(nextMilestone)).toEqual([7, 7, 7, 14, 14, 30, 60, 365, 730, 730]);
   });
 });
+
+test('an essential schedule only affects its own dates and lets rest days stay empty', () => {
+  const habits = [habit('a',1),counter('b',2,5)];
+  const schedules = [sched('b'),sched('a',{type:'weekdays',days:[2],essential:true},TODAY)];
+  expect(readiness('2027-01-04',habits,schedules,[]).total).toBe(1);
+  expect(readiness(TODAY,habits,schedules,[check('b',5)]).fraction).toBe(0);
+  expect(readiness(TODAY,habits,schedules,[check('a',1)]).fraction).toBe(1);
+  expect(readiness('2027-01-06',habits,schedules,[]).fraction).toBeNull();
+});
+
+test('rhythm blocks respect weekday and year filters', () => {
+  const plans = [block('Daily','07:00'), ...[[2027,2],[2026,2],[2027,3]].map(([year,day]) =>
+    plan('rhythm',year+'-'+day,{time:'08:00',note:'',checkin:false,habitIds:[],days:[day],year}))];
+  expect(todayModel(input({plans})).rhythm.map(item=>item.plan.title)).toEqual(['Daily','2027-2']);
+});

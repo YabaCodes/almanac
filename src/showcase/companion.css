@@ -1,0 +1,135 @@
+.horizon .dayMode .switcher {
+  display: flex;
+  gap: 4px;
+  background: var(--surface-2);
+  padding: 4px;
+  border-radius: 14px;
+}
+.horizon .dayMode button {
+  flex: 1;
+  border: 0;
+  min-height: 38px;
+  font-size: 13px;
+  background: none;
+  border-radius: 11px;
+  color: var(--muted);
+  cursor: pointer;
+}
+.horizon .dayMode button[aria-pressed='true'] {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 1px 4px #0002;
+  font-weight: 650;
+}
+.dayMode p,
+.projection p,
+.shortcuts p,
+.windows p {
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.55;
+  margin: 10px 0;
+}
+.horizon .habitName small {
+  font-size: 12px;
+  line-height: 1.4;
+}
+.shortcuts > div,
+.horizon .sideLog,
+.projectionGrid details > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.shortcuts > div,
+.horizon .sideLog,
+.projectionGrid details > div,
+.windows details {
+  border-top: 1px solid var(--border);
+  padding: 11px 0;
+}
+.shortcuts > div {
+  flex-wrap: wrap;
+  gap: 3px;
+  padding-bottom: 0;
+}
+.shortcuts a,
+.shortcuts button,
+.horizon .sideLog strong {
+  font-size: 13px;
+  color: var(--aqua);
+  font-weight: 580;
+}
+.shortcuts a,
+.shortcuts button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+}
+.horizon .sideLog,
+.shortcuts button {
+  background: none;
+  cursor: pointer;
+  border-width: 0;
+  padding-inline: 0;
+}
+.horizon .sideLog {
+  width: 100%;
+  min-height: 48px;
+  text-align: left;
+  color: var(--text);
+  font-size: 14px;
+  border-top: 1px solid var(--border);
+}
+.sideLog small {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+  margin: 4px 0;
+  line-height: 1.4;
+}
+.sideLog i,
+.sideLog b {
+  display: block;
+  height: 4px;
+  background: var(--surface-2);
+  border-radius: 4px;
+}
+.sideLog b {
+  background: var(--aqua);
+}
+.sideLog strong {
+  flex-shrink: 0;
+}
+.flexible summary,
+.projection summary,
+.windows summary,
+.shortcuts summary {
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.55;
+  padding: 10px 0;
+}
+.flexible {
+  order: 3;
+}
+.studio .projection,
+.studio .windows {
+  margin: 18px 0;
+}
+.projection strong,
+.windows small {
+  color: var(--aqua);
+}
+.projectionGrid {
+  display: grid;
+  gap: 5px 20px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  font-size: 13px;
+}
+.windows small {
+  display: block;
+  margin-left: 18px;
+}

@@ -21,9 +21,10 @@ import { showToast } from '../ui/common/Toast';
 function following(due: string, today: string, repeat: string, anchor: number) {
   const from = due > today ? due : today;
   if (repeat === 'daily') return addDays(from, 1);
-  if (repeat === 'weekly') {
+  if (repeat === 'weekly' || repeat === 'threeWeeks') {
+    const interval = repeat === 'weekly' ? 7 : 21;
     const days = Math.round((Date.parse(from) - Date.parse(due)) / 86400000);
-    return addDays(due, (Math.floor(days / 7) + 1) * 7);
+    return addDays(due, (Math.floor(days / interval) + 1) * interval);
   }
   const date = new Date(from + 'T00:00:00Z');
   const year = date.getUTCFullYear();
@@ -54,6 +55,7 @@ async function toggleTask(e: Entry, today: string) {
       if (repeat !== 'none') {
         const anchor = Number(live.extra.anchor ?? dueDay.slice(-2));
         const date = following(dueDay, today, repeat, anchor);
+        if (typeof live.extra.until === 'string' && date > live.extra.until) return;
         await createEntry({
           type: 'commitment',
           text: live.text,
@@ -98,7 +100,9 @@ function Editor({ entry, today, close }: { entry: Entry; today: string; close: (
           extra: {
             ...entry.extra,
             repeat,
-            ...(changed ? { dueDay: date, anchor: Number(date.slice(-2)), status: 'open', closedOn: null } : {}),
+            ...(changed
+              ? { dueDay: date, anchor: Number(date.slice(-2)), status: 'open', closedOn: null }
+              : {}),
           },
         });
         if (changed) showToast(date === today ? 'Moved to today' : 'Due ' + formatDay(date, 'short'));
@@ -139,6 +143,7 @@ function Editor({ entry, today, close }: { entry: Entry; today: string; close: (
             <option value="none">Never</option>
             <option value="daily">Daily</option>
             <option value="weekly">Weekly</option>
+            <option value="threeWeeks">Every 3 weeks</option>
             <option value="monthly">Monthly</option>
           </select>
         </label>
@@ -192,7 +197,12 @@ export function Tasks({ items, today }: { items: ReturnType<typeof tasksForDay>;
     const done = status === 'kept';
     return (
       <div key={e.id} class="taskRow" data-checked={done}>
-        <button class="tickTask" aria-label={e.text} aria-pressed={done} onClick={() => void toggleTask(e, today)}>
+        <button
+          class="tickTask"
+          aria-label={e.text}
+          aria-pressed={done}
+          onClick={() => void toggleTask(e, today)}
+        >
           <span class="tick">{done && <Check size={14} strokeWidth={3} />}</span>
           <span>{e.text}</span>
           {e.extra.repeat && e.extra.repeat !== 'none' ? (
@@ -219,7 +229,9 @@ export function Tasks({ items, today }: { items: ReturnType<typeof tasksForDay>;
           <ListChecks />
           Today’s list
         </h2>
-        <span aria-live="polite">{open.length ? open.length + ' left' : closed.length ? 'All done' : ''}</span>
+        <span aria-live="polite">
+          {open.length ? open.length + ' left' : closed.length ? 'All done' : ''}
+        </span>
       </div>
       {open.map(row)}
       {closed.length <= 1 ? (
