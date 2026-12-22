@@ -31,3 +31,11 @@ describe('hrefFor', () => {
     expect(hrefFor({ name: 'year' })).toBe('#/year');
   });
 });
+
+it('keeps preview dates separate from writable day routes', () => {
+  const path = '#/preview/2027-01-03';
+  expect(parseRoute(path)).toEqual({ name: 'preview', day: '2027-01-03' });
+  expect(hrefFor(parseRoute(path))).toBe(path);
+  for (const invalid of ['2027-02-29', '2026-12-31', '2027-01-02/extra'])
+    expect(parseRoute('#/preview/' + invalid)).toEqual({ name: 'today' });
+});

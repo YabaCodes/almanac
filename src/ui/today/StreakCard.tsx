@@ -1,3 +1,4 @@
+import {usePreview} from './preview';
 import { setStreakDay } from '../../data/repo';
 import { nextMilestone } from '../../domain/todayModel';
 import type { Habit } from '../../domain/types';
@@ -9,6 +10,7 @@ import type { Habit } from '../../domain/types';
 export function StreakCard({ habit, day, today, current, best }: {
   habit: Habit; day: string; today: boolean | null; current: number; best: number;
 }) {
+  const draft=usePreview();
   const goal = nextMilestone(current);
   const held = today === true;
   const slipped = today === false;
@@ -24,10 +26,10 @@ export function StreakCard({ habit, day, today, current, best }: {
         <div class="t-bar" aria-hidden="true"><span style={{ width: `${Math.min(100, (current / goal) * 100)}%` }} /></div>
       </div>
       <div class="t-streak-btns">
-        <button type="button" class="t-held" aria-pressed={held} onClick={() => void setStreakDay(habit.id, day, held ? null : true)}>
+        <button type="button" class="t-held" aria-pressed={held} onClick={() => draft?draft.set(habit.id,held?null:1):void setStreakDay(habit.id, day, held ? null : true)}>
           Held{held && <span aria-hidden="true"> ✓</span>}
         </button>
-        <button type="button" class="t-slipped" aria-pressed={slipped} onClick={() => void setStreakDay(habit.id, day, slipped ? null : false)}>
+        <button type="button" class="t-slipped" aria-pressed={slipped} onClick={() => draft?draft.set(habit.id,slipped?null:0):void setStreakDay(habit.id, day, slipped ? null : false)}>
           Slipped
         </button>
       </div>

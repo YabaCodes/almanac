@@ -1,3 +1,4 @@
+import {usePreview} from './preview';
 import { useRef, useState } from 'preact/hooks';
 import { createEntry } from '../../data/repo';
 import { formatDay } from '../../domain/day';
@@ -14,6 +15,7 @@ import { useDayLine, useEvening } from './DayLine';
 export function OneLineCard({ today, entry, past, rollover }: {
   today: string; entry: Entry | undefined; past: { day: string; text: string }[]; rollover: number;
 }) {
+  const draft=usePreview();
   const line = useDayLine(today, entry);
   const evening = useEvening(rollover);
   const [text, setText] = useState('');
@@ -23,6 +25,7 @@ export function OneLineCard({ today, entry, past, rollover }: {
   async function sort() {
     const parsed = parseQuickAdd(text, today);
     if (!parsed) { setHint(text.trim() === '' ? '' : 'Add a few words to save'); return; }
+    if(draft){setHint('Preview only · Nothing saved');return;}
     if (inFlight.current) return;
     inFlight.current = true;
     try {
@@ -42,7 +45,7 @@ export function OneLineCard({ today, entry, past, rollover }: {
     <section class="card t-card t-oneline" aria-label="Day line">
       <div class="t-row">
         <label class="kicker t-flat" for="dayline-input">One line about today</label>
-        <span class="t-mono-note">Auto-saves</span>
+        <span class="t-mono-note">{draft?'Preview only':'Auto-saves'}</span>
       </div>
       <input
         id="dayline-input" class="t-input"

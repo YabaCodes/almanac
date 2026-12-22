@@ -1,0 +1,137 @@
+.horizon .previewLink,
+.horizon .exitTrial,
+.previewBar,
+.trialNotice,
+.trialDate,
+.trialDate label,
+.trialDate button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.horizon .previewLink,
+.previewBar {
+  border: 1px solid color-mix(in srgb, var(--golden) 26%, transparent);
+  background: color-mix(in srgb, var(--golden) 7%, var(--surface));
+  color: var(--golden);
+  margin-bottom: var(--gap);
+  border-radius: 17px;
+}
+.horizon .previewLink {
+  min-height: 49px;
+  padding: 9px 17px;
+  font-size: 14px;
+  font-weight: 610;
+}
+.previewLink svg:last-child {
+  margin-left: auto;
+}
+.previewBar {
+  position: sticky;
+  top: env(safe-area-inset-top, 0px);
+  z-index: 5;
+  padding: 10px 16px;
+  gap: 20px;
+  font-size: 14px;
+  box-shadow: 0 5px 24px #1010180a;
+}
+.trialNotice {
+  margin-right: auto;
+}
+.trialNotice small {
+  display: block;
+  color: var(--muted);
+  margin-top: 3px;
+  font-size: 12px;
+  line-height: 1.35;
+}
+.trialNotice svg {
+  flex-shrink: 0;
+}
+.trialDate {
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--text);
+  justify-content: space-between;
+}
+.trialDate button,
+.trialDate label {
+  justify-content: center;
+  min-height: 44px;
+  min-width: 44px;
+  cursor: pointer;
+}
+.trialDate button {
+  border: 0;
+  background: transparent;
+  color: inherit;
+}
+.trialDate button:disabled {
+  opacity: 0.28;
+}
+.trialDate label {
+  position: relative;
+  min-width: 105px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: var(--muted);
+  text-underline-offset: 4px;
+}
+.trialDate input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+  min-width: 0;
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+}
+.trialDate input::-webkit-calendar-picker-indicator {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}
+.trialDate label:focus-within {
+  outline: 2px solid var(--golden);
+}
+.horizon .exitTrial {
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--text);
+  min-height: 44px;
+  font-size: 13px;
+}
+@media (max-width: 850px) {
+  .previewBar {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 5px 8px;
+    padding: 7px 12px 10px;
+  }
+  .trialDate {
+    grid-row: 2;
+    grid-column: 1/-1;
+  }
+  .trialNotice small {
+    font-size: 11px;
+  }
+  .trialNotice svg {
+    display: none;
+  }
+}
+.studio .previewLink {
+  display: inline-block;
+  margin: 0 0 16px;
+  color: var(--golden);
+  font-weight: 580;
+  font-size: 14px;
+}
+.mast .tools button:disabled,
+.horizon .taskRow .plain:disabled,
+.horizon .shortcuts button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}

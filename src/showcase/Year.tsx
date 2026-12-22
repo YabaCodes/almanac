@@ -16,7 +16,14 @@ import {
   NotebookPen,
 } from 'lucide-preact';
 import { listPlans, savePlan, toggleMilestone } from '../data/plans';
-import { allSchedules, entriesBetween, listHabits, listReviews, createEntry, updateEntry } from '../data/repo';
+import {
+  allSchedules,
+  entriesBetween,
+  listHabits,
+  listReviews,
+  createEntry,
+  updateEntry,
+} from '../data/repo';
 import { addDays, daysInYear, dayOfYear, weekday, formatDay } from '../domain/day';
 import { dayFraction } from '../domain/scoring';
 import { checkinFor, weekStartOf } from '../domain/review';
@@ -114,7 +121,10 @@ function Calendar({ today }: { today: string }) {
                       aria-label={hint}
                       title={hint}
                       aria-current={today === day ? 'date' : undefined}
-                      style={{ background: bg, gridColumn: i === 0 ? ((weekday(first) + 6) % 7) + 1 : undefined }}
+                      style={{
+                        background: bg,
+                        gridColumn: i === 0 ? ((weekday(first) + 6) % 7) + 1 : undefined,
+                      }}
                     />
                   );
                 })}
@@ -331,6 +341,11 @@ export function Year({ today }: { today: string }) {
     >
       {tab === 'Focus' ? (
         <>
+          {year === 2027 && (
+            <a class="previewLink" href="#/preview/2027-01-01">
+              Preview Today in 2027 →
+            </a>
+          )}
           <div class="split yearFocus">
             <div class="cosmos panel">
               <div class="barHead">
@@ -393,12 +408,17 @@ export function Year({ today }: { today: string }) {
                       key={p.id}
                       class={'planet tone' + i}
                       aria-pressed={active === p}
-                      style={{ left: 50 + 35.25 * Math.sin(angle) + '%', top: 50 - 35.25 * Math.cos(angle) + '%' }}
+                      style={{
+                        left: 50 + 35.25 * Math.sin(angle) + '%',
+                        top: 50 - 35.25 * Math.cos(angle) + '%',
+                      }}
                       onClick={() => {
                         select(p.id);
                         if (innerWidth <= 850)
                           requestAnimationFrame(() =>
-                            document.querySelector('.studio .pillarDetails')?.scrollIntoView({ block: 'center' }),
+                            document
+                              .querySelector('.studio .pillarDetails')
+                              ?.scrollIntoView({ block: 'center' }),
                           );
                       }}
                     >
@@ -457,7 +477,12 @@ export function Year({ today }: { today: string }) {
               onSubmit={async (e) => {
                 e.preventDefault();
                 if (draft?.trim()) {
-                  await savePlan({ id: intention?.id, kind: 'intention', title: draft.trim(), data: { year } });
+                  await savePlan({
+                    id: intention?.id,
+                    kind: 'intention',
+                    title: draft.trim(),
+                    data: { year },
+                  });
                   write(null);
                 }
               }}

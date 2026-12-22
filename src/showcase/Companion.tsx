@@ -1,3 +1,4 @@
+import { usePreview } from '../ui/today/preview';
 import { useState } from 'preact/hooks';
 import { addDays, dayOfYear, formatDay, weekday } from '../domain/day';
 import { weekStartOf } from '../domain/review';
@@ -47,9 +48,11 @@ export function DayMode({
   guide: Guide;
   today: string;
 }) {
+  const draft = usePreview();
   const { record, mode } = state;
   async function choose(next: string) {
     if (next === mode) return;
+    if (draft) return draft.choose(next);
     const extra = { period: 'routine', mode: next };
     if (record) await updateEntry(record.id, { extra });
     else await createEntry({ type: 'review', day: today, text: '', extra });
@@ -110,12 +113,13 @@ export function Shortcuts({
   checks: Entry[];
   due: Habit[];
 }) {
+  const draft = usePreview();
   const [busy, setBusy] = useState(false);
   const id = guide.workout;
   const workout =
     id && due.some((h) => h.id === id && h.kind === 'done') && valueOf(checks, id, today) === null;
   async function check() {
-    if (!id || busy) return;
+    if (!id || busy || draft) return;
     setBusy(true);
     try {
       if (await workoutFinished(today)) {
@@ -130,7 +134,7 @@ export function Shortcuts({
   }
   const read = guide.reading;
   const missed =
-    read && due.some((h) => h.id === read.id)
+    !draft && read && due.some((h) => h.id === read.id)
       ? Array.from({ length: Math.min(dayOfYear(today) - 1, 7) }, (_, i) => addDays(today, -1 - i))
           .reverse()
           .find((d) => !valueOf(checks, read.id, d))
@@ -142,7 +146,7 @@ export function Shortcuts({
           <a href="/strength-OS/" target="_blank" rel="noopener">
             Open Strength OS ↗
           </a>
-          <button disabled={busy} onClick={() => void check()}>
+          <button disabled={busy || !!draft} onClick={() => void check()}>
             Check today’s session
           </button>
         </div>
@@ -172,6 +176,7 @@ export function Flexible({
   edit: (h: Habit) => void;
   quiet: boolean;
 }) {
+  const draft = usePreview();
   const start = weekStartOf(today);
   if (!habits.length) return null;
   const row = (h: Habit) => {
@@ -192,7 +197,13 @@ export function Flexible({
       <button
         key={h.id}
         class="sideLog"
-        onClick={() => (toggle ? void setHabitValue(h.id, today, value ? null : 1) : edit(h))}
+        onClick={() =>
+          toggle
+            ? draft
+              ? draft.set(h.id, value ? null : 1)
+              : void setHabitValue(h.id, today, value ? null : 1)
+            : edit(h)
+        }
       >
         <span>
           {h.name}

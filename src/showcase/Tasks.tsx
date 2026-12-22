@@ -1,3 +1,4 @@
+import { usePreview } from '../ui/today/preview';
 import { useRef, useState } from 'preact/hooks';
 import { ArrowUp, Check, Ellipsis, ListChecks, Plus, Repeat2 } from 'lucide-preact';
 import {
@@ -64,6 +65,21 @@ async function toggleTask(e: Entry, today: string) {
         });
       }
     }
+  });
+}
+// Assume earlier occurrences have been handled. Advance recurring tasks without creating successors.
+export function projectTasks(entries: Entry[], day: string): Entry[] {
+  return entries.flatMap((e) => {
+    const c = commitmentOf(e);
+    if (!c || c.status !== 'open' || e.deletedAt) return [];
+    let dueDay = c.dueDay;
+    const repeat = String(e.extra.repeat || 'none');
+    if (dueDay < day) {
+      if (!['daily', 'weekly', 'threeWeeks', 'monthly'].includes(repeat)) return [];
+      dueDay = following(dueDay, addDays(day, -1), repeat, Number(e.extra.anchor ?? dueDay.slice(-2)));
+    }
+    if (typeof e.extra.until === 'string' && dueDay > e.extra.until) return [];
+    return [{ ...e, extra: { ...e.extra, dueDay } }];
   });
 }
 export function tasksForDay(entries: Entry[], day: string) {
@@ -162,6 +178,7 @@ function Editor({ entry, today, close }: { entry: Entry; today: string; close: (
 }
 
 export function Tasks({ items, today }: { items: ReturnType<typeof tasksForDay>; today: string }) {
+  const draft = usePreview();
   const { open, closed, later } = items;
   const [text, setText] = useState('');
   const [editing, edit] = useState<Entry | null>(null);
@@ -176,6 +193,11 @@ export function Tasks({ items, today }: { items: ReturnType<typeof tasksForDay>;
   );
   async function add() {
     if (!text.trim() || busy.current) return;
+    if (draft) {
+      draft.add(text.trim());
+      setText('');
+      return;
+    }
     busy.current = true;
     try {
       await createEntry({
@@ -201,7 +223,7 @@ export function Tasks({ items, today }: { items: ReturnType<typeof tasksForDay>;
           class="tickTask"
           aria-label={e.text}
           aria-pressed={done}
-          onClick={() => void toggleTask(e, today)}
+          onClick={() => (draft ? draft.task(e.id) : void toggleTask(e, today))}
         >
           <span class="tick">{done && <Check size={14} strokeWidth={3} />}</span>
           <span>{e.text}</span>
@@ -216,7 +238,7 @@ export function Tasks({ items, today }: { items: ReturnType<typeof tasksForDay>;
             </small>
           )}
         </button>
-        <button class="plain" aria-label={'Edit ' + e.text} onClick={() => edit(e)}>
+        <button disabled={!!draft} class="plain" aria-label={'Edit ' + e.text} onClick={() => edit(e)}>
           <Ellipsis size={19} />
         </button>
       </div>

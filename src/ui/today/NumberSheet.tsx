@@ -1,3 +1,4 @@
+import {usePreview} from './preview';
 import { useState } from 'preact/hooks';
 import { setHabitValue } from '../../data/repo';
 import type { Habit } from '../../domain/types';
@@ -5,14 +6,16 @@ import { Sheet } from '../common/Sheet';
 
 /** The form, mounted each time the sheet opens, so it starts from the stored value before anything is typed. */
 function NumberForm({ habit, day, value, onClose }: { habit: Habit; day: string; value: number | null; onClose: () => void }) {
+  const draft=usePreview();
   const [text, setText] = useState(value === null ? '' : String(value));
 
   async function save() {
     const t = text.trim();
     const n = Number(t);
-    if (t === '') await setHabitValue(habit.id, day, null);
-    else if (Number.isFinite(n) && n >= 0) await setHabitValue(habit.id, day, n);
-    else return;
+    if (!Number.isFinite(n) || n < 0) return;
+    const next=t==='' ? null : n;
+    if(draft) draft.set(habit.id,next);
+    else await setHabitValue(habit.id, day, next);
     onClose();
   }
 
@@ -28,7 +31,7 @@ function NumberForm({ habit, day, value, onClose }: { habit: Habit; day: string;
       </div>
       <div class="form-actions">
         <button type="button" class="btn btn-quiet" onClick={onClose}>Cancel</button>
-        <button type="submit" class="btn btn-primary">Save</button>
+        <button type="submit" class="btn btn-primary">{draft?'Try value':'Save'}</button>
       </div>
     </form>
   );

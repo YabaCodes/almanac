@@ -1,3 +1,4 @@
+import {usePreview} from './preview';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { createEntry, softDeleteEntry, undoDelete, updateEntry } from '../../data/repo';
 import { currentTz, localTime } from '../../domain/day';
@@ -28,6 +29,7 @@ export function useEvening(rollover: number): boolean {
  * Clearing it deletes the line, with Undo.
  */
 export function useDayLine(day: string, entry: Entry | undefined) {
+  const draft=usePreview();
   const saved = entry?.text ?? '';
   const [text, setText] = useState(saved);
   const focused = useRef(false);
@@ -49,6 +51,7 @@ export function useDayLine(day: string, entry: Entry | undefined) {
 
   /** Saves the typed text if it differs from what is stored. Writes run one after another, so a line never doubles. */
   function commit(): void {
+    if(draft)return;
     const next = typed.current.trim();
     if (next === written.current) return;
     written.current = next;

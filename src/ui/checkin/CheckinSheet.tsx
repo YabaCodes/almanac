@@ -1,3 +1,4 @@
+import {usePreview} from '../today/preview';
 import { useRef, useState } from 'preact/hooks';
 import { saveCheckin } from '../../data/repo';
 import { Sheet } from '../common/Sheet';
@@ -37,6 +38,7 @@ export function CheckinSheet({ open, day, current, onClose }: { open: boolean; d
 
 /** Mounted each time the sheet opens, so it starts from the day's saved check-in. */
 function CheckinForm({ day, current, onClose }: { day: string; current: Checkin; onClose: () => void }) {
+  const draft=usePreview();
   const [mood, setMood] = useState<number | null>(current?.mood ?? null);
   const [energy, setEnergy] = useState<number | null>(current?.energy ?? null);
   const [failed, setFailed] = useState(false);
@@ -44,6 +46,7 @@ function CheckinForm({ day, current, onClose }: { day: string; current: Checkin;
 
   async function save() {
     if (mood === null || energy === null || inFlight.current) return;
+    if(draft){draft.rate({mood,energy});onClose();return;}
     inFlight.current = true;
     try {
       await saveCheckin(day, { mood, energy });
@@ -63,7 +66,7 @@ function CheckinForm({ day, current, onClose }: { day: string; current: Checkin;
       {failed && <p class="field-error">Couldn't save. Try again.</p>}
       <div class="form-actions">
         <button type="button" class="btn btn-quiet" onClick={onClose}>Cancel</button>
-        <button type="submit" class="btn btn-primary" disabled={mood === null || energy === null}>Save</button>
+        <button type="submit" class="btn btn-primary" disabled={mood === null || energy === null}>{draft?'Try check-in':'Save'}</button>
       </div>
     </form>
   );

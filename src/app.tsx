@@ -20,7 +20,7 @@ import { DayNoteSheet } from './ui/obsidian/DayNoteSheet';
 import { planYear } from './domain/planYear';
 import { useTheme } from './ui/theme';
 
-const WIDE = new Set<Route['name']>(['today', 'year', 'atlas', 'goals']);
+const WIDE = new Set<Route['name']>(['today', 'preview', 'year', 'atlas', 'goals']);
 const KEY_TABS = modern
   ? ({ '1': 'today', '2': 'habits', '3': 'goals', '4': 'atlas', '5': 'year' } as const)
   : ({ '1': 'today', '2': 'year', '3': 'atlas', '4': 'goals' } as const);
@@ -54,7 +54,7 @@ function useDesktopKeys(openAdd: () => void) {
 interface Layout {
   Header: import('preact').ComponentType<Parameters<typeof Rail>[0]>;
   pages: Partial<Record<Route['name'], import('preact').ComponentType<{ today: string }>>>;
-  Today: import('preact').ComponentType<{ today: string }>;
+  Today: import('preact').ComponentType<{ today: string; preview?: boolean }>;
 }
 
 export function App({ layout }: { layout?: Layout } = {}) {
@@ -67,6 +67,7 @@ export function App({ layout }: { layout?: Layout } = {}) {
   const [capturing, setCapturing] = useState(false);
   const [noting, setNoting] = useState(false);
   const openAdd = useCallback(() => {
+    if (route.name === 'preview') return;
     if (layout && route.name === 'habits') requestAdd('habit');
     else if (layout && route.name === 'goals') requestAdd('goal');
     else if (layout && route.name === 'atlas') requestAdd('trip');
@@ -81,7 +82,9 @@ export function App({ layout }: { layout?: Layout } = {}) {
       <Page key={route.name} today={today} />
     ) : r.name === 'habits' ? (
       <HabitsScreen />
-    ) : r.name === 'today' ? (
+    ) : r.name === 'preview' && Today ? (
+      <Today key={'preview-'+r.day} today={r.day} preview />
+    ) : r.name === 'today' || r.name === 'preview' ? (
       Today ? (
         <Today key={today} today={today} />
       ) : (

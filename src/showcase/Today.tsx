@@ -1,3 +1,6 @@
+import { useDraft, PreviewContext, usePreview } from '../ui/today/preview';
+import { PreviewBar } from './Preview';
+import { Eye } from 'lucide-preact';
 import { DayMode, Flexible, guideFor, hint, routine, Shortcuts } from './Companion';
 import { commitmentMonth } from './shared';
 import { demo } from '../layout';
@@ -58,7 +61,7 @@ import { selectRings, valueOf } from '../ui/today/selection';
 import { EntryList } from '../ui/today/EntryList';
 import { EditEntrySheet } from '../ui/today/EditEntrySheet';
 import { fmt } from '../ui/today/format';
-import { Tasks, tasksForDay } from './Tasks';
+import { Tasks, tasksForDay, projectTasks } from './Tasks';
 import { Lake } from './Lake';
 
 export function Header({ route, year, onAdd, onNote }: Parameters<typeof Rail>[0]) {
@@ -91,7 +94,13 @@ export function Header({ route, year, onAdd, onNote }: Parameters<typeof Rail>[0
             <Smartphone />
           </button>
         )}
-        <button class="plain" title="Obsidian daily note" aria-label="Obsidian daily note" onClick={onNote}>
+        <button
+          disabled={route.name === 'preview'}
+          class="plain"
+          title="Obsidian daily note"
+          aria-label="Obsidian daily note"
+          onClick={onNote}
+        >
           <FileText />
         </button>
         <button
@@ -104,7 +113,7 @@ export function Header({ route, year, onAdd, onNote }: Parameters<typeof Rail>[0
         <a class="plain" aria-label="Settings" href="#/settings">
           <Settings />
         </a>
-        <button class="create" onClick={onAdd}>
+        <button disabled={route.name === 'preview'} class="create" onClick={onAdd}>
           <Plus size={18} />
           Add
         </button>
@@ -143,6 +152,7 @@ function Counter({
   water?: boolean;
   edit: () => void;
 }) {
+  const draft = usePreview();
   const goal = habit.target ?? 0;
   const fill = Math.min(1, value / (goal || (water ? 8 : 10000)));
   const step = water ? 1 : 1000;
@@ -193,11 +203,17 @@ function Counter({
         <button
           aria-label={'Subtract ' + step + ' from ' + habit.name}
           disabled={value <= 0}
-          onClick={() => void addToHabitValue(habit.id, day, -step)}
+          onClick={() =>
+            draft ? draft.set(habit.id, -step, true) : void addToHabitValue(habit.id, day, -step)
+          }
         >
           −
         </button>
-        <button onClick={() => void addToHabitValue(habit.id, day, step)}>
+        <button
+          onClick={() =>
+            draft ? draft.set(habit.id, step, true) : void addToHabitValue(habit.id, day, step)
+          }
+        >
           {water ? '+1 cup' : '+1,000'}
         </button>
       </div>
@@ -206,6 +222,7 @@ function Counter({
 }
 
 function Goals({ plans, today }: { plans: Plan[]; today: string }) {
+  const draft = usePreview();
   plans = plans.filter((p) => !p.data.year || p.data.year === Number(today.slice(0, 4)));
   const goals = plans.filter((p) => p.kind === 'progress' || p.kind === 'money').slice(0, 2);
   const recurring = plans.filter(
@@ -251,6 +268,7 @@ function Goals({ plans, today }: { plans: Plan[]; today: string }) {
                 aria-label={'Add ' + step + ' ' + currency + ' to ' + p.title}
                 title={'Add ' + step + ' ' + currency}
                 onClick={async () => {
+                  if (draft) return draft.update(p, { saved: saved + step });
                   await addToSaved(p.id, step);
                   showToast('Added ' + step + ' ' + currency, {
                     label: 'Undo',
@@ -272,7 +290,13 @@ function Goals({ plans, today }: { plans: Plan[]; today: string }) {
             key={p.id}
             class="tickTask"
             aria-pressed={checked}
-            onClick={() => void toggleCheck(p.id, key)}
+            onClick={() =>
+              draft
+                ? draft.update(p, {
+                    checks: { ...(p.data.checks as Record<string, boolean>), [key]: !checked },
+                  })
+                : void toggleCheck(p.id, key)
+            }
           >
             <span class="tick">{checked && <Check size={14} />}</span>
             <span>{p.title}</span>
@@ -284,7 +308,18 @@ function Goals({ plans, today }: { plans: Plan[]; today: string }) {
   );
 }
 
-export function Today({ today }: { today: string }) {
+export function Today({ today, preview = false }: { today: string; preview?: boolean }) {
+  const draft = useDraft(today);
+  return (
+    <PreviewContext.Provider value={preview ? draft : null}>
+      <TodayPage today={today} />
+    </PreviewContext.Provider>
+  );
+}
+
+function TodayPage({ today }: { today: string }) {
+  const draft = usePreview();
+  const preview = !!draft;
   const [rollover] = useSetting('rolloverHour', 4);
   const [theme] = useTheme();
   const [now, tick] = useState(() => (demo ? new Date(today + 'T18:15:00') : new Date()));
@@ -301,11 +336,11 @@ export function Today({ today }: { today: string }) {
   const [checking, setChecking] = useState(false);
   const [number, setNumber] = useState<Habit | null>(null);
   const [edit, setEdit] = useState<Entry | null>(null);
-  const data = useLiveQuery(async () => {
+  const source = useLiveQuery(async () => {
     const [habits, schedules, entries, plans, trips, tasks] = await Promise.all([
       listHabits(true),
       allSchedules(),
-      entriesBetween(addDays(today, -29), today),
+      preview ? [] : entriesBetween(addDays(today, -29), today),
       listPlans(),
       listTrips(),
       listCommitments(),
@@ -315,9 +350,19 @@ export function Today({ today }: { today: string }) {
       schedules,
       today,
     );
-    const checks = due.some((h) => h.kind === 'streak') ? await listHabitChecks() : [];
+    const checks = !preview && due.some((h) => h.kind === 'streak') ? await listHabitChecks() : [];
     return { habits, schedules, entries, plans, trips, tasks, due, checks };
-  }, [today]);
+  }, [today, preview]);
+  const data =
+    source && draft
+      ? {
+          ...source,
+          entries: draft.entries,
+          checks: draft.entries,
+          plans: draft.plans(source.plans),
+          tasks: draft.tasks(projectTasks(source.tasks, today)),
+        }
+      : source;
   const model = useMemo(
     () => data && todayModel({ today, now, rolloverHour: rollover, ...data }),
     [data, today, now, rollover],
@@ -325,12 +370,13 @@ export function Today({ today }: { today: string }) {
   if (!data || !model) return <p role="status">Opening today…</p>;
   const { entries, plans, tasks, due, schedules, trips, checks } = data;
   const current = entries.filter((e) => e.day === today);
-  const checkin = checkinFor(current, today);
+  const checkin = draft ? draft.checkin : checkinFor(current, today);
   const list = tasksForDay(tasks, today);
   const water = waterHabit(due),
     steps = stepsHabit(due);
   const guide = guideFor(plans, Number(today.slice(0, 4)));
   const state = routine(current, tripsOn(today, trips).length > 0);
+  if (draft?.mode === 'Normal' || draft?.mode === 'Busy' || draft?.mode === 'Travel') state.mode = draft.mode;
   const focused = data.habits.some((h) => !h.archivedAt && ruleOn(schedules, h.id, today).essential);
   const other = due.filter((h) => h !== water && h !== steps && h.kind !== 'streak');
   const ordinary = focused ? other.filter((h) => ruleOn(schedules, h.id, today).essential) : other;
@@ -348,6 +394,16 @@ export function Today({ today }: { today: string }) {
   const active = tripsOn(today, trips);
   return (
     <div class="horizon">
+      {preview ? (
+        <PreviewBar day={today} />
+      ) : (
+        !demo &&
+        year < 2027 && (
+          <a class="previewLink" href="#/preview/2027-01-01">
+            <Eye size={18} /> Preview 2027 <ChevronRight size={17} />
+          </a>
+        )
+      )}
       <section class="scene">
         <Lake light={theme === 'horizon-light'} />
         <div class="welcome">
@@ -450,7 +506,9 @@ export function Today({ today }: { today: string }) {
                           key={d}
                           title={formatDay(d, 'short')}
                           aria-label={'Open ' + formatDay(d, 'short')}
-                          href={'#/day/' + d}
+                          href={
+                            preview ? (d.startsWith('2027-') ? '#/preview/' + d : undefined) : '#/day/' + d
+                          }
                         >
                           {weekdayName(d)[0]}
                         </a>
@@ -480,7 +538,11 @@ export function Today({ today }: { today: string }) {
                     aria-pressed={done}
                     aria-label={numeric ? 'Edit ' + h.name : h.name}
                     onClick={() =>
-                      numeric ? setNumber(h) : void setHabitValue(h.id, today, done ? null : 1)
+                      numeric
+                        ? setNumber(h)
+                        : draft
+                          ? draft.set(h.id, done ? null : 1)
+                          : void setHabitValue(h.id, today, done ? null : 1)
                     }
                   >
                     <span class="habitName">

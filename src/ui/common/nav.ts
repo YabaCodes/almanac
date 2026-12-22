@@ -30,6 +30,7 @@ export function navItems(year: number): NavItem[] {
 export function activeTab(route: Route): 'today' | 'habits' | 'year' | 'atlas' | 'goals' | null {
   switch (route.name) {
     case 'today':
+    case 'preview':
     case 'day':
       return 'today';
     case 'year':
