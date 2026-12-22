@@ -20,7 +20,7 @@ export interface TodayInput {
   rolloverHour?: number;
 }
 
-export interface RhythmData { time: string; note: string; habitIds: string[]; checkin: boolean }
+export interface RhythmData { days?: number[]; year?: number; time: string; note: string; habitIds: string[]; checkin: boolean }
 export interface RhythmItem { plan: Plan; done: boolean; next: boolean }
 
 export interface TodayModel {
@@ -136,6 +136,16 @@ function daysBetween(a: string, b: string): number {
   return Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);
 }
 
+/** Settings and Today must agree about which blocks occur on each weekday. */
+export function rhythmFor(plans: Plan[], year: number, day: number, rolloverHour: number) {
+  return plans
+    .filter(p => (!p.data.year || p.data.year === year) &&
+      (!Array.isArray(p.data.days) || p.data.days.includes(day)))
+    .filter((p) => p.kind === 'rhythm' && livePlan(p) && isRhythm(p.data))
+    .map((plan) => ({ plan, data: plan.data as unknown as RhythmData }))
+    .sort((a, b) => dayMinutes(a.data.time, rolloverHour) - dayMinutes(b.data.time, rolloverHour) || bySort(a.plan, b.plan));
+}
+
 export function todayModel(input: TodayInput): TodayModel {
   const { today, now, habits, schedules, entries, plans, trips } = input;
   const rolloverHour = input.rolloverHour ?? 4;
@@ -148,15 +158,16 @@ export function todayModel(input: TodayInput): TodayModel {
 
   // Rhythm blocks in the order of the day; done when their habits that count today are done (and the check-in
   // saved, if they include it), or, with nothing to tick today, once their time has passed.
-  const dueById = new Map(pop.map((p) => [p.habit.id, p]));
+  // A linked routine can be due without contributing to the essentials score.
+  const dueById = new Map<string, {habit: Habit; done: boolean}>(pop.map(p => [p.habit.id,p]));
+  for (const habit of current) {
+    if (dueById.has(habit.id) || !isScheduled(ruleOn(schedules, habit.id, today), today)) continue;
+    const {goal,value} = habitDay(habit, entries, today);
+    dueById.set(habit.id, {habit,done:isDone(goal,value)});
+  }
   const checkedIn = checkinFor(entries, today) !== null;
   const nowMin = dayMinutes(localTime(now, currentTz()), rolloverHour);
-  const blocks = plans
-    .filter(p => (!p.data.year || p.data.year === Number(today.slice(0,4))) &&
-      (!Array.isArray(p.data.days) || p.data.days.includes(weekday(today))))
-    .filter((p) => p.kind === 'rhythm' && livePlan(p) && isRhythm(p.data))
-    .map((plan) => ({ plan, data: plan.data as unknown as RhythmData }))
-    .sort((a, b) => dayMinutes(a.data.time, rolloverHour) - dayMinutes(b.data.time, rolloverHour) || bySort(a.plan, b.plan));
+  const blocks = rhythmFor(plans, Number(today.slice(0,4)), weekday(today), rolloverHour);
   let firstOpen = -1;
   const rhythm: RhythmItem[] = blocks.map(({ plan, data }, i) => {
     const linked = data.habitIds.map((id) => dueById.get(id)).filter((p) => p !== undefined);

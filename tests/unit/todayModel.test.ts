@@ -331,3 +331,20 @@ describe('weekly targets', () => {
     }
   });
 });
+
+test('a linked weekday habit drives its block independently of essential progress', () => {
+  const habits = [habit('a',1),habit('b',2)];
+  const schedules = [sched('a',{type:'daily',essential:true}),
+    sched('b',{type:'weekdays',days:[1,2,3,4,5],goalId:'one'},'2027-01-01')];
+  const plans = [block('Start','07:00',['b'])];
+  plans[0].data.days = [1,2,3,4,5];
+  const before = todayModel(input({habits,schedules,plans}));
+  expect(before.rhythm[0].done).toBe(false);
+  const entries=[check('b',1)];
+  const after = todayModel(input({habits,schedules,plans,entries}));
+  expect(after.rhythm[0].done).toBe(true);
+  expect([after.total,after.done]).toEqual([1,0]);
+  expect(weeklyProgress(habits[1],schedules,entries,TODAY)).toMatchObject({count:1,target:5,goalId:'one'});
+  expect(weeklyProgress(habits[1],schedules,[],'2027-01-01')?.target).toBe(1);
+  expect(todayModel(input({today:'2027-01-09',habits,schedules,plans})).rhythm).toEqual([]);
+});

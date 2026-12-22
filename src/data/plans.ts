@@ -35,6 +35,8 @@ export function validatePlanData(kind: PlanKind, data: unknown): asserts data is
       if (!isNum(data.year) || !Number.isInteger(data.year)) bad('invalid year');
       break;
     case 'rhythm':
+      if (data.days !== undefined && (!Array.isArray(data.days) || !data.days.length ||
+        !data.days.every(n => Number.isInteger(n) && n >= 0 && n <= 6))) bad('choose valid weekdays');
       if (!isStr(data.time) || !TIME.test(data.time)) bad('time is not HH:MM');
       if (!isStr(data.note)) bad('note is not text');
       if (!Array.isArray(data.habitIds) || !data.habitIds.every(isStr)) bad('habitIds is not a list of ids');

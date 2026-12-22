@@ -76,3 +76,20 @@ test('Obsidian .md offers Copy, Download and (with share support) Share', async 
   const [download] = await Promise.all([page.waitForEvent('download'), sheet.getByRole('button', { name: 'Download .md' }).click()]);
   expect(download.suggestedFilename()).toMatch(/^\d{4}-\d{2}-\d{2}\.md$/);
 });
+
+test('Daily rhythm filters and edits individual weekdays', async ({ page }) => {
+  await page.goto('/almanac/#/settings');
+  await addBlock(page, {time:'11:00',title:'Workshop'});
+  await page.getByRole('button',{name:'Edit Workshop'}).click();
+  const sheet = page.getByRole('dialog');
+  for (const name of ['Mon','Tue','Wed','Thu','Fri','Sun']) {
+    await sheet.getByRole('button',{name,exact:true}).click();
+  }
+  await sheet.getByRole('button',{name:'Save',exact:true}).click();
+  await expect(sheet).toBeHidden();
+  const days=page.getByRole('group',{name:'View schedule by weekday'});
+  await days.getByRole('button',{name:'Tue'}).click();
+  await expect(page.getByTestId('rhythm-row')).toHaveCount(0);
+  await days.getByRole('button',{name:'Sat'}).click();
+  await expect(page.getByTestId('rhythm-row')).toContainText('Workshop');
+});

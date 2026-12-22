@@ -48,6 +48,7 @@ export function HabitForm({ habit, rule, onSave, onArchive }: Props) {
     if (sched === 'weekdays') {
       if (days.length === 0) next.days = 'Pick at least one weekday';
       newRule = { type: 'weekdays', days: [...days].sort() };
+      if (initialRule.type === 'weekdays' && initialRule.goalId) newRule.goalId = initialRule.goalId;
     } else if (sched === 'perWeek') {
       const n = Number(times);
       if (!Number.isInteger(n) || n < 1 || n > 6) next.times = 'Choose 1 to 6 times a week';

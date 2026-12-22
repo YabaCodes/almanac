@@ -21,3 +21,10 @@
 }
 .obs-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .obs-actions .btn { min-height: 44px; }
+
+.rhythm-caption { display:flex; align-items:center; justify-content:space-between; color:var(--muted); font-size:13px; }
+.rhythm-days { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:3px; background:var(--surface-2); border:1px solid var(--border); border-radius:15px; padding:3px; }
+.rhythm-days button { appearance:none; font:600 clamp(11px,3vw,13px)/1 var(--sans); min-height:42px; padding:0; border:0; background:transparent; color:var(--muted-on-2); border-radius:11px; cursor:pointer; }
+.rhythm-days button[aria-pressed="true"] { color:var(--on-gold-pill); background:var(--gold-pill); }
+.rhythm-repeat { color:var(--blue); font-size:12px; font-weight:550; margin:1px 0 2px; }
+.rhythm-row .rhythm-sub { line-height:1.4; }
