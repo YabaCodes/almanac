@@ -263,6 +263,59 @@ export function annualBudget(s, k) {
       categories(s, p).find((c) => c.id === k && c.active)?.defaultAmount || 0,
   );
 }
+// A budget line judged over the whole year: trips and one-off events with a
+// planned total, and purchases that accrue a twelfth each month.
+export const yearly = (c) => c.id in events || c.id in annual;
+// How far a line is past its limit, or 0. A yearly line is measured against
+// its yearly budget, so one large purchase is not an overrun in its month. A
+// line that draws on another's budget has no limit of its own.
+export function lineOver(s, m, c) {
+  if (yearly(c)) {
+    let limit = annualBudget(s, c.id);
+    return limit > 0 ? Math.max(0, annualSpent(s, c.id, m.p) - limit) : 0;
+  }
+  if (c.id in shares || !["cap", "fixed"].includes(c.ruleType)) return 0;
+  let over = (c.actual || 0) - (c.budgetAmount || 0);
+  return c.budgetAmount > 0 && over > 0.5 ? over : 0;
+}
+// A category group at a glance. Monthly lines are set against the month's
+// plan; yearly lines are totalled apart, so they cannot make the month read
+// as overspent.
+export function groupSummary(s, m, lines) {
+  const spent = (l) => (l.ruleType === "percentage" ? m.paid : l.actual || 0),
+    monthly = lines.filter((l) => !yearly(l));
+  return {
+    paid: sum(monthly, spent),
+    limit: sum(monthly, (l) => l.budgetAmount || 0),
+    extra: sum(lines.filter(yearly), spent),
+    over: sum(lines, (l) => lineOver(s, m, l)),
+    items: lines.filter((l) => lineOver(s, m, l) > 0).length,
+  };
+}
+// What is left for an expense's category once it is saved, as the words for
+// the confirmation: "Food · NT$3,570 left". Empty when it has no limit.
+export function leftAfter(s, when, cat) {
+  let m = calc(s, when),
+    key = cat in events ? cat : shares[cat] || cat,
+    c = m.lines.find((l) => l.id === key);
+  if (!c) return "";
+  let left;
+  if (yearly(c)) {
+    let limit = annualBudget(s, c.id);
+    if (!(limit > 0)) return "";
+    left = limit - annualSpent(s, c.id, m.p);
+  } else if (c.budgetAmount > 0 && ["cap", "fixed"].includes(c.ruleType))
+    left = c.budgetAmount - (c.actual || 0);
+  else return "";
+  const n = Math.abs(Math.round(left)).toLocaleString("en-US");
+  return (
+    c.name +
+    " · NT$" +
+    n +
+    (left < 0 ? " over" : " left") +
+    (yearly(c) ? " this year" : "")
+  );
+}
 // Keep accrued amounts for occasional purchases available at close.
 function accrued(s, p, current = true) {
   return sum(Object.keys(annual), (k) =>
@@ -578,12 +631,97 @@ export function weekSum(s, d, k) {
 export function essentials(d) {
   return ["am", ...(dayname(d) !== 1 ? ["work"] : []), "read", "pm", "sleep"];
 }
+// The day's plan is a list of rows in time order, each { time: "HH:MM", k }.
+// The row in progress is the last one that has started; -1 before the first.
+export function currentBlock(rows, hhmm) {
+  let at = -1;
+  rows.forEach((r, j) => {
+    if (r.time && r.time <= hhmm) at = j;
+  });
+  return at;
+}
+// Essentials whose time has passed without a tick. They stay on show until
+// done, so a missed morning habit is not lost when the day moves on.
+export function stillOpen(rows, keys, done, hhmm, skip) {
+  let at = currentBlock(rows, hhmm);
+  return rows
+    .filter(
+      (r, j) => j < at && keys.includes(r.k) && r.k !== skip && !done(r.k),
+    )
+    .map((r) => r.k)
+    .filter((k, j, all) => all.indexOf(k) === j);
+}
 export const setsOf = (s) =>
   s.items.flatMap((i) =>
     i.logs
       .filter((l) => l.done && l.kind !== "warmup")
       .map((l) => ({ ...l, ex: i.ex })),
   );
+// A goal measured by what was done: its next actions ticked off, and the
+// minutes logged on the habit that feeds it. `hand` is true only when there
+// is nothing to count, and the stored percentage is all there is.
+export function goalProgress(s, goal, track) {
+  let tasks = s.tasks.filter((t) => t.goal === goal.id && !t.meal),
+    done = tasks.filter((t) => t.done).length,
+    minutes = track
+      ? sum(Object.entries(s.checks), ([d, x]) =>
+          d >= START && d <= END ? Number(x?.[track]) || 0 : 0,
+        )
+      : 0;
+  return {
+    total: tasks.length,
+    done,
+    minutes,
+    pct: tasks.length ? Math.round((100 * done) / tasks.length) : null,
+    hand: !tasks.length && !minutes,
+  };
+}
+// The words for that measure, e.g. "2 of 5 actions · 6.5 h logged".
+export function goalLine(p, stored = 0) {
+  if (p.hand) return stored + "% · set by hand";
+  let hours = Math.round(p.minutes / 6) / 10;
+  return [
+    p.total ? p.done + " of " + p.total + " actions done" : "",
+    p.minutes ? hours + " h logged" : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+// Estimated one-rep max from one set (Epley). Sets past 20 reps say little
+// about strength, so they are left out.
+export const oneRep = (l) =>
+  l.weight > 0 && l.reps > 0 && l.reps <= 20 ? l.weight * (1 + l.reps / 30) : 0;
+// Strength over time for the lifts with a history: the best estimate from
+// each session, oldest first. Favourites lead, then the most-trained lifts.
+export function liftTrends(sessions, exercises, limit = 4) {
+  let by = new Map();
+  for (const w of sessions.slice().sort((a, b) => a.date.localeCompare(b.date))) {
+    let best = new Map();
+    for (const l of setsOf(w)) {
+      let v = l.ex.trackingType === "weight_reps" ? oneRep(l) : 0;
+      if (v) best.set(l.ex.id, Math.max(best.get(l.ex.id) || 0, v));
+    }
+    for (const [k, v] of best) {
+      if (!by.has(k)) by.set(k, []);
+      by.get(k).push({ date: w.date, v });
+    }
+  }
+  return exercises
+    .filter((e) => (by.get(e.id)?.length || 0) >= 2)
+    .map((ex) => {
+      let points = by.get(ex.id),
+        first = points[0].v,
+        last = points.at(-1).v;
+      return { ex, points, first, last, change: last - first };
+    })
+    .sort(
+      (a, b) =>
+        Number(!!b.ex.favorite) - Number(!!a.ex.favorite) ||
+        b.points.length - a.points.length ||
+        b.last - a.last,
+    )
+    .slice(0, limit);
+}
 // Working sets per muscle for sessions dated from..to, both inclusive. A set
 // counts once for its primary muscle and `secondary` for each secondary one.
 export function muscleVolume(sessions, muscles, from, to, secondary) {
