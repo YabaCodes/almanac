@@ -285,7 +285,7 @@ async function clearHolds(database: AlmanacDB): Promise<void> {
 let client: SupabaseClient | null | undefined;
 let realRemote: Remote | null = null;
 
-function getClient(): SupabaseClient | null {
+export function getClient(): SupabaseClient | null {
   if (client === undefined) {
     const url = import.meta.env.VITE_SUPABASE_URL as string | undefined;
     const key = import.meta.env.VITE_SUPABASE_KEY as string | undefined;

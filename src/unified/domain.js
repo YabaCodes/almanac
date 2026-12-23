@@ -1,0 +1,681 @@
+import {
+  shares,
+  utility,
+  schedule,
+  annual,
+  events,
+  planned,
+  predicted,
+  spendingKey,
+} from "./groups.js";
+
+import {
+  buildBudgetPlan,
+  aggregateExpenses,
+  budgetSummary,
+  calculateSweep,
+} from "./wealth/calc.js";
+import { flexPace } from "./wealth/pacing.js";
+export const id = () => crypto.randomUUID(),
+  sum = (ar, f = (x) => x) => ar.reduce((s, x) => s + f(x), 0),
+  pad = (n) => ("0" + n).slice(-2);
+export const iso = (d) =>
+    [d.getFullYear(), pad(d.getMonth() + 1), pad(d.getDate())].join("-"),
+  asDate = (s) => new Date(s + "T12:00:00"),
+  dayname = (d) => asDate(d).getDay(),
+  shift = (d, n) => {
+    let t = asDate(d);
+    t.setDate(t.getDate() + n);
+    return iso(t);
+  },
+  monday = (d) => shift(d, -((dayname(d) + 6) % 7)),
+  month = (d) => d.slice(0, 7);
+export const ordinal = (d) =>
+  Math.round(
+    (Date.parse(d) - Date.parse(d.slice(0, 4) + "-01-01")) / 86400000,
+  ) + 1;
+export const realday = () => {
+  let t = new Date();
+  if (t.getHours() < 4) t.setDate(t.getDate() - 1);
+  return iso(t);
+};
+export const actual = () => iso(new Date()),
+  stamp = (d, opts = { month: "short", day: "numeric" }) =>
+    asDate(d).toLocaleDateString("en-US", opts);
+export function categories(s, period) {
+  if (s.closed[period]?.categories) return s.closed[period].categories;
+  let amounts = s.budgets[period] || {};
+  return s.cats.map((c) => ({
+    ...c,
+    defaultAmount: amounts[c.id] ?? schedule(s, c, period),
+  }));
+}
+export const monthId = (y, j) => y + "-" + pad(j);
+export const earnType = (t) =>
+  ["Salary", "Bonus", "Other earned income"].includes(t);
+export function balances(s, until = "9999-12") {
+  let a = Object.fromEntries(s.accounts.map((x) => [x.id, x.value])),
+    tithe = 0,
+    reserve = 0,
+    saving = s.openSaved || 0,
+    held = 0,
+    unpaid = 0,
+    claim = 0,
+    buckets = { travel: 0, equipment: 0 };
+  for (let r of s.rows.filter((r) => month(r.date) <= until)) {
+    let v = r.amount,
+      from = r.from;
+    if (r.type === "income") {
+      a[from] += v;
+      tithe += r.tithe || 0;
+      saving += r.save || 0;
+      reserve += r.reserve || 0;
+    }
+    if (r.type === "expense") {
+      if (r.fund === "Company") continue;
+      if (from === "card") unpaid += v;
+      else a[from] -= v;
+      if (["Reimbursable", "Deposit"].includes(r.fund)) claim += v;
+      if (r.fund === "Personal" || !r.fund) {
+        if (r.legacyReserve) reserve -= r.legacyReserve;
+        if (r.bucket) buckets[r.bucket] = (buckets[r.bucket] || 0) - v;
+      }
+    }
+    if (r.type === "transfer") {
+      a[from] -= v;
+      if (r.to === "card") unpaid -= v;
+      else a[r.to] += v;
+    }
+    if (r.type === "tithe") {
+      a[from] -= v;
+      tithe -= v;
+    }
+    if (r.type === "adjust") a[from] += v;
+    if (r.type === "recover") {
+      claim -= v;
+      a[from] += v;
+    }
+    if (r.type === "allocate") {
+      if (r.to === "reserve") reserve += v;
+      else if (r.to === "saving") saving += v;
+      else buckets[r.to] = (buckets[r.to] || 0) + v;
+    }
+    if (r.type === "hold") held += v;
+  }
+  let cash = sum(Object.values(a)),
+    free =
+      cash -
+      unpaid -
+      reserve -
+      tithe -
+      saving -
+      sum(Object.values(buckets)) -
+      held;
+  return {
+    a,
+    cash,
+    free,
+    unpaid,
+    tithe,
+    reserve,
+    saving,
+    claim,
+    buckets,
+    net: cash - unpaid + claim + s.asset - tithe,
+  };
+}
+export const expBudget = (r) =>
+  r.type === "expense" && (!r.fund || r.fund === "Personal") && !r.bucket;
+export function calc(s, d) {
+  let p = month(d),
+    rows = s.rows.filter((r) => month(r.date) === p),
+    inc = rows.filter((r) => r.type === "income");
+  let earned = sum(inc, (r) => (earnType(r.cat) ? r.amount : 0)),
+    paid = sum(inc, (r) => r.tithe || 0),
+    salary = sum(inc, (r) => (r.cat === "Salary" ? r.amount : 0));
+  let cats = categories(s, p),
+    plan =
+      s.closed[p]?.plan ||
+      buildBudgetPlan({
+        income: s.prefs.salary,
+        categories: cats,
+        settings: s.prefs,
+      });
+  let booked = rows.filter(expBudget).flatMap((r) => [
+    ...(r.split
+      ? [
+          {
+            categoryId: shares[r.split.cat] || r.split.cat,
+            amount: r.split.amount,
+            budgetPeriodId: p,
+          },
+        ]
+      : []),
+    {
+      categoryId: spendingKey(s, r),
+      amount: r.amount - (r.split?.amount || 0),
+      budgetPeriodId: p,
+    },
+  ]);
+  let totals = aggregateExpenses(booked, p),
+    lines = budgetSummary({ planLines: plan.lines, expenseTotals: totals });
+  // A salary can round to a fractional tithe in the original calculator.
+  const rounding = Math.round(plan.tithe) - plan.tithe;
+  if (rounding) {
+    plan.tithe += rounding;
+    plan.immediateWealth -= rounding;
+    plan.assignedBeforeWealth += rounding;
+  }
+  let pace = flexPace({ id: p }, plan, totals, d);
+  let remaining = plan.caps - pace.capsSpent,
+    days = pace.ctx.days - Number(d.slice(-2)) + 1;
+  let sweep = calculateSweep({
+    budgetLines: plan.lines,
+    expenseTotals: totals,
+    includeFixedBills: true,
+  });
+  let bal = balances(s, p),
+    fixedDue = sum(
+      lines.filter((x) => x.ruleType === "fixed"),
+      (x) => Math.max(0, x.remaining),
+    );
+  let actualSaved =
+    sum(inc, (r) => r.save || 0) +
+    sum(
+      rows.filter((r) => r.type === "allocate" && r.to === "saving"),
+      (r) => r.amount,
+    );
+  return {
+    p,
+    days,
+    plan,
+    cats,
+    earned,
+    paid,
+    salary,
+    rows,
+    lines,
+    pace,
+    sweep,
+    remaining,
+    actualSaved,
+    bal,
+    fixedDue,
+    totals,
+    daily: Math.floor(Math.max(0, remaining) / days),
+  };
+}
+export function annualSpent(s, k, p = "2027-12") {
+  return sum(
+    s.rows.filter((r) => month(r.date) <= p && expBudget(r)),
+    (r) =>
+      (spendingKey(s, r) === k ? r.amount - (r.split?.amount || 0) : 0) +
+      ((shares[r.split?.cat] || r.split?.cat) === k ? r.split?.amount || 0 : 0),
+  );
+}
+export function annualBudget(s, k) {
+  if (k in events) return planned(s, k);
+  return sum(
+    Array.from({ length: 12 }, (_, i) => monthId("2027", i + 1)),
+    (p) =>
+      categories(s, p).find((c) => c.id === k && c.active)?.defaultAmount || 0,
+  );
+}
+// Keep accrued amounts for occasional purchases available at close.
+function accrued(s, p, current = true) {
+  return sum(Object.keys(annual), (k) =>
+    Math.max(
+      0,
+      sum(
+        Array.from({ length: +p.slice(5) }, (_, i) => monthId("2027", i + 1)),
+        (key) =>
+          (current && key === p) ||
+          s.rows.some(
+            (r) =>
+              month(r.date) === key && r.type === "income" && earnType(r.cat),
+          )
+            ? categories(s, key).find((c) => c.id === k && c.active)
+                ?.defaultAmount || 0
+            : 0,
+      ) - annualSpent(s, k, p),
+    ),
+  );
+}
+const unplanned = (m) =>
+  sum(
+    m.lines.filter((x) => x.ruleType === "expense_only"),
+    (x) => x.actual,
+  );
+const plannedCosts = (m) =>
+  sum(
+    m.lines.filter((x) =>
+      ["cap", "fixed", "buffer", "sinking_contribution"].includes(x.ruleType),
+    ),
+    (x) => Math.max(x.budgetAmount, x.actual),
+  );
+// Only real receipts can fund a recommendation. A later deposit can complete a partial pay.
+export function suggest(s, d, cat, amount) {
+  if (!earnType(cat)) return 0;
+  const m = calc(s, d),
+    net = amount - Math.round(amount / 10);
+  const required =
+    m.fixedDue +
+    sum(
+      m.lines.filter((x) => x.ruleType === "cap" && !(x.id in annual)),
+      (x) => Math.max(0, x.remaining),
+    ) +
+    accrued(s, m.p) +
+    m.plan.buffer +
+    m.plan.sinking;
+  const expenses =
+    unplanned(m) -
+    sum(
+      m.lines.filter((l) => l.id in events),
+      (l) => l.actual,
+    );
+  const funded =
+    m.earned - m.paid + net - m.actualSaved - plannedCosts(m) - expenses;
+  // A bonus is a funding source for annual commitments. Keep that money liquid.
+  const committed = sum(Object.keys(events), (k) =>
+    Math.max(0, predicted(s, k) - annualSpent(s, k, m.p)),
+  );
+  const bonus =
+    sum(
+      s.rows.filter(
+        (r) => month(r.date) <= m.p && r.type === "income" && r.cat === "Bonus",
+      ),
+      (r) => r.amount - r.tithe,
+    ) + (cat === "Bonus" ? net : 0);
+  const bonusMonth =
+    sum(
+      m.rows.filter((r) => r.type === "income" && r.cat === "Bonus"),
+      (r) => r.amount - r.tithe,
+    ) + (cat === "Bonus" ? net : 0);
+  const used = sum(Object.keys(events), (k) => annualSpent(s, k, m.p));
+  const hold = Math.min(committed, Math.max(0, bonus - used));
+  return Math.floor(
+    Math.max(
+      0,
+      Math.min(
+        net,
+        funded - Math.min(hold, bonusMonth),
+        m.bal.free + net - required - hold,
+      ),
+    ),
+  );
+}
+export function surplus(s, d, diff = 0) {
+  const m = calc(s, d),
+    prior = balances(s, monthId("2027", +m.p.slice(5) - 1));
+  const bonus = sum(
+    m.rows.filter((r) => r.type === "income" && r.cat === "Bonus"),
+    (r) => r.amount - r.tithe,
+  );
+  const committed = sum(Object.keys(events), (k) =>
+    Math.max(0, predicted(s, k) - annualSpent(s, k, m.p)),
+  );
+  const carry =
+    accrued(s, m.p) - accrued(s, monthId("2027", +m.p.slice(5) - 1), false);
+  return Math.max(
+    0,
+    Math.floor(
+      m.bal.free +
+        diff -
+        Math.max(0, prior.free) -
+        m.fixedDue -
+        Math.max(0, carry) -
+        Math.min(bonus, committed),
+    ),
+  );
+}
+export function outlook(s, d, extra = 0) {
+  const p = month(d),
+    start = +p.slice(5),
+    base = balances(s, monthId("2027", start - 1)).saving;
+  const priorSpending = sum(Object.keys(events), (k) =>
+    annualSpent(s, k, monthId("2027", start - 1)),
+  );
+  const retained = sum(
+    s.rows.filter(
+      (r) => month(r.date) < p && r.type === "income" && r.cat === "Bonus",
+    ),
+    (r) => Math.max(0, r.amount - r.tithe - (r.save || 0)),
+  );
+  const liquid = Math.min(
+    Math.max(0, balances(s, monthId("2027", start - 1)).free),
+    Math.max(0, retained - priorSpending),
+  );
+  let expected = base + liquid,
+    conservative = base,
+    max = base + liquid,
+    forecast = [];
+  const left = Object.fromEntries(
+    Object.keys(events).map((k) => [
+      k,
+      Math.max(0, predicted(s, k) - annualSpent(s, k)),
+    ]),
+  );
+  const annualOver = sum(Object.keys(annual), (k) =>
+    Math.max(0, annualSpent(s, k) - annualBudget(s, k)),
+  );
+  for (let j = start; j <= 12; j++) {
+    const key = monthId("2027", j),
+      m = calc(s, key + "-01");
+    const bonuses = sum(
+      m.rows.filter((r) => r.type === "income" && r.cat === "Bonus"),
+      (r) => r.amount,
+    );
+    const b = Math.max(0, (s.bonus[key] || 0) - bonuses);
+    const closed = !!s.closed[key];
+    const salary = m.salary || s.prefs.salary;
+    const other = m.earned - m.salary;
+    const costs =
+      plannedCosts(m) -
+      sum(
+        m.lines.filter((x) => x.id in annual),
+        (x) => Math.max(0, x.actual - x.budgetAmount),
+      ) +
+      unplanned(m);
+    const pay = salary - Math.round(salary / 10);
+    const gain = closed
+      ? m.actualSaved +
+        Math.max(
+          0,
+          Math.min(
+            m.bal.free,
+            bonuses -
+              sum(
+                m.rows.filter((r) => r.type === "income" && r.cat === "Bonus"),
+                (r) => r.tithe + (r.save || 0),
+              ),
+          ),
+        )
+      : pay -
+        costs +
+        other -
+        (m.paid -
+          sum(
+            m.rows.filter((r) => r.type === "income" && r.cat === "Salary"),
+            (r) => r.tithe,
+          )) +
+        b -
+        Math.round(b / 10);
+    const due = sum(
+      Object.keys(events).filter(
+        (k) => Math.max(start, s.prefs.rates.months[k]) === j,
+      ),
+      (k) => left[k],
+    );
+    const over = j === 12 ? annualOver : 0;
+    conservative += closed ? m.actualSaved : pay - costs;
+    expected += gain - due - over;
+    max +=
+      gain -
+      due -
+      over +
+      sum(
+        ["parents", "shop"].filter(
+          (k) => Math.max(start, s.prefs.rates.months[k]) === j,
+        ),
+        (k) => left[k],
+      );
+    forecast.push({ key, expected, max, bonus: b });
+  }
+  return { forecast, conservative, expected, max, after: expected - extra };
+}
+
+export function post(s, r) {
+  if (
+    s.closed[month(r.date)] ||
+    Object.keys(s.closed).some((k) => k >= month(r.date))
+  )
+    throw Error("Reopen the affected months first.");
+  if (
+    !Number.isSafeInteger(r.amount) ||
+    (!["adjust", "allocate"].includes(r.type) && r.amount <= 0)
+  )
+    throw Error("Use a positive, whole NT$ amount.");
+  if (
+    r.type === "income" &&
+    [r.save ?? 0, r.reserve ?? 0].some((v) => !Number.isSafeInteger(v) || v < 0)
+  )
+    throw Error("Invalid allocation.");
+  if (
+    r.split &&
+    (!Number.isSafeInteger(r.split.amount) ||
+      r.split.amount <= 0 ||
+      r.split.amount >= r.amount ||
+      r.split.cat === r.cat)
+  )
+    throw Error("Invalid category split.");
+  if (r.type === "income")
+    r.tithe = earnType(r.cat) ? Math.round(r.amount * 0.1) : 0;
+  if (r.type === "transfer" && r.from === r.to)
+    throw Error("Choose two different accounts.");
+  if (
+    r.type === "income" &&
+    (r.save || 0) + (r.reserve || 0) > r.amount - r.tithe
+  )
+    throw Error("Assigned funds exceed this deposit.");
+  if (r.type === "tithe" && r.amount > balances(s).tithe)
+    throw Error("Payment exceeds the tithe held.");
+  if (r.type === "transfer" && r.to === "card" && r.amount > balances(s).unpaid)
+    throw Error("Payment exceeds unsettled purchases.");
+  if (r.type === "recover" && r.amount > pending(s, r.parent))
+    throw Error("Settlement exceeds the outstanding amount.");
+  if (s.rows.some((x) => x.id === r.id)) throw Error("Already recorded.");
+  s.rows.push(r);
+  const b = balances(s);
+  if (
+    r.type === "allocate" &&
+    ((b.free < 0 && r.amount > 0) ||
+      Math.min(b.saving, b.reserve, ...Object.values(b.buckets)) < 0)
+  )
+    throw Error("Insufficient unrestricted or reserved funds.");
+}
+export function pending(s, k) {
+  let src = s.rows.find((r) => r.id === k);
+  return (
+    (src?.amount || 0) -
+    sum(
+      s.rows.filter((r) => r.parent === k),
+      (r) => r.amount,
+    )
+  );
+}
+export function definitions(payload, cats) {
+  let raw = payload?.data?.categories || payload?.categories;
+  if (!Array.isArray(raw) || !raw.length)
+    throw Error("Choose an exported Wealth OS JSON with categories.");
+  let out = [],
+    seen = new Set(cats.map((c) => c.name.trim().toLowerCase()));
+  for (let c of raw) {
+    let name = typeof c.name === "string" ? c.name.trim().slice(0, 80) : "";
+    if (
+      !name ||
+      seen.has(name.toLowerCase()) ||
+      c.hiddenFromManualEntry ||
+      ![
+        "fixed",
+        "cap",
+        "expense_only",
+        "buffer",
+        "sinking_contribution",
+      ].includes(c.ruleType)
+    )
+      continue;
+    out.push({
+      id: id(),
+      name,
+      defaultAmount: 0,
+      ruleType: c.ruleType,
+      group: String(c.group || "Imported"),
+      active: c.active !== false,
+      sort: 200 + out.length,
+    });
+    seen.add(name.toLowerCase());
+  }
+  return out;
+}
+export function trained(s, d) {
+  return s.sessions.some(
+    (x) =>
+      x.date === d &&
+      x.finished &&
+      x.items.some((i) => i.logs.some((l) => l.done && l.kind !== "warmup")),
+  );
+}
+export function value(s, d, k) {
+  let v = s.checks[d]?.[k] || 0;
+  return k === "work" && trained(s, d) ? 1 : v;
+}
+export function weekSum(s, d, k) {
+  let first = monday(d);
+  return sum(Array.from({ length: 7 }, (_, j) => value(s, shift(first, j), k)));
+}
+export function essentials(d) {
+  return ["am", ...(dayname(d) !== 1 ? ["work"] : []), "read", "pm", "sleep"];
+}
+export const setsOf = (s) =>
+  s.items.flatMap((i) =>
+    i.logs
+      .filter((l) => l.done && l.kind !== "warmup")
+      .map((l) => ({ ...l, ex: i.ex })),
+  );
+export function nextLoad(ex, logs, item) {
+  let vals = logs.filter((l) => l.done && l.kind !== "warmup");
+  if (!vals.length) return null;
+  let last = vals.at(-1),
+    assisted = ex.trackingType === "assisted_bodyweight",
+    w = +last.weight;
+  if (
+    vals.some((l) => l.flag || (l.rir !== "" && Number(l.rir) < 1)) ||
+    vals.length < item.sets ||
+    vals.some((l) => Number(l.reps) < item.max)
+  )
+    return w;
+  return Math.max(
+    0,
+    Math.round((w + ex.incrementKg * (assisted ? -1 : 1)) * 100) / 100,
+  );
+}
+export function tripFor(s, d) {
+  return s.trips.find((t) => t.start && t.end && t.start <= d && t.end >= d);
+}
+export function openDay(s, d) {
+  let t = tripFor(s, d);
+  return s.programs[t?.program ?? s.program]?.days.find(
+    (w) => w.weekday === dayname(d),
+  );
+}
+
+export function auditLedger(s) {
+  const ids = new Set(),
+    keys = s.accounts.map((a) => a.id),
+    seen = new Set();
+  for (const r of [...s.rows].sort((a, b) => a.date.localeCompare(b.date))) {
+    if (
+      typeof r.id !== "string" ||
+      ids.has(r.id) ||
+      !/^2027-\d\d-\d\d$/.test(r.date) ||
+      iso(asDate(r.date)) !== r.date
+    )
+      throw Error("Invalid or duplicate transaction.");
+    if (
+      !Number.isSafeInteger(r.amount) ||
+      r.amount === 0 ||
+      Math.abs(r.amount) > 1e10 ||
+      (r.amount < 0 && !["adjust", "allocate"].includes(r.type))
+    )
+      throw Error("Invalid amount.");
+    if (
+      !keys.includes(r.from) &&
+      !["allocate"].includes(r.type) &&
+      !(r.type === "expense" && r.from === "card")
+    )
+      throw Error("Invalid account.");
+    if (
+      r.type === "transfer" &&
+      (![...keys, "card"].includes(r.to) || r.from === r.to)
+    )
+      throw Error("Invalid transfer.");
+    if (
+      r.type === "allocate" &&
+      !["saving", "reserve", "travel", "equipment"].includes(r.to)
+    )
+      throw Error("Unknown reserve.");
+    if (
+      r.type === "income" &&
+      r.tithe !== (earnType(r.cat) ? Math.round(r.amount / 10) : 0)
+    )
+      throw Error("Tithe does not match earned income.");
+    if (
+      r.type === "recover" &&
+      (!seen.has(r.parent) || pending(s, r.parent) < 0)
+    )
+      throw Error("Check the original claim or deposit date.");
+    if (r.type === "expense" && ["Reimbursable", "Deposit"].includes(r.fund))
+      seen.add(r.id);
+    ids.add(r.id);
+  }
+  for (let p of new Set(s.rows.map((r) => month(r.date)))) {
+    let b = balances(s, p);
+    if (
+      [
+        b.unpaid,
+        b.saving,
+        b.tithe,
+        b.claim,
+        b.buckets.travel,
+        b.buckets.equipment,
+      ].some((n) => !Number.isFinite(n) || n < 0)
+    )
+      throw Error("This edit would create a negative reserve or liability.");
+  }
+}
+export function paidSummary(s, date) {
+  let a = calc(s, date),
+    e = a.lines.filter((l) => l.ruleType === "fixed" && l.budgetAmount);
+  return {
+    lines: e,
+    total: sum(e, (v) => v.budgetAmount),
+    open: e.filter((x) => x.remaining > 0),
+    due: sum(e, (x) => Math.max(0, x.remaining)),
+  };
+}
+export function contributions(s, d) {
+  let p = month(d);
+  return s.rows
+    .filter((r) => month(r.date) === p && r.type === "income")
+    .map((r) => ({
+      label: r.cat,
+      amount: r.amount,
+      tithe: r.tithe,
+      posted: r.date,
+    }));
+}
+export function recentProgress(s, w) {
+  const past = s.sessions
+    .filter((a) => a.date <= w.date && a.id !== w.id)
+    .flatMap(setsOf);
+  return w.items.flatMap((i) => {
+    let list = past.filter((l) => l.ex.id === i.ex.id),
+      logs = setsOf(w).filter((l) => l.ex.id === i.ex.id);
+    if (!list.length || !logs.length) return [];
+    let assisted = i.ex.trackingType === "assisted_bodyweight";
+    let best = (ls) =>
+      Math.max(...ls.map((l) => Number(l.weight) * (assisted ? -1 : 1)));
+    if (best(logs) > best(list))
+      return [
+        i.ex.name + " · " + (assisted ? "less assistance" : "new weight best"),
+      ];
+    if (
+      logs.some((l) => {
+        let at = list.filter((t) => +t.weight === +l.weight);
+        return at.length && +l.reps > Math.max(...at.map((t) => +t.reps));
+      })
+    )
+      return [i.ex.name + " · reps at load"];
+    return [];
+  });
+}

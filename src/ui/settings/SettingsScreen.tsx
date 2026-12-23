@@ -114,6 +114,7 @@ export function SettingsScreen() {
       <div class="screen-head"><h1>Settings</h1></div>
 
       <AccountSection />
+      <p><a href="?unified=1" style={{ color: "inherit" }}>Open unified Almanac</a></p>
 
       {!demo && <section class="card settings-section">
         <h2>Layout</h2>

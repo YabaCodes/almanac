@@ -22,7 +22,7 @@ async function mount() {
       'Could not load Almanac. Reconnect and reload. Your local records are still on this device.';
   }
 }
-void mount();
+
 registerServiceWorker(offerUpdate);
 
 // Sync, and supabase-js with it, loads only after the first render, when the main thread is free.
@@ -31,5 +31,36 @@ const startSync = () => {
     .then((m) => m.startAutoSync())
     .catch((err) => console.warn('Almanac sync unavailable', err));
 };
-if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(startSync, { timeout: 3000 });
-else setTimeout(startSync, 1000);
+async function boot() {
+  const search = new URLSearchParams(location.search);
+  const explicit = search.has('unified');
+  const original = search.has('original');
+  let cached = false;
+  try { cached = !!localStorage.getItem('almanac-auth'); } catch { /* denied storage */ }
+  if (!original && (explicit || cached)) {
+    // @ts-expect-error The lazy unified Preact surface is implemented in JSX.
+    const { launch } = await import('./unified/launch.jsx');
+    if (await launch(document.getElementById('app')!, explicit)) return;
+  }
+  const root = document.getElementById('app')!;
+  root.replaceChildren();
+  await mount();
+  if (!original && !cached) {
+    const { getClient } = await loadSync();
+    const client = getClient();
+    client?.auth.onAuthStateChange((event, session) => {
+      if (event !== 'SIGNED_IN' || !session) return;
+      setTimeout(async () => {
+        const { data } = await client.from('almanac_workspaces').select('revision')
+          .eq('user_id', session.user.id).maybeSingle();
+        if (data && (await client.auth.getSession()).data.session?.user.id === session.user.id)
+          location.replace(location.pathname + '?unified=1');
+      }, 0);
+    });
+  }
+  if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(startSync, { timeout: 3000 });
+  else setTimeout(startSync, 1000);
+}
+void boot().catch(() => {
+  document.getElementById('app')!.textContent = 'Almanac could not open. Reconnect and reload to try again.';
+});

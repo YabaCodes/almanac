@@ -1,4 +1,4 @@
-# Almanac — v0.5.3
+# Almanac — v1.0.0
 
 A personal offline-first iPhone PWA for habits, days and moments.
 
@@ -11,6 +11,12 @@ npm run check    # type check, unit tests, build, e2e, release check
 ```
 
 Local e2e without WebKit: `ALMANAC_E2E=chromium npm run check`.
+
+## Unified workspace
+
+An existing session opens the unified workspace when provisioned. Use `?unified=1` to sign in directly, or `?original=1` to open the earlier app. The earlier app and its database remain independent. The 2027 workspace covers Today, Train, Money, Goals and Life.
+
+Private workspace definitions and account data belong in Supabase. Never commit a plan snapshot, financial amounts, local export, exercise program or production session. Only the public project settings belong in the Pages build. A server-side operation provisions a row for an existing confirmed owner. The client has no insert or delete permission. Writes use an owner-scoped IndexedDB queue, a server revision and a unique change ID. The sync indicator opens Preferences. On a conflicting update, export the pending copy before choosing the saved account version.
 
 ## v0.4.0
 
