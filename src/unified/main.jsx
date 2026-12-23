@@ -70,7 +70,7 @@ import {
   Moon,
   Camera,
 } from "lucide-preact";
-import { scenery, anatomy, emblem, glass } from "./art.js";
+import { scenery, anatomy, heat, emblem, glass } from "./art.js";
 import { UpdateToast } from "../ui/common/UpdateToast";
 import { land } from "./land.ts";
 import {
@@ -101,6 +101,8 @@ import {
   weekSum,
   essentials,
   setsOf,
+  muscleVolume,
+  heatLevel,
   nextLoad,
   tripFor,
   openDay,
@@ -1810,7 +1812,8 @@ function Entry({ r }) {
     <>
       <h3>{nt(r.amount)}</h3>
       <p>
-        {r.date} · {s.accounts.find((a) => a.id === r.from)?.name || r.from} ·{" "}
+        {stamp(r.date)} ·{" "}
+        {s.accounts.find((a) => a.id === r.from)?.name || r.from} ·{" "}
         {r.note}
       </p>
       {r.trip && (
@@ -2395,7 +2398,7 @@ function Money() {
           {pendingRows.map((r) => (
             <Row
               title={r.detail || r.fund}
-              sub={r.date}
+              sub={stamp(r.date)}
               end={nt(pending(s, r.id))}
               click={() => open("Settle", Move, { parent: r.id })}
             />
@@ -2834,7 +2837,7 @@ function Exercise({ item }) {
       )}
       {h.reverse().map((w) => (
         <Row
-          title={w.date}
+          title={stamp(w.date)}
           sub={setsOf(w)
             .filter((l) => l.ex.id === item.id)
             .map((l) => l.weight + " kg × " + l.reps)
@@ -2900,6 +2903,100 @@ function PlanEdit() {
     </Form>
   );
 }
+// Training volume drawn on the body: each muscle is shaded by its working
+// sets in the chosen period, against the most-worked muscle of that period.
+function MuscleMap() {
+  const { s, date } = use(),
+    [weeks, W] = useS(1),
+    first = monday(date),
+    to = shift(first, 6),
+    from = weeks ? shift(first, -7 * (weeks - 1)) : "0000-00-00",
+    vol = muscleVolume(
+      s.sessions,
+      bundle.muscles,
+      from,
+      to,
+      s.prefs.secondary,
+    ),
+    max = Math.max(0, ...vol.map((v) => v.count)),
+    levels = Object.fromEntries(
+      vol.map((v) => [v.id, heatLevel(v.count, max)]),
+    ),
+    trained = vol.filter((v) => v.count > 0).sort((a, b) => b.count - a.count),
+    rest = vol.filter((v) => !(v.count > 0)),
+    sets = sum(
+      s.sessions.filter((t) => t.date >= from && t.date <= to),
+      (t) => setsOf(t).length,
+    ),
+    tidy = (x) => Math.round(x * 10) / 10;
+  return (
+    <section class="darkpanel musclemap">
+      <div class="maphead">
+        <div class="kicker">
+          Muscle map · {weeks ? stamp(from) + " – " + stamp(to) : "All time"}
+        </div>
+        <h2>
+          {sets} working {sets === 1 ? "set" : "sets"}
+        </h2>
+        <p>
+          {trained.length} of {vol.length} muscle groups trained
+        </p>
+        <Chips
+          v={weeks}
+          set={W}
+          opts={[
+            [1, "This week"],
+            [4, "4 weeks"],
+            [0, "All time"],
+          ]}
+        />
+      </div>
+      <div class="mapfig">
+        <div dangerouslySetInnerHTML={{ __html: anatomy([], levels) }} />
+        <div class="heatkey" aria-hidden="true">
+          Fewer sets
+          {heat.slice(1).map((c) => (
+            <i style={{ background: c }} />
+          ))}
+          More
+        </div>
+      </div>
+      <div class="maplist">
+        {trained.length ? (
+          <div class="musclerows">
+            {trained.map((v) => (
+              <div>
+                <span>{v.name}</span>
+                <u>
+                  <i
+                    style={{
+                      width: (v.count / max) * 100 + "%",
+                      background: heat[levels[v.id]],
+                    }}
+                  />
+                </u>
+                <b>{tidy(v.count)}</b>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p class="quiet">No working sets logged in this period.</p>
+        )}
+        {trained.length > 0 && rest.length > 0 && (
+          <p class="quiet">
+            Not trained: {rest.map((v) => v.name).join(", ")}
+          </p>
+        )}
+        {trained.length > 0 && s.prefs.secondary !== 1 && (
+          <small>
+            A set counts once for its main muscle and {s.prefs.secondary} for
+            each supporting muscle.
+          </small>
+        )}
+      </div>
+    </section>
+  );
+}
 function Train() {
   let env = use(),
     { s, date, sub, open, go, edit } = env,
@@ -2912,16 +3009,13 @@ function Train() {
     all = week.flatMap(setsOf),
     finished = hist.find((a) => a.date === d),
     list = p?.items.map((i) => s.ex.find((e) => e.id === i.exerciseId)) || [];
-  let vol = bundle.muscles.map((m) => ({
-    ...m,
-    count: sum(all, (l) =>
-      l.ex.primaryMuscle === m.id
-        ? 1
-        : l.ex.secondaryMuscles.includes(m.id)
-          ? s.prefs.secondary
-          : 0,
-    ),
-  }));
+  let vol = muscleVolume(
+    s.sessions,
+    bundle.muscles,
+    first,
+    shift(first, 6),
+    s.prefs.secondary,
+  );
   let trainStats = (
     <Box>
       <Heading title="This week" />
@@ -2962,7 +3056,9 @@ function Train() {
   );
   if (sub === "Progress")
     return (
-      <div class="cols">
+      <>
+        <MuscleMap />
+        <div class="cols">
         <div class="stack">
           {history}
           <Box>
@@ -2980,7 +3076,8 @@ function Train() {
           </Box>
         </div>
         {trainStats}
-      </div>
+        </div>
+      </>
     );
   if (sub === "Library")
     return (
@@ -3430,7 +3527,7 @@ function Tasks({ all = false, goal }) {
           <div class="spread">
             <Row
               title={t.title}
-              sub={t.date || "Inbox"}
+              sub={t.date ? stamp(t.date) : "Inbox"}
               end={<Mark on={t.done} />}
               click={() => finish(t)}
             />
@@ -4283,7 +4380,10 @@ function Atlas() {
             [219, 76],
             [81, 46],
             [301, 60],
-          ].map(([x, y], i) => (
+          ].map(([x, y], i) =>
+            // The map has four fixed places; a workspace with fewer trips
+            // simply leaves the rest of them empty.
+            !s.trips[i] ? null : (
             <g>
               <path
                 d={
@@ -4313,12 +4413,18 @@ function Atlas() {
                 fill={s.trips[i].visited ? "#095a50" : "#b96235"}
               />
             </g>
-          ))}
+            ),
+          )}
         </svg>
-        <small>
-          Home　 /　{" "}
-          {s.trips.slice(0, 3).filter((t) => t.visited).length} of 3 planned
-          countries visited
+        <small class="atlaskey">
+          <i style="background:#095a50" />
+          Visited
+          <i style="background:#b96235" />
+          Planned
+          <span>
+            {s.trips.slice(0, 3).filter((t) => t.visited).length} of 3 planned
+            countries visited
+          </span>
         </small>
       </Box>
       <Heading title="Journeys & plans" />
@@ -4330,7 +4436,7 @@ function Atlas() {
             </div>
             <div class="legendary">
               <div class="kicker">
-                {t.start ? t.start + " – " + t.end : t.window}
+                {t.start ? stamp(t.start) + " – " + stamp(t.end) : t.window}
               </div>
               <h3>{t.name}</h3>
               <small>

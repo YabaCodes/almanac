@@ -542,6 +542,32 @@ export const setsOf = (s) =>
       .filter((l) => l.done && l.kind !== "warmup")
       .map((l) => ({ ...l, ex: i.ex })),
   );
+// Working sets per muscle for sessions dated from..to, both inclusive. A set
+// counts once for its primary muscle and `secondary` for each secondary one.
+export function muscleVolume(sessions, muscles, from, to, secondary) {
+  let sets = sessions
+    .filter((t) => t.date >= from && t.date <= to)
+    .flatMap(setsOf);
+  return muscles.map((m) => ({
+    ...m,
+    count: sum(sets, (l) =>
+      l.ex.primaryMuscle === m.id
+        ? 1
+        : l.ex.secondaryMuscles.includes(m.id)
+          ? secondary
+          : 0,
+    ),
+  }));
+}
+// Where a muscle sits against the most-worked one: 0 untrained, then 1 to 3.
+export const heatLevel = (count, max) =>
+  !(count > 0) || !(max > 0)
+    ? 0
+    : count >= max * 0.75
+      ? 3
+      : count >= max * 0.4
+        ? 2
+        : 1;
 export function nextLoad(ex, logs, item) {
   let vals = logs.filter((l) => l.done && l.kind !== "warmup");
   if (!vals.length) return null;
