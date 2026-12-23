@@ -12,6 +12,17 @@ export function offerUpdate(apply: () => void): void {
   for (const l of [...listeners]) l(pending);
 }
 
+/** The waiting update's `apply`, or null when this copy is the newest one loaded. For screens that show their own control. */
+export function useUpdate(): (() => void) | null {
+  const [offer, setOffer] = useState<Pending | null>(pending);
+  useEffect(() => {
+    listeners.add(setOffer);
+    setOffer(pending);
+    return () => { listeners.delete(setOffer); };
+  }, []);
+  return offer ? offer.fn : null;
+}
+
 /** Stays until tapped: an update the user hasn't chosen yet must not vanish after 5 seconds. */
 export function UpdateToast() {
   const [offer, setOffer] = useState<Pending | null>(pending);

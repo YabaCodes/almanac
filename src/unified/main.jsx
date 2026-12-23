@@ -71,7 +71,9 @@ import {
   Camera,
 } from "lucide-preact";
 import { scenery, anatomy, heat, emblem, glass } from "./art.js";
-import { UpdateToast } from "../ui/common/UpdateToast";
+import { UpdateToast, useUpdate } from "../ui/common/UpdateToast";
+import { checkForUpdate } from "../pwa/register";
+import { APP_VERSION, BUILD } from "../version";
 import { land } from "./land.ts";
 import { holidays, holiday } from "./holidays.js";
 import {
@@ -2818,11 +2820,20 @@ function Counter({ end }) {
     </b>
   );
 }
+// A list that takes over a sheet starts at its top, wherever the sheet was.
+// Kept outside the component so it runs once, when the list appears, and not
+// again on every keystroke in its search box.
+const toTop = (el) => {
+  if (!el) return;
+  for (let n = el; n; n = n.parentElement)
+    if (n.scrollTop > 0) n.scrollTop = 0;
+};
 function Session() {
   let { s, edit, close, commit, tell, open } = use(),
     w = s.active,
     [more, Z] = useS(-1),
     [swap, W] = useS(false),
+    [adding, AD] = useS(false),
     [q, Q] = useS(""),
     [summary, H] = useS(false);
   if (!w) return null;
@@ -2904,9 +2915,59 @@ function Session() {
         <B onClick={() => H(false)}>Keep training</B>
       </>
     );
+  if (adding)
+    return (
+      <>
+        <span ref={toTop} />
+        <Field label="Add to this session" v={q} set={Q} />
+        <B
+          onClick={() => {
+            AD(false);
+            Q("");
+          }}
+        >
+          Back to workout
+        </B>
+        {s.ex
+          .filter(
+            (z) =>
+              !w.items.some((i) => i.ex.id === z.id) &&
+              [z.name, z.primaryMuscle, z.equipment]
+                .join(" ")
+                .toLowerCase()
+                .includes(q.toLowerCase()),
+          )
+          .map((z) => (
+            <Row
+              title={z.name}
+              sub={z.primaryMuscle + " · " + z.equipment}
+              click={() => {
+                // An extra for this session only; the program is unchanged.
+                apply((a, i, x) => {
+                  a.items.push(
+                    buildItem(x, {
+                      exerciseId: z.id,
+                      sets: 3,
+                      rest: z.defaultRest,
+                      min: z.defaultMin,
+                      max: z.defaultMax,
+                      added: true,
+                    }),
+                  );
+                  a.index = a.items.length - 1;
+                });
+                Z(-1);
+                AD(false);
+                Q("");
+              }}
+            />
+          ))}
+      </>
+    );
   if (swap)
     return (
       <>
+        <span ref={toTop} />
         <Field label="Substitute for this session" v={q} set={Q} />
         <B onClick={() => W(false)}>Keep {e.name}</B>
         {s.ex
@@ -3042,10 +3103,26 @@ function Session() {
               {!logs.some((l) => l.done) && (
                 <B onClick={() => W(true)}>Replace</B>
               )}
+              {it.added && !logs.some((l) => l.done) && (
+                <B
+                  onClick={() => {
+                    Z(-1);
+                    apply((a) => {
+                      a.items.splice(a.index, 1);
+                      a.index = Math.max(0, a.index - 1);
+                    });
+                  }}
+                >
+                  Remove
+                </B>
+              )}
             </div>
           </Box>
         ),
       )}
+      <Btn cls="textlink addex" onClick={() => AD(true)}>
+        + Add exercise
+      </Btn>
       <Big disabled={!any} onClick={() => H(true)}>
         Finish workout
       </Big>
@@ -3063,31 +3140,135 @@ function Session() {
     </div>
   );
 }
-function Measure() {
-  let { s, date, commit } = use(),
-    [kg, K] = useS(""),
-    [waist, W] = useS(""),
-    [fat, F] = useS("");
-  return (
-    <Form
-      submit={() =>
-        commit((x) => {
-          x.measures = x.measures
-            .filter((m) => m.date !== date)
-            .concat({ date, kg, waist, fat });
-        })
+// What a check-in may hold, and the range each value must sit in.
+const bodyFields = [
+  ["kg", "Weight", "kg", 20, 400],
+  ["waist", "Waist", "cm", 30, 250],
+  ["fat", "Body fat", "%", 2, 70],
+];
+const bodyText = (m) =>
+  bodyFields
+    .filter(([k]) => m[k] !== "" && m[k] != null)
+    .map(([k, , unit]) => m[k] + (unit === "%" ? "%" : " " + unit))
+    .join(" · ");
+// Body progress with its entry boxes on the card: the selected day's
+// check-in, the change since the one before, and the history.
+function BodyCard() {
+  const { s, date, edit } = use(),
+    list = s.measures.slice().sort((a, b) => a.date.localeCompare(b.date)),
+    mine = list.find((m) => m.date === date),
+    before = (k) =>
+      list.filter((m) => m.date < date && m[k] !== "" && m[k] != null).pop(),
+    blank = () => ({
+      kg: mine?.kg ?? "",
+      waist: mine?.waist ?? "",
+      fat: mine?.fat ?? "",
+    }),
+    [v, V] = useS(blank),
+    [all, A] = useS(false),
+    [msg, M] = useS("");
+  // Another day, or a check-in arriving from another device, shows its own.
+  useEffect(() => {
+    V(blank());
+    M("");
+  }, [date, mine?.kg, mine?.waist, mine?.fat]);
+  const changed = bodyFields.some(
+    ([k]) => String(v[k] ?? "") !== String(mine?.[k] ?? ""),
+  );
+  const save = (e) => {
+    e.preventDefault();
+    const next = {};
+    for (const [k, name, , min, max] of bodyFields) {
+      const text = String(v[k] ?? "").trim();
+      if (text === "") {
+        next[k] = "";
+        continue;
       }
-    >
-      <Amount label="Weight · kg" v={kg} set={K} step=".1" />
-      <Amount label="Waist · cm" v={waist} set={W} step=".1" />
-      <Amount
-        label="Body fat % · optional"
-        v={fat}
-        set={F}
-        required={false}
-        step=".1"
-      />
-    </Form>
+      const n = +text;
+      if (!Number.isFinite(n) || n < min || n > max)
+        return M(name + " should be between " + min + " and " + max + ".");
+      next[k] = String(Math.round(n * 10) / 10);
+    }
+    if (!bodyFields.some(([k]) => next[k] !== ""))
+      return M("Enter at least one measurement.");
+    M("");
+    edit((x) => {
+      x.measures = x.measures
+        .filter((m) => m.date !== date)
+        .concat({ date, ...next });
+    }, "Check-in saved");
+  };
+  const shown = list.slice().reverse();
+  return (
+    <Box cls="body">
+      <Heading title="Body progress" />
+      <small>
+        {mine ? "Check-in on " : "New check-in for "}
+        {stamp(date, { weekday: "short", month: "short", day: "numeric" })}
+      </small>
+      <form onSubmit={save} noValidate>
+        <div class="bodygrid">
+          {bodyFields.map(([k, name, unit]) => {
+            const last = before(k),
+              now = v[k] === "" ? NaN : +v[k],
+              d = last && Number.isFinite(now) ? now - +last[k] : null;
+            return (
+              <label>
+                <span>
+                  {name} <i>{unit}</i>
+                </span>
+                <input
+                  type="number"
+                  step="any"
+                  inputMode="decimal"
+                  aria-label={name + " in " + unit}
+                  placeholder="–"
+                  value={v[k]}
+                  onInput={(e) => V({ ...v, [k]: e.currentTarget.value })}
+                />
+                <small>
+                  {!last
+                    ? "First entry"
+                    : d == null
+                      ? "Last " + last[k]
+                      : d === 0
+                        ? "No change"
+                        : (d > 0 ? "+" : "−") +
+                          Math.abs(Math.round(d * 10) / 10) +
+                          " since " +
+                          stamp(last.date)}
+                </small>
+              </label>
+            );
+          })}
+        </div>
+        {msg && <p class="formmsg">{msg}</p>}
+        <Btn submit cls="solid" disabled={!changed}>
+          {mine ? (changed ? "Update check-in" : "Saved") : "Save check-in"}
+        </Btn>
+      </form>
+      {shown.length > 0 && (
+        <>
+          <small>History</small>
+          {shown.slice(0, all ? undefined : 4).map((m) => (
+            <Row
+              cls={m.date === date ? "chosen" : ""}
+              title={stamp(m.date, {
+                month: "short",
+                day: "numeric",
+                year: "numeric",
+              })}
+              end={bodyText(m)}
+            />
+          ))}
+          {shown.length > 4 && (
+            <B onClick={() => A(!all)}>
+              {all ? "Show fewer" : "Show all " + shown.length}
+            </B>
+          )}
+        </>
+      )}
+    </Box>
   );
 }
 function Exercise({ item }) {
@@ -3345,27 +3526,10 @@ function Train() {
     return (
       <>
         <MuscleMap />
+        <BodyCard />
         <div class="cols">
-        <div class="stack">
-          {history}
-          <Box>
-            <Heading
-              title="Body progress"
-              action={() => open("Check-in", Measure)}
-              label="Log"
-            />
-            {s.measures
-              .slice()
-              .sort((a, b) => a.date.localeCompare(b.date))
-              .map((m) => (
-              <Row
-                title={stamp(m.date)}
-                end={m.kg + " kg · " + m.waist + " cm"}
-              />
-            ))}
-          </Box>
-        </div>
-        {trainStats}
+          <div class="stack">{history}</div>
+          {trainStats}
         </div>
       </>
     );
@@ -4676,12 +4840,18 @@ function Trip({ tid }) {
           v={t.budget ?? planned(s, t.purpose)}
           set={(v) => T({ ...t, budget: +v })}
         />
-        <small>Training plan</small>
-        <Chips
-          opts={s.programs.map((a, j) => [j, a.name])}
-          v={t.program ?? s.program}
-          set={(v) => T({ ...t, program: v })}
-        />
+        {s.programs.length > 1 && (
+          // Only a choice when there is more than one program: the one
+          // picked here replaces the usual plan on the days of this trip.
+          <>
+            <small>Training plan during this trip</small>
+            <Chips
+              opts={s.programs.map((a, j) => [j, a.name])}
+              v={t.program ?? s.program}
+              set={(v) => T({ ...t, program: v })}
+            />
+          </>
+        )}
         <Row
           title="Visited"
           click={() => T({ ...t, visited: !t.visited })}
@@ -5140,6 +5310,58 @@ function SettingsView() {
         title="Sign out"
         click={() => workspace.signOut().catch((e) => tell(e.message))}
       />
+      <About />
+    </>
+  );
+}
+// Which copy of the app is running, and a way to fetch a newer one.
+function About() {
+  const { tell } = use(),
+    apply = useUpdate(),
+    [busy, B_] = useS(false);
+  const built =
+    BUILD &&
+    new Date(BUILD.at).toLocaleString("en-US", {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  return (
+    <>
+      <small>About</small>
+      <Row
+        cls="about"
+        title={"Tessera " + APP_VERSION}
+        sub={
+          built
+            ? "Built " + built + (BUILD.sha ? " · " + BUILD.sha : "")
+            : "Development copy"
+        }
+      />
+      {apply ? (
+        <Big onClick={apply}>Update ready · Install now</Big>
+      ) : (
+        <B
+          disabled={busy}
+          onClick={() => {
+            B_(true);
+            checkForUpdate()
+              .then((found) =>
+                tell(
+                  found
+                    ? "New version found. It will be ready in a moment."
+                    : "You have the latest version.",
+                ),
+              )
+              .catch(() => tell("Couldn’t check. Are you online?"))
+              .finally(() => B_(false));
+          }}
+        >
+          {busy ? "Checking…" : "Check for update"}
+        </B>
+      )}
     </>
   );
 }
