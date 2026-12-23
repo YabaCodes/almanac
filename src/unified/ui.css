@@ -730,9 +730,6 @@ body:has(dialog[open]) {
   background: var(--mint);
   outline: 1.5px solid var(--sea);
 }
-#almanac27 .pickGroup:active {
-  transform: scale(0.96);
-}
 #almanac27
   :is(
     .ledgerTitle,

@@ -34,6 +34,15 @@ export const ordinal = (d) =>
   Math.round(
     (Date.parse(d) - Date.parse(d.slice(0, 4) + "-01-01")) / 86400000,
   ) + 1;
+// The plan is the year 2027. The weeks before it are a run-in: the app shows
+// the real day and takes daily entries (habits, water, tasks, training) from
+// LEAD on, while everything in Money keeps to the 2027 budget, so a run-in
+// day maps to the first budget day.
+export const START = "2027-01-01",
+  END = "2027-12-31",
+  LEAD = "2026-12-01";
+export const inRange = (d) => !!d && d >= LEAD && d <= END,
+  fy = (d) => (d < START ? START : d);
 export const realday = () => {
   let t = new Date();
   if (t.getHours() < 4) t.setDate(t.getDate() - 1);
@@ -594,6 +603,24 @@ export function nextLoad(ex, logs, item) {
     0,
     Math.round((w + ex.incrementKg * (assisted ? -1 : 1)) * 100) / 100,
   );
+}
+// The first trips are the atlas's own pins on the map and stay. A trip added
+// later can be removed, unless expenses are still linked to it: those would
+// be left pointing at nothing.
+export const pinnedTrips = 4;
+export function removeTrip(x, tid) {
+  let j = x.trips.findIndex((v) => v.id === tid);
+  if (j < 0) return;
+  if (j < pinnedTrips) throw Error("This trip is part of your atlas.");
+  let n = x.rows.filter((r) => r.trip === tid).length;
+  if (n)
+    throw Error(
+      "Unlink or undo this trip’s " +
+        n +
+        (n === 1 ? " expense" : " expenses") +
+        " first.",
+    );
+  x.trips = x.trips.filter((v) => v.id !== tid);
 }
 export function tripFor(s, d) {
   return s.trips.find((t) => t.start && t.end && t.start <= d && t.end >= d);

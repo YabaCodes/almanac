@@ -88,6 +88,13 @@ import {
   month,
   dayname,
   realday,
+  START,
+  END,
+  LEAD,
+  inRange,
+  fy,
+  pinnedTrips,
+  removeTrip,
   actual,
   stamp,
   balances,
@@ -182,6 +189,48 @@ function savefile(name, x, type = "application/json") {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1500);
 }
+// Press feedback. A control gives as the finger lands and springs back on
+// release, so even the quickest tap is seen. It animates `scale` alone, which
+// leaves any transform a control is positioned with untouched and never
+// causes layout, and it is skipped for people who ask for less motion.
+const held = new WeakMap();
+function press(e) {
+  let el = e.target.closest?.("button, summary, [role=button]");
+  if (
+    !el ||
+    el.disabled ||
+    !el.animate ||
+    (e.pointerType === "mouse" && e.button) ||
+    matchMedia("(prefers-reduced-motion: reduce)").matches
+  )
+    return;
+  // Wide rows move a hair; small buttons and tabs visibly dip.
+  let low = el.offsetWidth > 220 ? 0.985 : el.offsetWidth > 120 ? 0.965 : 0.92,
+    down = el.animate(
+      { scale: [1, low] },
+      { duration: 90, easing: "ease-out", fill: "forwards" },
+    );
+  held.set(el, { down, low });
+  const release = () => {
+    removeEventListener("pointerup", release);
+    removeEventListener("pointercancel", release);
+    let h = held.get(el);
+    if (!h || h.down !== down) return;
+    held.delete(el);
+    down.finished
+      .catch(() => {})
+      .then(() => {
+        down.cancel();
+        if (el.isConnected)
+          el.animate(
+            { scale: [low, 1 + (1 - low) * 0.45, 1] },
+            { duration: 380, easing: "cubic-bezier(.25,.8,.35,1)" },
+          );
+      });
+  };
+  addEventListener("pointerup", release);
+  addEventListener("pointercancel", release);
+}
 function Art({ kind = "day", night = false }) {
   let r = useRef();
   useLayoutEffect(() => {
@@ -192,6 +241,31 @@ function Art({ kind = "day", night = false }) {
     return () => o.disconnect();
   }, [kind, night]);
   return <canvas ref={r} aria-hidden="true" />;
+}
+// The water glass. Its level is a CSS variable, so it glides; each change
+// also sends the surface sloshing for a moment, then it lies still.
+function Cup({ water }) {
+  let r = useRef(),
+    seen = useRef(water);
+  useEffect(() => {
+    if (seen.current === water) return;
+    seen.current = water;
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    r.current.querySelectorAll(".wave").forEach((el, j) =>
+      el.animate?.(
+        { translate: ["0", (j ? -120 : 120) + "px"] },
+        { duration: 2600, easing: "cubic-bezier(.15,.6,.3,1)" },
+      ),
+    );
+  }, [water]);
+  return (
+    <span
+      ref={r}
+      class="cup"
+      style={{ "--fill": Math.min(1, water / 2500) }}
+      dangerouslySetInnerHTML={{ __html: glass }}
+    />
+  );
 }
 function Btn({ children, onClick, cls = "", title, submit = false, ...p }) {
   return (
@@ -364,20 +438,34 @@ function Form({ submit, label = "Save", children, disabled = false }) {
   );
 }
 function Dialog({ dialog, msg }) {
-  let { close } = use(),
+  let { close, early } = use(),
     ref = useRef();
   useEffect(() => {
     let r = ref.current;
     r.showModal();
+    // Opening a sheet would otherwise put a focus ring on its Close button.
+    r.focus({ preventScroll: true });
     return () => r.close();
   }, []);
   let C = dialog.C;
   return (
-    <dialog class="sheet" ref={ref} onCancel={close} aria-label={dialog.title}>
+    <dialog
+      class="sheet"
+      ref={ref}
+      tabIndex={-1}
+      onCancel={close}
+      aria-label={dialog.title}
+    >
       <div class="spread">
         <h2>{dialog.title}</h2>
         <Circle icon={X} title="Close" onClick={close} />
       </div>
+      {early && datedSheets.has(C) && (
+        <p class="runin">
+          The 2027 budget starts on January 1, so this is recorded on Jan 1 and
+          counts toward January.
+        </p>
+      )}
       <C {...dialog.args} />
       {msg && (
         <div class="formmsg" role="status">
@@ -387,10 +475,26 @@ function Dialog({ dialog, msg }) {
     </dialog>
   );
 }
-const initial = "2027-01-01";
 function selectedDay() {
-  return realday().startsWith("2027") ? realday() : initial;
+  return inRange(realday()) ? realday() : START;
 }
+// Sheets that belong to Money, and the ones among them that record a dated
+// entry. Function declarations are hoisted, so they can be listed here.
+const ledgerSheets = new Set([
+    Expense,
+    Income,
+    Move,
+    BudgetEditor,
+    Rules,
+    AccountForm,
+    Entry,
+    Reconcile,
+    Asset,
+    Reopen,
+    Cycles,
+    CategorySettings,
+  ]),
+  datedSheets = new Set([Expense, Income, Move]);
 function App({ first }) {
   let [s, setS] = useS(first),
     latest = useRef(first),
@@ -434,11 +538,11 @@ function App({ first }) {
     window.scrollTo(0, 0);
   };
   const jump = (v) => {
-    if (v && v.startsWith("2027-")) {
+    if (inRange(v)) {
       dateTo(v);
       close();
       window.scrollTo(0, 0);
-    } else tell("Choose a date in 2027.");
+    } else tell("Choose a day from Dec 1, 2026 to Dec 31, 2027.");
   };
   useEffect(() => {
     let h = setInterval(() => C(Date.now()), 15000);
@@ -462,8 +566,8 @@ function App({ first }) {
     let now = realday();
     if (dlg || now === lastDay.current) return;
     if (
-      (date === lastDay.current || !lastDay.current.startsWith("2027")) &&
-      now.startsWith("2027-")
+      (date === lastDay.current || !inRange(lastDay.current)) &&
+      inRange(now)
     )
       dateTo(now);
     lastDay.current = now;
@@ -527,6 +631,9 @@ function App({ first }) {
     setVal,
     val: (k) => value(s, date, k),
   };
+  // Money screens and sheets see the budget date: the day itself in 2027,
+  // and January 1 during the run-in.
+  const budget = { ...env, date: fy(date), early: date < START };
   const nav = (n) => {
     let I = icons[titles.indexOf(n)];
     return (
@@ -550,7 +657,12 @@ function App({ first }) {
     settings = () => open("Preferences", SettingsView);
   return (
     <ctx.Provider value={env}>
-      <div class="aview" data-page={tab} data-theme={dark ? "night" : "day"}>
+      <div
+        class="aview"
+        data-page={tab}
+        data-theme={dark ? "night" : "day"}
+        onPointerDown={press}
+      >
         <div class="controlbar">
           <div class="demo">
             <b>Tessera</b>
@@ -657,10 +769,20 @@ function App({ first }) {
                   </Big>
                 )}
                 {s.timer && <FocusBar />}
-                <Page />
+                {tab === "Money" ? (
+                  <ctx.Provider value={budget}>
+                    <Page />
+                  </ctx.Provider>
+                ) : (
+                  <Page />
+                )}
               </main>
               <nav>{titles.map(nav)}</nav>
-              {dlg && <Dialog key={dlg.uid} dialog={dlg} msg={msg} />}
+              {dlg && (
+                <ctx.Provider value={ledgerSheets.has(dlg.C) ? budget : env}>
+                  <Dialog key={dlg.uid} dialog={dlg} msg={msg} />
+                </ctx.Provider>
+              )}
               {msg && !dlg && (
                 <div class="notice" role="status">
                   {msg}
@@ -674,21 +796,30 @@ function App({ first }) {
   );
 }
 function ChooseDay() {
-  let { jump, date } = use();
+  let { jump, date } = use(),
+    now = realday();
   return (
     <>
       <Field
         type="date"
-        label="Planning date"
+        label="Day"
         v={date}
         set={jump}
-        min="2027-01-01"
-        max="2027-12-31"
+        min={LEAD}
+        max={END}
       />
       <div class="spread">
         <B onClick={() => jump(shift(date, -1))}>Previous day</B>
+        {date !== now && inRange(now) && <B onClick={() => jump(now)}>Today</B>}
         <B onClick={() => jump(shift(date, 1))}>Next day</B>
       </div>
+      {date < START && (
+        <p>
+          The 2027 plan starts on January 1. Until then your habits, water,
+          tasks and training are recorded on the real day, and Money shows
+          January.
+        </p>
+      )}
       <p>
         Changes sync to your account for the selected date. Your day starts at
         04:00.
@@ -1537,6 +1668,34 @@ function Budget() {
             </Btn>
             {visible && (
               <div class="openGroup">
+                {/* The actions lead the group: at its foot they sat below
+                    the fold, behind the tab bar, and went unnoticed. */}
+                {!locked && (
+                  <div class="groupFoot lead">
+                    {lines.some(
+                      (l) =>
+                        (l.ruleType !== "percentage" &&
+                          l.ruleType !== "expense_only" &&
+                          !shares[l.id]) ||
+                        l.id in events,
+                    ) && (
+                      <Btn
+                        cls="editBudget"
+                        onClick={() =>
+                          open(g.title, BudgetEditor, { group: g })
+                        }
+                      >
+                        <Pencil size={14} />
+                        Edit budget amounts
+                      </Btn>
+                    )}
+                    {g.id === "home" && (
+                      <B onClick={() => open("Billing months", Cycles)}>
+                        Billing months
+                      </B>
+                    )}
+                  </div>
+                )}
                 {lines.map((c) => {
                   const manual = ["fixed", "cap", "expense_only"].includes(
                       c.ruleType,
@@ -1573,30 +1732,6 @@ function Budget() {
                     </Tap>
                   );
                 })}
-                {!locked && (
-                  <div class="groupFoot">
-                    {g.id === "home" && (
-                      <B onClick={() => open("Billing months", Cycles)}>
-                        Billing months
-                      </B>
-                    )}
-                    {lines.some(
-                      (l) =>
-                        (l.ruleType !== "percentage" &&
-                          l.ruleType !== "expense_only" &&
-                          !shares[l.id]) ||
-                        l.id in events,
-                    ) && (
-                      <B
-                        onClick={() =>
-                          open(g.title, BudgetEditor, { group: g })
-                        }
-                      >
-                        Edit budget <ChevronRight size={14} />
-                      </B>
-                    )}
-                  </div>
-                )}
               </div>
             )}
           </div>
@@ -2228,7 +2363,8 @@ function Asset() {
   );
 }
 function MoneyStrip() {
-  let { s, date, mask, go } = use(),
+  let { s, date: day, mask, go } = use(),
+    date = fy(day),
     m = calc(s, date),
     a = outlook(s, date);
   return (
@@ -2244,7 +2380,7 @@ function MoneyStrip() {
   );
 }
 function Money() {
-  let { s, date, sub, open, go, mask, jump, commit } = use(),
+  let { s, date, sub, open, go, mask, jump, commit, early } = use(),
     m = calc(s, date),
     a = m.plan,
     c = m.closed || s.closed[m.p],
@@ -2280,6 +2416,12 @@ function Money() {
           onClick={() => changeMonth(1)}
         />
       </div>
+      {early && (
+        <p class="runin">
+          The 2027 budget starts on January 1. Until then Money shows January,
+          and anything you record here counts toward it.
+        </p>
+      )}
       {c && (
         <Box>
           <Heading title="Verified month" />
@@ -2485,7 +2627,7 @@ function buildItem(s, item) {
 }
 function begin(env, day, date) {
   let { s, edit, open } = env;
-  if (!date.startsWith("2027")) return env.tell("Select a day in 2027.");
+  if (!inRange(date)) return env.tell("Select a day in the plan.");
   if (s.active) return open("Workout", Session);
   return edit((x) => {
     x.active = {
@@ -3255,7 +3397,8 @@ function Train() {
 }
 
 function Commitments() {
-  const { s, date, open, go } = use(),
+  const { s, date: day, open, go } = use(),
+    date = fy(day),
     m = calc(s, date),
     bills = paidSummary(s, date).open.filter((x) =>
       ["sister", "holder"].includes(x.id),
@@ -3415,6 +3558,19 @@ function Reading() {
         !value(s, shift("2027-01-01", x - 1), "read") &&
         !s.checks["passage" + x],
     );
+  if (date < START)
+    return (
+      <>
+        <div class="kicker">Plan starts Jan 1, 2027</div>
+        <p>
+          Your 365-day reading plan begins on January 1. Until then, mark the
+          days you read.
+        </p>
+        <Big onClick={() => toggle("read")}>
+          {val("read") ? "Read today · Undo" : "Mark as read"}
+        </Big>
+      </>
+    );
   return (
     <>
       <div class="kicker">Day {n} of 365</div>
@@ -3542,7 +3698,7 @@ function Tasks({ all = false, goal }) {
             ) - 1,
           );
         }
-        if (d.startsWith("2027-"))
+        if (inRange(d))
           x.tasks.push({
             ...i,
             date: d,
@@ -3637,13 +3793,17 @@ function Today() {
   let env = use(),
     { s, date, day, clock, val, toggle, open, edit, setVal, go } = env;
   let h = date === realday() ? new Date(clock).getHours() : (s.prefs.hour ?? 6),
-    evening = h >= 18 || h < 4,
+    // The greeting and its scene speak to the person now, whichever day is on
+    // screen: morning from 04:00, afternoon from noon, evening from 18:00.
+    now = new Date(clock).getHours(),
+    part =
+      now >= 18 || now < 4 ? "evening" : now >= 12 ? "afternoon" : "morning",
     // Before the 04:00 rollover the day shown is still the one that is ending.
     late = h < 4 ? 23 : h,
     active = tripFor(s, date),
     p = openDay(s, date),
     water = val("water"),
-    m = calc(s, date),
+    m = calc(s, fy(date)),
     ess = essentials(date),
     done = sum(ess, (k) => Number(!!val(k))),
     a = routine(s, date).find(
@@ -3665,13 +3825,15 @@ function Today() {
           sum(p.items, (z) => z.sets) +
           " sets"
         : a?.k === "read"
-          ? guide.reading.days[ordinal(date) - 1]
+          ? date < START
+            ? "Reading plan starts Jan 1"
+            : guide.reading.days[ordinal(date) - 1]
           : a?.detail;
   let yesterday = shift(date, -1);
   return (
     <>
-      <div class={"hero " + (evening ? "dusk" : "")}>
-        <Art night={evening} />
+      <div class={"hero " + (part === "evening" ? "dusk" : "")}>
+        <Art night={part} />
         <div class="heroText">
           <div class="kicker">
             <Sunrise size={17} />
@@ -3680,7 +3842,7 @@ function Today() {
             </span>
           </div>
           <h1>
-            Good {evening ? "evening" : h >= 12 ? "afternoon" : "morning"},
+            Good {part},
             <br />
             {bundle.name}
           </h1>
@@ -3723,7 +3885,7 @@ function Today() {
                 Hydration
               </div>
               <div class="level">
-                <span dangerouslySetInnerHTML={{ __html: glass(water) }} />
+                <Cup water={water} />
                 <div>
                   <strong>{water / 1000} L</strong>
                   <small>of 2.5 L</small>
@@ -3809,7 +3971,7 @@ function Today() {
               {Array.from({ length: 7 }, (_, j) => shift(monday(date), j)).map(
                 (d) => (
                   <Btn
-                    disabled={d > date || !d.startsWith("2027")}
+                    disabled={d > date || !inRange(d)}
                     title={"No sugar · " + d}
                     cls={value(s, d, "sugar") ? "met" : ""}
                     onClick={() => toggle("sugar", d)}
@@ -3829,7 +3991,7 @@ function Today() {
               />
             )}
             {h < 12 &&
-              yesterday.startsWith("2027") &&
+              inRange(yesterday) &&
               s.checks[yesterday]?.sleep === undefined && (
                 <div class="spread">
                   <b>Asleep before 10 last night?</b>
@@ -3856,7 +4018,7 @@ function Today() {
 const picons = [Sunrise, Wallet, HeartPulse, GraduationCap, Users, Globe],
   shorts = ["Faith", "Finance", "Health", "Career", "Family", "Travel"];
 const linked = [[0], [], [1], [2, 3, 4, 5, 6], [8, 9], [7]],
-  arts = ["day", "steps", "peak", "city", "woods", "blue"];
+  arts = ["faith", "wealth", "health", "career", "family", "travel"];
 function Pillar({ j }) {
   let { s, edit, open, go, date } = use(),
     p = pillars[j],
@@ -3932,8 +4094,15 @@ function MapYear() {
         <div>
           <h2>{plans("intention")[0].title}</h2>
           <small>
-            Day {ordinal(date)} of 365 · Quarter{" "}
-            {Math.ceil(+date.slice(5, 7) / 3)}
+            {date < START
+              ? ordinal(END.slice(0, 2) + date.slice(2, 4) + "-12-31") -
+                ordinal(date) +
+                1 +
+                " days to 2027"
+              : "Day " +
+                ordinal(date) +
+                " of 365 · Quarter " +
+                Math.ceil(+date.slice(5, 7) / 3)}
           </small>
         </div>
       </div>
@@ -3988,7 +4157,9 @@ function MapYear() {
                 stroke="#ffe1a5"
                 stroke-width=".65"
                 stroke-linecap="round"
-                stroke-dasharray={(116 * ordinal(date)) / 365 + " 116"}
+                stroke-dasharray={
+                (date < START ? 0 : (116 * ordinal(date)) / 365) + " 116"
+              }
                 fill="none"
                 transform="rotate(-90 50 50)"
               />
@@ -4059,7 +4230,9 @@ function GoalDetail({ j }) {
         <Reading />
       ) : j === 1 ? (
         <>
-          <p>{s.sessions.length} sessions logged</p>
+          <p>
+            {s.sessions.filter((t) => t.date >= START).length} sessions logged
+          </p>
           <Row
             title="Cook breakfast"
             sub="Monday to Friday"
@@ -4126,7 +4299,7 @@ function HabitGrid() {
         <Circle
           icon={ChevronLeft}
           title="Previous week"
-          disabled={d <= "2027-01-01"}
+          disabled={d <= LEAD}
           onClick={() => D(shift(d, -7))}
         />
         <h3>
@@ -4135,7 +4308,7 @@ function HabitGrid() {
         <Circle
           icon={ChevronRight}
           title="Next week"
-          disabled={shift(d, 7) > "2027-12-31"}
+          disabled={shift(d, 7) > END}
           onClick={() => D(shift(d, 7))}
         />
       </div>
@@ -4150,7 +4323,7 @@ function HabitGrid() {
             <>
               <b>{habits[k]}</b>
               {Array.from({ length: 7 }, (_, i) => shift(d, i)).map((day) =>
-                !allowed(day, k) || !day.startsWith("2027") ? (
+                !allowed(day, k) || !inRange(day) ? (
                   <span>–</span>
                 ) : (
                   <Btn
@@ -4247,9 +4420,13 @@ function Goals() {
               <h3>{goals[j].title}</h3>
               <small>
                 {j === 1
-                  ? s.sessions.length + " sessions"
+                  ? s.sessions.filter((t) => t.date >= START).length +
+                    " sessions"
                   : j === 0
-                    ? sum(Object.values(s.checks), (x) => +!!x.read) +
+                    ? sum(
+                        Object.entries(s.checks),
+                        ([d, x]) => +(d >= START && !!x.read),
+                      ) +
                       " days read"
                     : j === 4
                       ? "Ongoing aspiration"
@@ -4279,6 +4456,10 @@ function Trip({ tid }) {
       trip.purpose ? { ...trip, budget: planned(s, trip.purpose) } : trip,
     ),
     [place, P] = useS("");
+  if (!trip) return null;
+  // The first four trips are the ones pinned on the Atlas map, so only trips
+  // added after them can be removed.
+  const added = s.trips.findIndex((v) => v.id === tid) >= pinnedTrips;
   const rows = s.rows.filter((r) => r.trip === t.id),
     paid = (f) =>
       sum(
@@ -4374,6 +4555,16 @@ function Trip({ tid }) {
         ))}
         <Field label="Save a place" v={place} set={P} />
       </Form>
+      {added && (
+        <B
+          onClick={() =>
+            confirm("Remove “" + trip.name + "” from your atlas?") &&
+            commit((x) => removeTrip(x, tid), "Trip removed")
+          }
+        >
+          Remove trip
+        </B>
+      )}
     </>
   );
 }
@@ -4545,12 +4736,15 @@ function Life() {
   let first = {
       Week: monday(date),
       Month: month(date) + "-01",
-      Quarter: dFrom(1 + 3 * Math.floor((+date.slice(5, 7) - 1) / 3)),
-      Year: "2027-01-01",
+      Quarter:
+        date.slice(0, 5) +
+        pad(1 + 3 * Math.floor((+date.slice(5, 7) - 1) / 3)) +
+        "-01",
+      Year: date.slice(0, 4) + "-01-01",
     }[scope],
-    period = Array.from({ length: 365 }, (_, j) =>
-      shift("2027-01-01", j),
-    ).filter((d) => d >= first && d <= date);
+    period = Array.from({ length: 366 }, (_, j) => shift(first, j)).filter(
+      (d) => d <= date && inRange(d),
+    );
   return (
     <div class="cols">
       <Box>
@@ -4574,7 +4768,7 @@ function Life() {
           <Heading title="This month" />
           <Row
             title="Flexible spending"
-            end={nt(calc(s, date).pace.capsSpent)}
+            end={nt(calc(s, fy(date)).pace.capsSpent)}
           />
           <Row title="Monthly wealth review" click={() => go("Money")} />
         </Box>
@@ -4702,7 +4896,7 @@ function SettingsView() {
               )
                 throw Error("Choose your unified Tessera backup.");
               auditLedger(b.state);
-              calc(b.state, date);
+              calc(b.state, fy(date));
               if (
                 confirm(
                   "Replace your current unified workspace on all synced devices with this backup?",

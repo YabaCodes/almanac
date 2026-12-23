@@ -1,15 +1,22 @@
 import body from "./body.json";
-export function scenery(c, kind, evening) {
+// kind picks the scene. "day" is the Today card, painted for the part of the
+// day given as `phase` ("morning", "afternoon" or "evening"). The six pillar
+// scenes ("faith", "wealth", "health", "career", "family", "travel") each put
+// their subject in front of the same painted country.
+export function scenery(c, kind, phase) {
   let w = c.offsetWidth,
     h = c.offsetHeight;
   if (!w || !h) return;
   let main = kind === "day",
-    night = main && evening,
+    night = main && (phase === true || phase === "evening"),
+    noon = main && phase === "afternoon",
     city = kind === "city",
     peak = kind === "peak",
-    gold = kind === "gold" || kind === "steps" || kind === "woods",
-    blue = kind === "blue",
-    small = w < 530;
+    gold = ["gold", "steps", "woods", "wealth", "family"].includes(kind),
+    blue = kind === "blue" || kind === "travel",
+    skyline = city || kind === "blue" || kind === "career",
+    small = w < 530,
+    u = Math.min(w, h);
   let d = 2;
   c.width = w * d;
   c.height = h * d;
@@ -47,7 +54,9 @@ export function scenery(c, kind, evening) {
         ? ["#548aa2", "#87c0cd", "#fee3c0"]
         : peak
           ? ["#abc6c3", "#ffd5ae", "#fff1d9"]
-          : ["#abd5d0", "#f6d3b4", "#ffe7c4"];
+          : noon
+            ? ["#7fbbd3", "#c3e1e0", "#fbeed6"]
+            : ["#abd5d0", "#f6d3b4", "#ffe7c4"];
   let ink = night
     ? ["#967682", "#665873", "#454662", "#27364b", "#13283a", "#0a1926"]
     : gold
@@ -55,10 +64,10 @@ export function scenery(c, kind, evening) {
       : ["#dac2aa", "#a3afa6", "#739696", "#3c787b", "#16535b", "#07353f"];
   let X = w * (main ? (small ? 0.772 : 0.711) : gold ? 0.4 : 0.695),
     H = h * (main ? 0.725 : 0.75),
-    Y = h * (main ? (small ? 0.285 : 0.32) : 0.29);
+    Y = h * (noon ? 0.17 : main ? (small ? 0.285 : 0.32) : 0.29);
   rect(0, 0, w, h, grad(0, 0, 0, H, sky));
   let glow = g.createRadialGradient(X, Y, 0, X, Y, w * 0.34);
-  glow.addColorStop(0, night ? "#ffc2b532" : "#fff3bdaf");
+  glow.addColorStop(0, night ? "#ffc2b532" : noon ? "#fffbe6c8" : "#fff3bdaf");
   glow.addColorStop(1, "#ffe69800");
   rect(0, 0, w, h, glow);
   for (let j = 0; j < 55; j++) {
@@ -186,7 +195,9 @@ export function scenery(c, kind, evening) {
     ? ["#d6a498", "#595f7c", "#1f4056"]
     : gold
       ? ["#efca8f", "#9e8662", "#5f7365"]
-      : ["#f7dcb2", "#8eb5ab", "#448486"];
+      : noon
+        ? ["#f3e6c6", "#86bfc4", "#3b8492"]
+        : ["#f7dcb2", "#8eb5ab", "#448486"];
   rect(0, H, w, h - H, grad(0, H, 0, h, water));
   for (let i = 0; i < 1900; i++) {
     let x = r() * w,
@@ -242,7 +253,7 @@ export function scenery(c, kind, evening) {
     rect(-18, 2, 35, 0.7, "#142e3980");
     g.restore();
   }
-  if (city || blue) {
+  if (skyline) {
     for (let j = 0; j < 46; j++) {
       let x = w * r(),
         a = 3 + (r() * w) / 15,
@@ -261,7 +272,7 @@ export function scenery(c, kind, evening) {
         rect(x + a * 0.3, h - b + 3 + t * 6, a * 0.29, 2, "#fddc9c70");
     }
   }
-  if (!city && !blue) {
+  if (!skyline) {
     ridge(
       [
         0.73, 0.88, 0.97, 1.1, 1.1, 1.12, 1.13, 1.16, 1.1, 1.08, 1.04, 0.93,
@@ -461,6 +472,397 @@ export function scenery(c, kind, evening) {
         );
       }
     }
+    // Pillar scenes. Each is a few bold shapes so it still reads at the size
+    // of a thumbnail. Lengths are in u, the shorter side of the canvas.
+    let dark = ink[5];
+    function limb(points, width, color = dark) {
+      g.strokeStyle = color;
+      g.lineWidth = width;
+      g.lineCap = g.lineJoin = "round";
+      g.beginPath();
+      for (let [x, y] of points) g.lineTo(x, y);
+      g.stroke();
+    }
+    function oval(x, y, a, b, s) {
+      g.fillStyle = s;
+      g.beginPath();
+      g.ellipse(x, y, a, b, 0, 0, 7);
+      g.fill();
+    }
+    function person(x, y, k, color = dark) {
+      // Stands on (x, y); k is the height.
+      disc(x, y - k * 0.88, k * 0.12, color);
+      poly(
+        [
+          [x - k * 0.11, y - k * 0.72],
+          [x + k * 0.11, y - k * 0.72],
+          [x + k * 0.15, y - k * 0.28],
+          [x - k * 0.15, y - k * 0.28],
+        ],
+        color,
+      );
+      limb(
+        [
+          [x - k * 0.06, y - k * 0.3],
+          [x - k * 0.07, y],
+        ],
+        k * 0.09,
+        color,
+      );
+      limb(
+        [
+          [x + k * 0.06, y - k * 0.3],
+          [x + k * 0.07, y],
+        ],
+        k * 0.09,
+        color,
+      );
+    }
+    if (kind === "faith") {
+      // A chapel on a hill, its cross against the rising sun.
+      let bx = w * 0.6,
+        by = h * 0.69;
+      g.fillStyle = dark;
+      g.beginPath();
+      g.moveTo(0, h);
+      g.lineTo(0, h * 0.93);
+      g.quadraticCurveTo(w * 0.3, h * 0.8, w * 0.5, h * 0.7);
+      g.quadraticCurveTo(w * 0.63, h * 0.655, w * 0.8, h * 0.72);
+      g.quadraticCurveTo(w * 0.92, h * 0.77, w, h * 0.74);
+      g.lineTo(w, h);
+      g.fill();
+      g.fillStyle = "#f3d9a84d";
+      g.beginPath();
+      g.moveTo(bx - u * 0.075, by);
+      g.quadraticCurveTo(w * 0.42, h * 0.84, w * 0.14, h);
+      g.lineTo(w * 0.4, h);
+      g.quadraticCurveTo(w * 0.52, h * 0.84, bx - u * 0.035, by);
+      g.fill();
+      let tx = bx + u * 0.08;
+      rect(bx - u * 0.14, by - u * 0.13, u * 0.2, u * 0.14, "#0b3038");
+      poly(
+        [
+          [bx - u * 0.165, by - u * 0.125],
+          [bx - u * 0.04, by - u * 0.225],
+          [bx + u * 0.085, by - u * 0.125],
+        ],
+        dark,
+      );
+      rect(tx - u * 0.04, by - u * 0.27, u * 0.08, u * 0.28, "#0b3038");
+      poly(
+        [
+          [tx - u * 0.052, by - u * 0.265],
+          [tx, by - u * 0.42],
+          [tx + u * 0.052, by - u * 0.265],
+        ],
+        dark,
+      );
+      rect(tx - u * 0.007, by - u * 0.53, u * 0.014, u * 0.12, dark);
+      rect(tx - u * 0.036, by - u * 0.5, u * 0.072, u * 0.014, dark);
+      let lit = "#ffdc93";
+      rect(bx - u * 0.075, by - u * 0.07, u * 0.04, u * 0.075, lit);
+      disc(bx - u * 0.055, by - u * 0.07, u * 0.02, lit);
+      rect(tx - u * 0.012, by - u * 0.2, u * 0.024, u * 0.05, lit);
+      disc(tx, by - u * 0.2, u * 0.012, lit);
+      disc(bx - u * 0.04, by - u * 0.16, u * 0.016, lit);
+    }
+    if (kind === "wealth") {
+      // Coin stacks, each taller than the last, and something growing.
+      rect(0, h * 0.9, w, h * 0.1, "#2a2a24");
+      let ch = u * 0.042,
+        rx = u * 0.088,
+        ry = rx * 0.3,
+        top;
+      [3, 5, 7, 10].forEach((n, j) => {
+        let x = w * (0.17 + j * 0.22);
+        for (let i = 0; i < n; i++) {
+          let y = h * 0.92 - i * ch;
+          oval(x, y, rx, ry, "#8a5a2c");
+          rect(x - rx, y - ch, rx * 2, ch, i % 2 ? "#c98b3f" : "#b97a36");
+          rect(x - rx, y - ch, rx * 0.34, ch, "#e6b464");
+          oval(x, y - ch, rx, ry, "#ffe09a");
+          oval(x, y - ch, rx * 0.72, ry * 0.7, "#f2bf66");
+        }
+        top = [x, h * 0.92 - n * ch];
+      });
+      let [sx, sy] = top,
+        leaf = (dir) => {
+          g.fillStyle = dir > 0 ? "#2c6b4c" : "#1f5a45";
+          g.beginPath();
+          g.moveTo(sx, sy - u * 0.085);
+          g.quadraticCurveTo(
+            sx + dir * u * 0.02,
+            sy - u * 0.19,
+            sx + dir * u * 0.12,
+            sy - u * 0.17,
+          );
+          g.quadraticCurveTo(
+            sx + dir * u * 0.1,
+            sy - u * 0.085,
+            sx,
+            sy - u * 0.085,
+          );
+          g.fill();
+        };
+      limb(
+        [
+          [sx, sy],
+          [sx, sy - u * 0.1],
+        ],
+        u * 0.016,
+        "#1f5a45",
+      );
+      leaf(1);
+      leaf(-1);
+    }
+    if (kind === "health") {
+      // A runner on the ridge, crossing the sun.
+      g.fillStyle = dark;
+      g.beginPath();
+      g.moveTo(0, h);
+      g.lineTo(0, h * 0.86);
+      g.quadraticCurveTo(w * 0.35, h * 0.74, w * 0.66, h * 0.76);
+      g.quadraticCurveTo(w * 0.86, h * 0.775, w, h * 0.7);
+      g.lineTo(w, h);
+      g.fill();
+      let k = (u * 0.4) / 84,
+        ox = w * 0.66,
+        oy = h * 0.76 - 33 * k,
+        P = (x, y) => [ox + x * k, oy + y * k];
+      oval(ox + 2 * k, h * 0.765, 22 * k, 3 * k, "#00000030");
+      limb([P(8, -33), P(-7, -23), P(-17, -12)], 5.5 * k);
+      limb([P(0, 0), P(-9, 19), P(-27, 20)], 7.5 * k);
+      limb([P(0, 0), P(8, -33)], 10 * k);
+      limb([P(0, 0), P(18, 7), P(13, 30)], 7.5 * k);
+      limb([P(13, 30), P(20, 31)], 5 * k);
+      limb([P(8, -33), P(20, -21), P(30, -30)], 5.5 * k);
+      disc(...P(14, -47), 7.5 * k, dark);
+    }
+    if (kind === "career") {
+      // A desk above the city: work in progress on the screen.
+      let dy = h * 0.83,
+        x = w * 0.42,
+        sw = u * 0.44,
+        sh = u * 0.28;
+      rect(0, dy, w, h - dy, "#0a2a32");
+      rect(0, dy, w, u * 0.012, "#2f6d72");
+      g.fillStyle = "#082029";
+      g.beginPath();
+      g.roundRect(x - sw / 2, dy - u * 0.03 - sh, sw, sh, u * 0.018);
+      g.fill();
+      let ix = x - sw / 2 + u * 0.016,
+        iy = dy - u * 0.03 - sh + u * 0.016,
+        iw = sw - u * 0.032,
+        ih = sh - u * 0.032;
+      rect(
+        ix,
+        iy,
+        iw,
+        ih,
+        grad(ix, iy, ix + iw, iy + ih, ["#d2ebdf", "#ffe3ad"]),
+      );
+      [0.3, 0.46, 0.62, 0.86].forEach((v, j) =>
+        rect(
+          ix + iw * (0.12 + j * 0.2),
+          iy + ih * (0.9 - v * 0.72),
+          iw * 0.12,
+          ih * v * 0.72,
+          j === 3 ? "#185747" : "#4d8f86",
+        ),
+      );
+      limb(
+        [
+          [ix + iw * 0.14, iy + ih * 0.5],
+          [ix + iw * 0.38, iy + ih * 0.36],
+          [ix + iw * 0.56, iy + ih * 0.4],
+          [ix + iw * 0.86, iy + ih * 0.13],
+        ],
+        u * 0.011,
+        "#b8482f",
+      );
+      poly(
+        [
+          [x - sw * 0.62, dy],
+          [x + sw * 0.62, dy],
+          [x + sw * 0.5, dy - u * 0.03],
+          [x - sw * 0.5, dy - u * 0.03],
+        ],
+        "#1c4a52",
+      );
+      let mx = w * 0.8,
+        mw = u * 0.085;
+      g.strokeStyle = "#f2ead6";
+      g.lineWidth = u * 0.018;
+      g.beginPath();
+      g.arc(mx + mw / 2, dy - u * 0.055, u * 0.032, -1.2, 1.2);
+      g.stroke();
+      rect(mx - mw / 2, dy - u * 0.105, mw, u * 0.105, "#f2ead6");
+      rect(mx - mw / 2, dy - u * 0.105, mw, u * 0.014, "#d9ccae");
+      for (let j = 0; j < 2; j++) {
+        g.strokeStyle = "#ffffff9a";
+        g.lineWidth = u * 0.009;
+        g.beginPath();
+        let a = mx - mw * 0.18 + j * mw * 0.36,
+          b = dy - u * 0.125;
+        g.moveTo(a, b);
+        g.bezierCurveTo(
+          a - u * 0.02,
+          b - u * 0.03,
+          a + u * 0.02,
+          b - u * 0.05,
+          a,
+          b - u * 0.08,
+        );
+        g.stroke();
+      }
+    }
+    if (kind === "family") {
+      // Home under the acacia, and the people it is for.
+      let gy = h * 0.8;
+      rect(0, gy, w, h - gy, "#173f39");
+      let x = w * 0.22,
+        q = u * 0.8;
+      poly(
+        [
+          [x - 0.035 * q, gy],
+          [x - 0.014 * q, gy - 0.31 * q],
+          [x - 0.16 * q, gy - 0.42 * q],
+          [x, gy - 0.36 * q],
+          [x + 0.19 * q, gy - 0.46 * q],
+          [x + 0.02 * q, gy - 0.32 * q],
+          [x + 0.03 * q, gy],
+        ],
+        "#182e26",
+      );
+      for (let j = 0; j < 110; j++) {
+        let v = (r() - 0.5) * 0.66;
+        disc(
+          x + v * q,
+          gy - q * (0.41 + r() * 0.12 - v * v * 0.7),
+          (0.015 + r() * 0.036) * q,
+          "#192f29",
+        );
+      }
+      let hx = w * 0.76,
+        hw = u * 0.3,
+        hh = u * 0.17;
+      rect(hx + hw * 0.2, gy - hh - u * 0.15, u * 0.04, u * 0.1, "#15261f");
+      rect(hx - hw / 2, gy - hh, hw, hh, "#1d332b");
+      poly(
+        [
+          [hx - hw * 0.62, gy - hh],
+          [hx, gy - hh - u * 0.14],
+          [hx + hw * 0.62, gy - hh],
+        ],
+        "#12241d",
+      );
+      let lit = "#ffd98a";
+      rect(hx - hw * 0.34, gy - hh * 0.72, hw * 0.24, hh * 0.36, lit);
+      rect(hx - hw * 0.225, gy - hh * 0.72, hw * 0.012, hh * 0.36, "#1d332b");
+      rect(hx + hw * 0.12, gy - hh * 0.66, hw * 0.2, hh * 0.66, lit);
+      let fy = gy + u * 0.07,
+        people = [
+          [w * 0.4, u * 0.24],
+          [w * 0.485, u * 0.14],
+          [w * 0.57, u * 0.22],
+        ];
+      limb(
+        people.map(([px, k]) => [px, fy - k * 0.52]),
+        u * 0.016,
+        "#0e1f1a",
+      );
+      for (let [px, k] of people) person(px, fy, k, "#0e1f1a");
+    }
+    if (kind === "travel") {
+      // A marked route and the plane that flies it.
+      let a = [w * 0.13, h * 0.6],
+        b = [w * 0.66, h * 0.25],
+        cream = "#fff6e2",
+        hull = "#0d3b4a",
+        far = "#1d5566";
+      g.strokeStyle = cream;
+      g.lineWidth = u * 0.012;
+      g.lineCap = "round";
+      g.setLineDash([u * 0.004, u * 0.036]);
+      g.beginPath();
+      g.moveTo(a[0], a[1] - u * 0.05);
+      g.quadraticCurveTo(w * 0.2, h * 0.14, b[0] - u * 0.27, b[1] + u * 0.07);
+      g.stroke();
+      g.setLineDash([]);
+      g.fillStyle = "#c4502f";
+      g.beginPath();
+      g.moveTo(a[0], a[1]);
+      g.bezierCurveTo(
+        a[0] - u * 0.075,
+        a[1] - u * 0.08,
+        a[0] - u * 0.055,
+        a[1] - u * 0.16,
+        a[0],
+        a[1] - u * 0.16,
+      );
+      g.bezierCurveTo(
+        a[0] + u * 0.055,
+        a[1] - u * 0.16,
+        a[0] + u * 0.075,
+        a[1] - u * 0.08,
+        a[0],
+        a[1],
+      );
+      g.fill();
+      disc(a[0], a[1] - u * 0.105, u * 0.022, cream);
+      g.save();
+      g.translate(b[0], b[1]);
+      g.rotate(-0.3);
+      g.scale(u / 112, u / 112);
+      let part = (pts, s) => poly(pts, s);
+      part(
+        [
+          [2, -2],
+          [-8, -17],
+          [-13, -17],
+          [-8, -2],
+        ],
+        far,
+      );
+      part(
+        [
+          [-17, -2],
+          [-22, -10],
+          [-25, -10],
+          [-23, -2],
+        ],
+        far,
+      );
+      g.fillStyle = hull;
+      g.beginPath();
+      g.moveTo(-25, -2.5);
+      g.lineTo(13, -3.2);
+      g.quadraticCurveTo(22, -2.6, 23, 0);
+      g.quadraticCurveTo(22, 2.6, 13, 3.2);
+      g.lineTo(-25, 2.5);
+      g.closePath();
+      g.fill();
+      part(
+        [
+          [4, 2],
+          [-9, 20],
+          [-15, 20],
+          [-7, 2],
+        ],
+        hull,
+      );
+      part(
+        [
+          [-16, 2],
+          [-22, 10],
+          [-25.5, 10],
+          [-23, 2],
+        ],
+        hull,
+      );
+      rect(8, -1.4, 9, 1.6, "#bfe0e6");
+      g.restore();
+    }
     if (city) {
       for (let j = 0; j < 2; j++) {
         let x = w * (j ? 0.68 : 0.32),
@@ -547,13 +949,30 @@ export function anatomy(c, levels) {
     "</svg>";
   return '<div class="anatomy">' + fig("front") + fig("back") + "</div>";
 }
-export function glass(water) {
-  let top = 92 - Math.min(1, water / 2500) * 76;
-  return (
-    '<svg class="glass" viewBox="0 0 80 105"><defs><linearGradient id="wtr" x1="0" y1="0" x2=".75" y2="1"><stop stop-color="#69c6dc"/><stop offset="1" stop-color="#237e90"/></linearGradient><clipPath id="jar"><path d="M10 15L18 89Q41 99 62 89L70 15Z"/></clipPath></defs><path d="M7 12L15 92Q41 104 65 92L73 12" fill="#b8d9d777" stroke="#80aeb3" stroke-width="2"/><g clip-path="url(#jar)"><rect y="' +
-    top +
-    '" width="80" height="100" fill="url(#wtr)"/><ellipse cx="40" cy="' +
-    top +
-    '" rx="34" ry="5" fill="#85d2df"/><path d="M17 15L24 90" stroke="#ffffff80" stroke-width="5"/></g><ellipse cx="40" cy="12" rx="33" ry="7" fill="#ffffff44" stroke="#87b5bb" stroke-width="2"/><path d="M61 21L54 86" stroke="#fff8" stroke-width="2"/></svg>'
-  );
-}
+// The water glass on Today. The drawing never changes: the level is the CSS
+// variable --fill (0 to 1) on its wrapper, so the water rises and falls with a
+// transition instead of jumping, and the two wave paths are wide enough to be
+// slid sideways for a slosh without showing an end.
+const wave = (a) =>
+  "M-140 0q10 " + -a + " 20 0" + "t20 0".repeat(16) + "V110H-140Z";
+export const glass =
+  '<svg class="glass" viewBox="0 0 80 104" aria-hidden="true"><defs>' +
+  '<linearGradient id="wtr" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#8bd9ea"/><stop offset=".55" stop-color="#3aa3ba"/><stop offset="1" stop-color="#23788d"/></linearGradient>' +
+  '<linearGradient id="gls" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#fff" stop-opacity=".5"/><stop offset=".3" stop-color="#fff" stop-opacity=".1"/><stop offset=".8" stop-color="#fff" stop-opacity=".16"/><stop offset="1" stop-color="#fff" stop-opacity=".38"/></linearGradient>' +
+  '<clipPath id="jar"><path d="M13.6 10L19.2 87Q19.8 93 26 93H54Q60.2 93 60.8 87L66.4 10Z"/></clipPath></defs>' +
+  '<path d="M10 8L16.4 88Q17.1 96 25 96H55Q62.9 96 63.6 88L70 8Z" fill="url(#gls)"/>' +
+  '<g clip-path="url(#jar)"><g class="lvl">' +
+  '<path class="wave" d="' +
+  wave(2.6) +
+  '" fill="#bfeef5" opacity=".75" transform="translate(9 -1.6)"/>' +
+  '<path class="wave" d="' +
+  wave(3.2) +
+  '" fill="url(#wtr)"/>' +
+  '<circle cx="30" cy="20" r="1.7" fill="#fff" opacity=".5"/><circle cx="47" cy="34" r="1.2" fill="#fff" opacity=".45"/><circle cx="38" cy="50" r="1.4" fill="#fff" opacity=".4"/>' +
+  "</g></g>" +
+  '<path d="M17.2 89Q17.9 96 25 96H55Q62.1 96 62.8 89Z" fill="#fff" opacity=".4"/>' +
+  '<path d="M10 8L16.4 88Q17.1 96 25 96H55Q62.9 96 63.6 88L70 8" fill="none" stroke="currentColor" stroke-opacity=".34" stroke-width="1.5" stroke-linejoin="round"/>' +
+  '<ellipse cx="40" cy="8" rx="30" ry="3.4" fill="#fff" fill-opacity=".3" stroke="currentColor" stroke-opacity=".3" stroke-width="1.2"/>' +
+  '<path d="M17.5 15L22.4 80" stroke="#fff" stroke-opacity=".7" stroke-width="3" stroke-linecap="round"/>' +
+  '<path d="M63.2 17L61 46" stroke="#fff" stroke-opacity=".45" stroke-width="1.5" stroke-linecap="round"/>' +
+  "</svg>";
