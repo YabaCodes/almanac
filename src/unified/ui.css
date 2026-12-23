@@ -539,7 +539,7 @@ body:has(dialog[open]) {
   #almanac27 .mapslogan {
     margin: 12px 0;
   }
-  #almanac27 .mapslogan .textlink {
+  #almanac27 .mapslogan .pill {
     min-height: 28px;
   }
   #almanac27 .universe {
@@ -663,7 +663,7 @@ body:has(dialog[open]) {
   #almanac27 .mapslogan h2 {
     font-size: 23px;
   }
-  #almanac27 .product .headrow .textlink {
+  #almanac27 .product .headrow .pill {
     width: auto;
   }
   #almanac27 .mapslogan {
@@ -876,7 +876,7 @@ body:has(dialog[open]) {
   gap: 16px;
   border-top: 1px solid var(--edge);
 }
-#almanac27 .groupFoot .textlink {
+#almanac27 .groupFoot .pill {
   font-size: 13px;
   min-height: 44px;
 }
@@ -959,8 +959,8 @@ body:has(dialog[open]) {
   color: var(--sub);
 }
 
-#almanac27 .sheet .groupHead .textlink,
-#almanac27 .picker > .spread .textlink {
+#almanac27 .sheet .groupHead .pill,
+#almanac27 .picker > .spread .pill {
   width: auto;
   margin: 0;
   flex-shrink: 0;
@@ -976,7 +976,7 @@ body:has(dialog[open]) {
 #almanac27 .sheet .picker .leaf > span {
   font-weight: 570;
 }
-#almanac27 .groupBudget .ledgerGroup .groupFoot .textlink {
+#almanac27 .groupBudget .ledgerGroup .groupFoot .pill {
   min-height: 44px;
 }
 #almanac27 .tripSections {

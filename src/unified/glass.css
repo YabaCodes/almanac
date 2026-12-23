@@ -42,6 +42,9 @@
   --acc-ink: #7a480a;
   --acc-glow: #f2c477;
   --acc-soft: color-mix(in srgb, var(--acc) 17%, transparent);
+  /* Over a limit, or about to remove something. */
+  --over: #b4472c;
+  --over-soft: color-mix(in srgb, var(--over) 13%, transparent);
 
   /* A pane: brightest where the light meets its top-left corner. */
   --pane: linear-gradient(
@@ -126,6 +129,7 @@
   --acc: #e9b25c;
   --acc-ink: #f4cd90;
   --acc-soft: color-mix(in srgb, var(--acc) 19%, transparent);
+  --over: #f0906f;
 
   --pane: linear-gradient(
     135deg,
@@ -468,7 +472,7 @@
 #almanac27 .switches button {
   margin: 0;
   padding: 0 16px;
-  min-height: 38px;
+  min-height: 44px;
   border: 0;
   border-radius: 12px;
   justify-content: center;
@@ -500,7 +504,7 @@
   #almanac27 .switches button {
     flex: 1;
     padding: 0 4px;
-    min-height: 40px;
+    min-height: 44px;
   }
 }
 
@@ -774,11 +778,11 @@
   filter: brightness(0.97);
 }
 #almanac27 button.item > svg:last-child,
-#almanac27 .textlink svg {
+#almanac27 .pill svg {
   transition: transform 0.4s var(--spring);
 }
 #almanac27 button.item:active > svg:last-child,
-#almanac27 .textlink:active svg {
+#almanac27 .pill:active svg {
   transform: translateX(4px);
 }
 #almanac27 button.item:active .coin {
@@ -838,7 +842,7 @@
       0 0 0 5px var(--acc-soft);
   }
   #almanac27 button.item:hover > svg:last-child,
-  #almanac27 .textlink:hover svg {
+  #almanac27 .pill:hover svg {
     transform: translateX(2px);
   }
 }
@@ -946,12 +950,66 @@
   margin-block: 12px;
 }
 
-/* Text links are 28px tall; this gives the finger a 44px target without
-   moving anything. */
-#almanac27 :is(.textlink, .metric > button.row) {
+/* ---------- One touch target ----------
+   Every secondary action is a pill: 44px tall, raised off its pane, never a
+   bare word. Primary actions stay solid; removals are tinted. */
+#almanac27 .pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--pane-edge);
+  border-radius: 999px;
+  background: var(--raised);
+  box-shadow: var(--raised-shadow);
+  color: var(--sea);
+  font-size: 14px;
+  font-weight: 620;
+  line-height: 1.2;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+#almanac27 .pill:disabled {
+  opacity: 0.5;
+}
+#almanac27 .pill.danger {
+  color: var(--over);
+}
+#almanac27 .pill.wide {
+  width: 100%;
+}
+#almanac27 .darkpanel .pill {
+  border-color: rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.1);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  color: var(--lime);
+}
+/* A row of pills wraps instead of squeezing. */
+#almanac27 .pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+#almanac27 .sheet .pills .pill {
+  width: auto;
+  margin-top: 0;
+  flex: 1 1 auto;
+}
+#almanac27 .headrow {
+  gap: 10px;
+  align-items: center;
+}
+#almanac27 .headrow > h3 {
+  min-width: 0;
+}
+#almanac27 .metric > button.row {
   position: relative;
 }
-#almanac27 :is(.textlink, .metric > button.row)::before {
+#almanac27 .metric > button.row::before {
   content: "";
   position: absolute;
   inset: -8px -4px;
@@ -994,7 +1052,7 @@
   font-size: 13.5px;
   line-height: 1.4;
 }
-#almanac27 .runin .textlink {
+#almanac27 .runin .pill {
   display: flex;
   margin-top: 6px;
 }
@@ -1204,12 +1262,7 @@
   color: var(--acc-ink);
 }
 #almanac27 .live > .addex {
-  width: 100%;
-  justify-content: center;
   margin: 12px 0;
-  padding: 13px;
-  border: 1.5px dashed color-mix(in srgb, var(--acc) 55%, transparent);
-  border-radius: 16px;
 }
 #almanac27 .item.about {
   margin-top: 4px;
@@ -1222,5 +1275,496 @@
   #almanac27 .body form > .solid {
     width: auto;
     min-width: 220px;
+  }
+}
+
+/* ---------- Today: the day in one list ---------- */
+
+#almanac27 .dayplan .tally {
+  margin: -6px 0 2px;
+}
+#almanac27 .dayplan .timeline {
+  margin-top: 10px;
+}
+#almanac27 .dayplan .trow {
+  grid-template-columns: 46px 12px minmax(0, 1fr) auto;
+  align-items: stretch;
+  gap: 8px;
+  padding: 0;
+  border-radius: 14px;
+}
+#almanac27 .dayplan .when {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-top: 13px;
+  font-size: 13px;
+  line-height: 1.3;
+}
+#almanac27 .dayplan .when i {
+  font-style: normal;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--acc-ink);
+}
+#almanac27 .dayplan .trow em::before {
+  top: 18px;
+}
+#almanac27 .dayplan .trow:not(:last-child) em::after {
+  top: 28px;
+  height: calc(100% - 14px);
+}
+#almanac27 .dayplan .act {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 48px;
+  padding: 8px 0;
+  text-align: left;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 530;
+  min-width: 0;
+}
+#almanac27 .dayplan .act.wide,
+#almanac27 .dayplan div.act {
+  grid-column: 3 / -1;
+  padding-right: 11px;
+}
+#almanac27 .dayplan .what {
+  display: block;
+  min-width: 0;
+}
+#almanac27 .dayplan .what b {
+  font-weight: 560;
+}
+#almanac27 .dayplan .core .what b {
+  font-weight: 680;
+}
+#almanac27 .dayplan .what small {
+  margin-top: 2px;
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+#almanac27 .dayplan .tag {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--acc-soft);
+  color: var(--acc-ink);
+  font-style: normal;
+  font-size: 12px;
+  font-weight: 650;
+  vertical-align: 1px;
+}
+#almanac27 .dayplan .tick {
+  width: 44px;
+  min-height: 48px;
+  justify-content: center;
+}
+#almanac27 .dayplan .mins {
+  flex-shrink: 0;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: var(--raised);
+  box-shadow: var(--raised-shadow);
+  color: var(--sea);
+  font-size: 13px;
+  font-weight: 620;
+}
+#almanac27 .dayplan .keyed em::before {
+  background: var(--sea);
+}
+#almanac27 .dayplan .core em::before {
+  background: var(--pane-flat);
+  box-shadow: 0 0 0 2px var(--acc);
+}
+#almanac27 .dayplan .done em::before {
+  background: var(--acc);
+  box-shadow: 0 0 0 2px var(--acc);
+}
+#almanac27 .dayplan .done .what b {
+  opacity: 0.62;
+}
+/* The block in progress. */
+#almanac27 .dayplan .cur {
+  background: var(--acc-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--acc) 34%, transparent);
+  margin-inline: -8px;
+  padding-inline: 8px;
+}
+#almanac27 .dayplan .act:disabled {
+  opacity: 1;
+}
+
+#almanac27 .stillopen {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--edge);
+}
+#almanac27 .stillopen.alone {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+#almanac27 .stillopen .pills {
+  margin-top: 9px;
+}
+#almanac27 .stillopen .pill .check {
+  width: 18px;
+  height: 18px;
+}
+
+#almanac27 .daybanner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-bottom: var(--gap);
+  padding: 8px 8px 8px 16px;
+  border: 1px solid color-mix(in srgb, var(--acc) 40%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--acc) 15%, var(--pane-flat));
+  font-size: 14px;
+  font-weight: 600;
+}
+#almanac27 .daybanner span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+#almanac27 .ask {
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding-top: 12px;
+}
+#almanac27 .late .item small {
+  color: var(--over);
+  font-weight: 600;
+}
+#almanac27 .pill.more {
+  margin-top: 10px;
+}
+
+/* On a phone the plan follows the two tiles, ahead of the longer cards. */
+@container device (max-width:760px) {
+  #almanac27 .cols.today > .stack {
+    display: contents;
+  }
+  #almanac27 .cols.today > .stack > * {
+    order: 3;
+  }
+  #almanac27 .cols.today .up,
+  #almanac27 .cols.today .pair {
+    order: 1;
+  }
+  #almanac27 .cols.today .dayplan {
+    order: 2;
+  }
+}
+
+/* ---------- Money: over a limit, and items under their budget ---------- */
+
+#almanac27 .ledgerNumbers.over b,
+#almanac27 .ledgerName .overnote,
+#almanac27 .itemBudget.over small,
+#almanac27 .itemBudget.over > span:nth-child(2) {
+  color: var(--over);
+  font-weight: 650;
+}
+#almanac27 .ledgerNumbers.over b::before {
+  content: "▲ ";
+  font-size: 0.72em;
+  vertical-align: 1px;
+}
+#almanac27 .itemBudget.under,
+#almanac27 .leaf.under {
+  padding-left: 22px;
+  position: relative;
+}
+#almanac27 .itemBudget.under::before,
+#almanac27 .leaf.under::before {
+  content: "";
+  position: absolute;
+  left: 7px;
+  top: 0;
+  bottom: 50%;
+  width: 9px;
+  border-left: 1.5px solid var(--edge);
+  border-bottom: 1.5px solid var(--edge);
+  border-bottom-left-radius: 7px;
+}
+#almanac27 .planning .parentRow > svg:last-child {
+  color: var(--sub);
+}
+#almanac27 .planning .nochev {
+  width: 15px;
+}
+#almanac27 .overflag {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 8px;
+  color: #ffd2b8;
+  font-weight: 620;
+}
+#almanac27 .item.entry .emblem,
+#almanac27 .item.entry > svg:first-child {
+  flex-shrink: 0;
+}
+
+/* Asking before a removal, in place. */
+#almanac27 .sure {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+  padding: 14px;
+  border: 1px solid color-mix(in srgb, var(--over) 38%, transparent);
+  border-radius: 18px;
+  background: var(--over-soft);
+}
+#almanac27 .sure b {
+  font-size: 14.5px;
+}
+#almanac27 .sheet .pill.danger {
+  border-color: color-mix(in srgb, var(--over) 30%, var(--pane-edge));
+}
+#almanac27 .planacts {
+  margin: -2px 0 12px;
+}
+
+/* ---------- Train ---------- */
+
+#almanac27 .week u.light {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px currentColor;
+}
+#almanac27 .weekkey {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin: -6px 2px var(--gap);
+  color: var(--sub);
+  font-size: 12.5px;
+}
+#almanac27 .weekkey span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+#almanac27 .weekkey u {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+#almanac27 .weekkey u.light {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px currentColor;
+}
+#almanac27 .lift {
+  gap: 12px;
+}
+#almanac27 .spark {
+  flex-shrink: 0;
+  overflow: visible;
+}
+#almanac27 .spark polyline {
+  stroke: var(--sea);
+}
+#almanac27 .spark circle {
+  fill: var(--sea);
+  stroke: var(--sheet-solid);
+  stroke-width: 2;
+}
+#almanac27 .logrow > button {
+  min-width: 44px;
+  min-height: 44px;
+}
+#almanac27 .logrow .pill.setno {
+  min-width: 44px;
+  padding: 0;
+  margin: 0;
+  width: 44px;
+}
+#almanac27 .sheet .setacts {
+  margin-top: 12px;
+}
+#almanac27 .sheet select,
+#almanac27 .box select {
+  width: 100%;
+  min-height: 48px;
+  margin-top: 6px;
+  padding: 0 14px;
+  border: 1px solid var(--well-edge);
+  border-radius: 14px;
+  background: var(--well);
+  box-shadow: var(--well-shadow);
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px;
+}
+
+/* ---------- Goals and Life ---------- */
+
+#almanac27 .made {
+  display: grid;
+  gap: 8px;
+  margin: 10px 0 4px;
+}
+#almanac27 .made b {
+  font-size: 16px;
+}
+#almanac27 .monthgrid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 5px;
+  margin: 12px 0 14px;
+}
+#almanac27 .monthgrid small {
+  text-align: center;
+  font-size: 12.5px;
+  font-weight: 620;
+  padding-bottom: 2px;
+}
+#almanac27 .monthgrid button {
+  position: relative;
+  min-height: 46px;
+  border-radius: 12px;
+  font-size: 15px;
+  font-weight: 560;
+  color: var(--ink);
+  justify-content: center;
+}
+#almanac27 .monthgrid button:disabled {
+  opacity: 0.4;
+}
+#almanac27 .monthgrid button.highlight {
+  outline: 2px solid var(--sea);
+}
+#almanac27 .monthgrid button.today {
+  box-shadow: inset 0 0 0 2px var(--acc);
+}
+#almanac27 .monthgrid button.holiday {
+  color: #8f2a23;
+  font-weight: 720;
+  box-shadow: inset 0 0 0 1.5px rgba(200, 72, 63, 0.75);
+}
+#almanac27 .aview[data-theme="night"] .monthgrid button.holiday {
+  color: #ffc9c2;
+}
+#almanac27 .monthgrid .due,
+#almanac27 .pixelkey .duekey {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ink);
+}
+#almanac27 .monthgrid .due {
+  position: absolute;
+  bottom: 5px;
+  left: calc(50% - 3px);
+}
+#almanac27 .pixelkey .duekey {
+  display: inline-block;
+}
+#almanac27 .calendar .headrow .chips {
+  margin-top: 0;
+  flex-wrap: nowrap;
+}
+#almanac27 .calendar .period {
+  margin-bottom: 0;
+}
+#almanac27 .box > .meter {
+  margin: -4px 0 6px;
+}
+
+/* The habit grid on a phone: each habit's name sits above its own row of
+   seven full-size targets, instead of squeezing eight columns into the card. */
+@container device (max-width:760px) {
+  #almanac27 .habitgrid {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    column-gap: 4px;
+    row-gap: 4px;
+  }
+  #almanac27 .habitgrid > b {
+    grid-column: 1 / -1;
+    justify-self: start;
+    margin-top: 12px;
+    font-size: 14px;
+    font-weight: 620;
+  }
+  #almanac27 .habitgrid > b.lead {
+    display: none;
+  }
+  #almanac27 .habitgrid > small {
+    line-height: 1.4;
+    font-size: 12.5px;
+  }
+  #almanac27 .habitgrid button,
+  #almanac27 .habitgrid > span {
+    width: 100%;
+    min-width: 0;
+    height: 46px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 12px;
+    background: var(--well);
+  }
+  #almanac27 .habitgrid > span {
+    background: transparent;
+    color: var(--sub);
+  }
+}
+
+/* ---------- One size for everything you tap ----------
+   Every control is at least 44px in both directions, and no label is set
+   below 11px. Where a grid of seven has to fit a phone, the gap gives way
+   before the target does. */
+
+#almanac27 .controlbar .demo button,
+#almanac27 .controlbar .ctrls button {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 10px;
+  border-radius: 999px;
+}
+#almanac27 .chips button {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 16px;
+  border-radius: 999px;
+}
+#almanac27 .dots {
+  gap: 2px;
+}
+#almanac27 .dots button {
+  min-width: 0;
+  min-height: 44px;
+}
+#almanac27 .kicker,
+#almanac27 .hero .kicker,
+#almanac27 .cosmos small {
+  font-size: 11px;
+}
+#almanac27 .week button {
+  font-size: 12px;
+}
+@container device (max-width:760px) {
+  #almanac27 .monthgrid,
+  #almanac27 .habitgrid {
+    gap: 3px;
+    column-gap: 3px;
+  }
+  #almanac27 .box.calendar,
+  #almanac27 .box:has(> .habitgrid) {
+    padding-left: 14px;
+    padding-right: 14px;
   }
 }

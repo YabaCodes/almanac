@@ -67,6 +67,7 @@ import {
   Bookmark,
   FileDown,
   RotateCcw,
+  TriangleAlert,
   Moon,
   Camera,
 } from "lucide-preact";
@@ -115,7 +116,16 @@ import {
   value,
   weekSum,
   essentials,
+  currentBlock,
+  stillOpen,
+  lineOver,
+  groupSummary,
+  leftAfter,
+  yearly,
   setsOf,
+  liftTrends,
+  goalProgress,
+  goalLine,
   muscleVolume,
   liftedKg,
   heatLevel,
@@ -187,6 +197,16 @@ const days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
     build: "Build the app",
   };
 const tracks = { german: 210, study: 180, build: 180 };
+// Kept on the device, not in the account: whether amounts stay visible is a
+// choice about this screen, and a shared tablet should not inherit a phone's.
+const KEEP_MONEY = "tessera-keep-amounts";
+// The clock as "HH:MM" for comparing with the rhythm. The small hours belong
+// to the day that is ending, so they read as later than every block.
+const hhmm = (ms) => {
+  let d = new Date(ms),
+    h = d.getHours();
+  return pad(h < 4 ? h + 24 : h) + ":" + pad(d.getMinutes());
+};
 const N = (n) =>
     Number(n).toLocaleString("en-US", { maximumFractionDigits: 2 }),
   nt = (n) => (n < 0 ? "−" : "") + "NT$" + N(Math.abs(n));
@@ -289,8 +309,15 @@ function Btn({ children, onClick, cls = "", title, submit = false, ...p }) {
   );
 }
 const Big = (p) => <Btn cls="solid" {...p} />;
-const B = ({ onClick, children, ...p }) => (
-  <Btn cls="textlink" onClick={onClick} {...p}>
+// Every secondary action is a pill of one size, so the finger always has the
+// same target. `add` leads with a plus; `danger` marks a removal.
+const B = ({ onClick, children, add, danger, cls = "", ...p }) => (
+  <Btn
+    cls={"pill " + (danger ? "danger " : "") + cls}
+    onClick={onClick}
+    {...p}
+  >
+    {add && <Plus size={16} />}
     {children}
   </Btn>
 );
@@ -304,10 +331,18 @@ function Heading({ title, action, label, children }) {
     <div class="spread headrow">
       <h3>{title}</h3>
       {action ? (
-        <B onClick={action}>
-          {label}
-          <ChevronRight size={14} />
-        </B>
+        /^Add\b/.test(label) ? (
+          <B add onClick={action}>
+            {label
+              .replace(/^Add (an? )?/, "")
+              .replace(/^./, (c) => c.toUpperCase()) || "Add"}
+          </B>
+        ) : (
+          <B onClick={action}>
+            {label}
+            <ChevronRight size={14} />
+          </B>
+        )
       ) : (
         children
       )}
@@ -317,7 +352,7 @@ function Heading({ title, action, label, children }) {
 function Box({ children, cls = "" }) {
   return <section class={"box " + cls}>{children}</section>;
 }
-function Row({ title, sub, end, icon: I, click, cls = "" }) {
+function Row({ title, sub, end, icon: I, lead, click, cls = "" }) {
   const C = click ? "button" : "div";
   return (
     <C
@@ -325,6 +360,7 @@ function Row({ title, sub, end, icon: I, click, cls = "" }) {
       class={"item " + cls}
       onClick={click}
     >
+      {lead}
       {I && (
         <span class="coin">
           <I size={18} />
@@ -336,6 +372,35 @@ function Row({ title, sub, end, icon: I, click, cls = "" }) {
       </span>
       {end ?? (click ? <ChevronRight size={16} /> : null)}
     </C>
+  );
+}
+// One way to confirm anything that removes data: the button asks in place,
+// and only the second tap acts. No browser pop-ups, no instant deletions.
+function Sure({ label, ask, yes = "Remove", act, icon: I = Trash2 }) {
+  let [open, O] = useS(false);
+  if (!open)
+    return (
+      <B danger cls="wide" onClick={() => O(true)}>
+        <I size={16} />
+        {label}
+      </B>
+    );
+  return (
+    <div class="sure" role="alertdialog" aria-label={ask}>
+      <b>{ask}</b>
+      <div class="pills">
+        <B onClick={() => O(false)}>Keep</B>
+        <B
+          danger
+          onClick={() => {
+            O(false);
+            act();
+          }}
+        >
+          {yes}
+        </B>
+      </div>
+    </div>
   );
 }
 function Mark({ on }) {
@@ -526,7 +591,14 @@ function App({ first }) {
     [sub, U] = useS(""),
     [dlg, show] = useS(null),
     [msg, M] = useS(""),
-    [showMoney, R] = useS(false),
+    [keepMoney, K] = useS(() => {
+      try {
+        return localStorage.getItem(KEEP_MONEY) === "1";
+      } catch {
+        return false;
+      }
+    }),
+    [showMoney, R] = useS(keepMoney),
     [busy, S] = useS(false),
     [clock, C] = useS(Date.now()),
     [status, setStatus] = useS("Connecting…"),
@@ -560,9 +632,20 @@ function App({ first }) {
       clearTimeout(timer.current);
       timer.current = setTimeout(() => M(""), 3500);
     };
+  const keeping = useRef(keepMoney);
+  keeping.current = keepMoney;
+  const setKeep = (v) => {
+    try {
+      localStorage.setItem(KEEP_MONEY, v ? "1" : "0");
+    } catch {
+      /* Private browsing: the choice lasts for this visit only. */
+    }
+    K(v);
+    R(v);
+  };
   const go = (n, b) => {
     shut();
-    if (n !== "Money") R(false);
+    if (n !== "Money" && !keeping.current) R(false);
     T(n);
     U(b || sections[n]?.[0] || "");
     window.scrollTo(0, 0);
@@ -577,7 +660,7 @@ function App({ first }) {
   useEffect(() => {
     let h = setInterval(() => C(Date.now()), 15000);
     let hide = () => {
-      if (document.hidden) R(false);
+      if (document.hidden && !keeping.current) R(false);
     };
     document.addEventListener("visibilitychange", hide);
     return () => {
@@ -586,11 +669,11 @@ function App({ first }) {
     };
   }, []);
   useEffect(() => {
-    if (showMoney) {
+    if (showMoney && !keepMoney) {
       let t = setTimeout(() => R(false), 60000);
       return () => clearTimeout(t);
     }
-  }, [showMoney]);
+  }, [showMoney, keepMoney]);
   const lastDay = useRef(realday());
   useEffect(() => {
     let now = realday();
@@ -616,7 +699,7 @@ function App({ first }) {
         latest.current = next;
         setS(next);
         if (leave) close();
-        if (m) tell(m);
+        if (m) tell(typeof m === "function" ? m(next) : m);
         return true;
       } catch (e) {
         tell(e.message);
@@ -655,6 +738,8 @@ function App({ first }) {
     close,
     tell,
     showMoney,
+    keepMoney,
+    setKeep,
     reveal: () => R(!showMoney),
     mask: (n) => (showMoney ? nt(n) : "••••"),
     toggle,
@@ -788,6 +873,21 @@ function App({ first }) {
                     ))}
                   </div>
                 )}
+                {date !== realday() && inRange(realday()) && (
+                  <div class="daybanner" role="status">
+                    <span>
+                      <CalendarDays size={17} />
+                      Viewing{" "}
+                      {stamp(date, {
+                        weekday: "short",
+                        month: "short",
+                        day: "numeric",
+                      })}
+                      {date < realday() ? " · a past day" : " · a day ahead"}
+                    </span>
+                    <B onClick={() => jump(realday())}>Back to today</B>
+                  </div>
+                )}
                 {s.active && tab !== "Train" && (
                   <Big
                     onClick={() => {
@@ -838,10 +938,16 @@ function ChooseDay() {
         min={LEAD}
         max={END}
       />
-      <div class="spread">
-        <B onClick={() => jump(shift(date, -1))}>Previous day</B>
+      <div class="pills">
+        <B onClick={() => jump(shift(date, -1))}>
+          <ChevronLeft size={16} />
+          Previous
+        </B>
         {date !== now && inRange(now) && <B onClick={() => jump(now)}>Today</B>}
-        <B onClick={() => jump(shift(date, 1))}>Next day</B>
+        <B onClick={() => jump(shift(date, 1))}>
+          Next
+          <ChevronRight size={16} />
+        </B>
       </div>
       {date < START && (
         <p>
@@ -858,22 +964,60 @@ function ChooseDay() {
   );
 }
 function Quick() {
-  let { open } = use();
+  let env = use(),
+    { s, date, open, go, edit } = env,
+    p = openDay(s, date),
+    step = s.prefs.step;
   return (
     <>
       {[
-        [Notebook, "Task", Task],
-        [Wallet, "Expense", Expense],
-        [ArrowDownLeft, "Income", Income],
-        [Calendar, "Change day", ChooseDay],
-        [Check, "Daily essentials", Essentials],
-      ].map(([icon, title, c]) => (
-        <Row {...{ icon, title }} click={() => open(title, c)} />
+        [Wallet, "Expense", "", () => open("Add expense", Expense)],
+        [
+          Droplet,
+          "Water",
+          // The running total is in the row, so a second tap shows its effect.
+          "Add " +
+            step +
+            " ml · " +
+            value(s, date, "water") / 1000 +
+            " of 2.5 L so far",
+          () =>
+            edit((x) => {
+              (x.checks[date] ??= {}).water = value(x, date, "water") + step;
+            }, step + " ml added"),
+        ],
+        [Notebook, "Task", "", () => open("Task", Task)],
+        [
+          Dumbbell,
+          s.active ? "Resume workout" : "Workout",
+          s.active
+            ? s.active.title
+            : p && !s.exceptions[date] && !trained(s, date)
+              ? p.name
+              : "Open Train",
+          () => {
+            if (s.active) {
+              go("Train");
+              open("Workout", Session);
+            } else if (p && !s.exceptions[date] && !trained(s, date))
+              begin(env, p, date);
+            else go("Train");
+          },
+        ],
+        [
+          HeartPulse,
+          "Body check-in",
+          "Weight, waist, body fat",
+          () => go("Train", "Progress"),
+        ],
+        [ArrowDownLeft, "Income", "", () => open("Record income", Income)],
+        [Calendar, "Change day", "", () => open("Choose day", ChooseDay)],
+      ].map(([icon, title, sub, click]) => (
+        <Row {...{ icon, title, sub, click }} />
       ))}
     </>
   );
 }
-
 function Amount({ label = "Amount · NT$", ...p }) {
   return (
     <Field
@@ -1049,7 +1193,10 @@ function Expense({ cat = "", trip = "", old }) {
         x.prefs.pay = acc;
         if (cc !== "TWD") (x.fx ??= {})[cc] = +fx;
       },
-      nt(val) + " recorded",
+      (x) => {
+        let left = split ? "" : leftAfter(x, when, pick);
+        return nt(val) + " recorded" + (left ? " · " + left : "");
+      },
     );
   return (
     <Form
@@ -1069,7 +1216,7 @@ function Expense({ cat = "", trip = "", old }) {
       <Amount
         v={amount}
         set={A}
-        label={"Amount · " + cc}
+        label={"Amount · " + (cc === "TWD" ? "NT$" : cc)}
         min={cc === "TWD" ? 1 : 0.01}
         step={cc === "TWD" ? 1 : 0.01}
         inputMode="decimal"
@@ -1417,7 +1564,9 @@ function Move({ mode = "Transfer", parent }) {
   const virt = ["Reserve", "Release"].includes(way);
   return (
     <Form
-      label={parent ? "Record settlement" : "Confirm " + way.toLowerCase()}
+      label={
+        parent ? "Record settlement" : "Confirm · " + moveNames[way]
+      }
       submit={() =>
         commit((x) => {
           let type = parent
@@ -1449,7 +1598,7 @@ function Move({ mode = "Transfer", parent }) {
             A(v === "Tithe" ? b.tithe : v === "Card" ? b.unpaid : "");
             T("saving");
           }}
-          opts={["Transfer", "Reserve", "Release", "Tithe", "Card"]}
+          opts={Object.entries(moveNames)}
         />
       )}
       <p>
@@ -1457,11 +1606,11 @@ function Move({ mode = "Transfer", parent }) {
           ? "Money returned for a pending expense"
           : {
               Transfer:
-                "Move between physical accounts without changing savings.",
-              Reserve: "Set aside free cash for a purpose.",
-              Release: "Return reserved funds to free cash.",
-              Tithe: "Reserved for church · " + nt(b.tithe),
-              Card: "Unsettled purchases · " + nt(b.unpaid),
+                "Move money from one account to another. Savings do not change.",
+              Reserve: "Set free cash aside for a purpose, such as savings.",
+              Release: "Take money back out of a purpose into free cash.",
+              Tithe: "Held for church · " + nt(b.tithe),
+              Card: "Owed on the card · " + nt(b.unpaid),
             }[way]}
       </p>
       <Amount v={a} set={A} />
@@ -1583,11 +1732,11 @@ function Picker({ m, items, chosen, set, label = "Category" }) {
             <b>{active.title}</b>
             <Emblem kind={active.id} />
           </div>
-          {groupItems(active, items).map((c) => (
+          {nested(groupItems(active, items)).map(({ c, pool }) => (
             <Btn
               title={itemTitle(c)}
               key={c.id}
-              cls="leaf"
+              cls={"leaf " + (pool ? "under" : "")}
               aria-pressed={c.id === chosen}
               onClick={() => {
                 set(c.id);
@@ -1595,7 +1744,7 @@ function Picker({ m, items, chosen, set, label = "Category" }) {
               }}
             >
               <span>{itemTitle(c)}</span>
-              <small>{detail(s, m, c)}</small>
+              <small>{pool ? "from " + pool.name : detail(s, m, c)}</small>
               {c.id === chosen ? (
                 <Check size={17} />
               ) : (
@@ -1632,21 +1781,55 @@ function Picker({ m, items, chosen, set, label = "Category" }) {
     </div>
   );
 }
-function Budget() {
-  const { s, date, open, mask, showMoney } = use(),
+// A group's lines with each shared item straight after the line whose budget
+// it draws on, so the list reads as budgets with their items beneath.
+function nested(lines) {
+  const under = (c) => lines.find((l) => l.id === shares[c.id]);
+  return lines
+    .filter((c) => !under(c))
+    .flatMap((c) => [
+      { c, pool: null },
+      ...lines.filter((x) => shares[x.id] === c.id).map((x) => ({ c: x, pool: c })),
+    ]);
+}
+// The category list. On Overview it answers "what have I spent, what is
+// left": tap a group for its items and to record an expense. With `plan` it
+// is the Budgets page: what each group is planned at, tap to change it.
+function Budget({ plan = false }) {
+  const { s, date, open, showMoney } = use(),
     m = calc(s, date),
     [active, to] = useS(""),
     locked = s.closed[m.p];
+  const editable = (lines) =>
+    lines.some(
+      (l) =>
+        (l.ruleType !== "percentage" &&
+          l.ruleType !== "expense_only" &&
+          !shares[l.id]) ||
+        l.id in events,
+    );
   return (
-    <Box cls="groupBudget">
-      <Heading
-        title="Monthly budget"
-        label="Manage"
-        action={() => open("Manage categories", CategorySettings)}
-      />
+    <Box cls={"groupBudget " + (plan ? "planning" : "")}>
+      <Heading title={plan ? "Planned by category" : "Monthly budget"}>
+        {!plan && (
+          <B onClick={() => open("Manage categories", CategorySettings)}>
+            Manage
+          </B>
+        )}
+      </Heading>
+      {plan && (
+        <div class="pills planacts">
+          <B onClick={() => open("Manage categories", CategorySettings)}>
+            Manage categories
+          </B>
+          {!locked && (
+            <B onClick={() => open("Billing months", Cycles)}>Billing months</B>
+          )}
+        </div>
+      )}
       <div class="ledgerTitle">
         <span>Categories</span>
-        <span>Spent / planned · NT$</span>
+        <span>{plan ? "Planned · NT$" : "Spent / planned · NT$"}</span>
       </div>
       {groups.map((g) => {
         const lines = groupItems(g, m.lines).filter(
@@ -1654,11 +1837,45 @@ function Budget() {
         );
         if (!lines.length) return null;
         const visible = active === g.id,
-          limit = sum(lines, (l) => l.budgetAmount),
-          paid = sum(lines, (l) =>
-            l.ruleType === "percentage" ? m.paid : l.actual,
-          );
+          sumup = groupSummary(s, m, lines),
+          count = lines.length + (lines.length === 1 ? " item" : " items");
         const money = (n) => (g.id === "faith" && !showMoney ? "••••" : N(n));
+        if (plan) {
+          const can = !locked && editable(lines),
+            Tap = can ? Btn : "div",
+            yearlyPlan = sum(lines.filter(yearly), (l) =>
+              annualBudget(s, l.id),
+            );
+          return (
+            <div class="ledgerGroup" key={g.id}>
+              <Tap
+                {...(can
+                  ? {
+                      cls: "parentRow",
+                      title: "Edit " + g.title + " budget",
+                      onClick: () => open(g.title, BudgetEditor, { group: g }),
+                    }
+                  : { class: "parentRow" })}
+              >
+                <Emblem kind={g.id} />
+                <span class="ledgerName">
+                  <b>{g.title}</b>
+                  <small>
+                    {count}
+                    {yearlyPlan > 0
+                      ? " · " + money(yearlyPlan) + " yearly"
+                      : ""}
+                    {!can && !locked ? " · set by income" : ""}
+                  </small>
+                </span>
+                <span class="ledgerNumbers">
+                  <b>{money(sumup.limit)}</b>
+                </span>
+                {can ? <Pencil size={15} /> : <span class="nochev" />}
+              </Tap>
+            </div>
+          );
+        }
         return (
           <div class={"ledgerGroup " + (visible ? "expanded" : "")} key={g.id}>
             <Btn
@@ -1687,12 +1904,17 @@ function Budget() {
               <Emblem kind={g.id} />
               <span class="ledgerName">
                 <b>{g.title}</b>
-                <small>
-                  {lines.length} {lines.length === 1 ? "item" : "items"}
+                <small class={sumup.over > 0 ? "overnote" : ""}>
+                  {sumup.over > 0
+                    ? "Over by " + money(Math.round(sumup.over))
+                    : count}
+                  {sumup.extra > 0
+                    ? " · +" + money(sumup.extra) + " yearly"
+                    : ""}
                 </small>
               </span>
-              <span class="ledgerNumbers">
-                <b>{money(paid)}</b> / {money(limit)}
+              <span class={"ledgerNumbers " + (sumup.over > 0 ? "over" : "")}>
+                <b>{money(sumup.paid)}</b> / {money(sumup.limit)}
               </span>
               <ChevronRight size={16} />
             </Btn>
@@ -1700,33 +1922,15 @@ function Budget() {
               <div class="openGroup">
                 {/* The actions lead the group: at its foot they sat below
                     the fold, behind the tab bar, and went unnoticed. */}
-                {!locked && (
+                {!locked && editable(lines) && (
                   <div class="groupFoot lead">
-                    {lines.some(
-                      (l) =>
-                        (l.ruleType !== "percentage" &&
-                          l.ruleType !== "expense_only" &&
-                          !shares[l.id]) ||
-                        l.id in events,
-                    ) && (
-                      <Btn
-                        cls="editBudget"
-                        onClick={() =>
-                          open(g.title, BudgetEditor, { group: g })
-                        }
-                      >
-                        <Pencil size={14} />
-                        Edit budget amounts
-                      </Btn>
-                    )}
-                    {g.id === "home" && (
-                      <B onClick={() => open("Billing months", Cycles)}>
-                        Billing months
-                      </B>
-                    )}
+                    <B onClick={() => open(g.title, BudgetEditor, { group: g })}>
+                      <Pencil size={14} />
+                      Edit budget amounts
+                    </B>
                   </div>
                 )}
-                {lines.map((c) => {
+                {nested(lines).map(({ c, pool }) => {
                   const manual = ["fixed", "cap", "expense_only"].includes(
                       c.ruleType,
                     ),
@@ -1734,28 +1938,40 @@ function Budget() {
                   const key = shares[c.id],
                     target = key ? m.lines.find((l) => l.id === key) : c;
                   const amt = key
-                    ? "of " + nt(target?.budgetAmount || 0)
-                    : c.id in events
+                    ? pool
                       ? ""
+                      : "of " + nt(target?.budgetAmount || 0)
+                    : yearly(c)
+                      ? v
+                        ? nt(v)
+                        : ""
                       : c.ruleType === "expense_only"
                         ? nt(v)
                         : money(v) + " / " + money(c.budgetAmount);
+                  const over =
+                    lineOver(s, m, c) > 0 || (key && target?.remaining < 0);
                   const Tap = manual && !locked ? Btn : "div";
+                  const kind =
+                    "itemBudget " +
+                    (pool ? "under " : "") +
+                    (over ? "over" : "");
                   return (
                     <Tap
                       key={c.id}
                       {...(manual && !locked
                         ? {
-                            cls: "itemBudget",
+                            cls: kind,
                             title: "Record " + itemTitle(c),
                             onClick: () =>
                               open("Add expense", Expense, { cat: c.id }),
                           }
-                        : { class: "itemBudget" })}
+                        : { class: kind })}
                     >
                       <span>
                         <b>{itemTitle(c)}</b>
-                        <small>{detail(s, m, c)}</small>
+                        <small>
+                          {pool ? "From " + pool.name : detail(s, m, c)}
+                        </small>
                       </span>
                       <span>{amt}</span>
                       {manual && !locked && <Plus size={15} />}
@@ -2081,12 +2297,40 @@ function Entry({ r }) {
           Edit expense
         </Big>
       )}
-      <Big onClick={() => commit((x) => removeRow(x, r), "Entry reversed")}>
-        Undo this entry
-      </Big>
+      <Sure
+        label="Undo this entry"
+        ask="Reverse this entry? Balances and budgets are recalculated."
+        yes="Undo entry"
+        icon={RotateCcw}
+        act={() => commit((x) => removeRow(x, r), "Entry reversed")}
+      />
     </>
   );
 }
+// Plain words for the five ways to move money. The stored value keeps its
+// original name, so earlier entries still read correctly.
+const moveNames = {
+    Transfer: "Between accounts",
+    Reserve: "Set aside",
+    Release: "Take back",
+    Tithe: "Send tithe",
+    Card: "Pay card",
+  },
+  entryNames = {
+    income: "Income",
+    transfer: "Transfer",
+    allocate: "Set aside",
+    tithe: "Tithe",
+    recover: "Settlement",
+    adjust: "Adjustment",
+  },
+  entryIcons = {
+    income: ArrowDownLeft,
+    transfer: ArrowRightLeft,
+    allocate: Landmark,
+    tithe: Landmark,
+    recover: RotateCcw,
+  };
 function Activity({ short = false }) {
   let { s, date, open, go, mask } = use(),
     [q, Q] = useS(""),
@@ -2133,19 +2377,35 @@ function Activity({ short = false }) {
         <p>{q ? "No matches." : "No entries for this month."}</p>
       )}
       {rows.slice(0, short ? 4 : undefined).map((r) => {
-        let t =
-          r.type === "recover"
-            ? "Settlement"
-            : s.cats.find((c) => c.id === r.cat)?.name || r.cat || r.type;
+        let cat = s.cats.find((c) => c.id === r.cat),
+          t =
+            r.type === "recover"
+              ? "Settlement"
+              : cat?.name ||
+                moveNames[r.cat] ||
+                r.cat ||
+                entryNames[r.type] ||
+                r.type,
+          spend = r.type === "expense" && cat,
+          from = s.accounts.find((a) => a.id === r.from)?.name;
         return (
           <Row
             title={t}
-            icon={r.type === "expense" ? ShoppingBasket : Wallet}
-            sub={
-              stamp(r.date) +
-              " · " +
-              (r.fund && r.fund !== "Personal" ? r.fund : r.type)
-            }
+            lead={spend ? <Emblem kind={parent(cat).id} /> : null}
+            icon={spend ? undefined : entryIcons[r.type] || Wallet}
+            cls="entry"
+            sub={[
+              stamp(r.date),
+              r.note,
+              r.fund && r.fund !== "Personal"
+                ? r.fund
+                : r.type !== "expense"
+                  ? entryNames[r.type] || r.type
+                  : "",
+              from || (r.from === "card" ? "Credit card" : ""),
+            ]
+              .filter((x, j, all) => x && x !== t && all.indexOf(x) === j)
+              .join(" · ")}
             end={r.type === "expense" ? nt(r.amount) : mask(r.amount)}
             click={() => open(t, Entry, { r })}
           />
@@ -2203,9 +2463,9 @@ function Projection({ full = false }) {
       />
 
       {!showMoney && (
-        <B onClick={reveal}>
+        <B cls="wide" onClick={reveal}>
           <Eye size={17} />
-          Reveal private amounts
+          Show amounts
         </B>
       )}
       {full && (
@@ -2465,31 +2725,19 @@ function Asset() {
     </Form>
   );
 }
-function MoneyStrip() {
-  let { s, date: day, mask, go } = use(),
-    date = fy(day),
-    m = calc(s, date),
-    a = outlook(s, date);
-  return (
-    <Btn cls="strip" onClick={() => go("Money", "Wealth")}>
-      <div>
-        Tithe held<b>{mask(m.bal.tithe)}</b>
-      </div>
-      <div>
-        December savings<b>{mask(a.expected)}</b>
-      </div>
-      <ChevronRight size={16} />
-    </Btn>
-  );
-}
 function Money() {
-  let { s, date, sub, open, go, mask, jump, commit, early } = use(),
+  let { s, date, sub, open, go, mask, jump, early } = use(),
     m = calc(s, date),
     a = m.plan,
     c = m.closed || s.closed[m.p],
     pendingRows = s.rows.filter(
       (r) =>
         ["Reimbursable", "Deposit"].includes(r.fund) && pending(s, r.id) > 0,
+    ),
+    // Lines past their limit, named on the hero so "on pace" for the total
+    // cannot hide an overrun in one category.
+    overs = m.lines.filter(
+      (l) => !l.hiddenFromManualEntry && lineOver(s, m, l) > 0,
     );
   const changeMonth = (delta) => {
     const y = +date.slice(0, 4),
@@ -2558,9 +2806,19 @@ function Money() {
                 {!m.earned
                   ? "Planned budget · Income not recorded yet"
                   : m.pace.tone === "good"
-                    ? "On pace"
+                    ? overs.length
+                      ? "On pace overall"
+                      : "On pace"
                     : "Check spending pace"}
               </small>
+              {overs.length > 0 && (
+                <small class="overflag">
+                  <TriangleAlert size={15} />
+                  {overs.length === 1
+                    ? overs[0].name + " is over its limit"
+                    : overs.length + " items are over their limit"}
+                </small>
+              )}
             </section>
             {!c && (
               <div class="quick">
@@ -2578,31 +2836,47 @@ function Money() {
                 </Btn>
               </div>
             )}
-            <MoneyStrip />
             <Budget />
-
-            <Activity short />
           </div>
           <div class="stack">
-            <Projection />
-            <Giving />
             <Box>
-              <Heading title="Monthly totals" />
+              <Heading title="This month" />
               <Row title="Confirmed earnings" end={mask(m.earned)} />
-              <Row title="Fixed commitments left" end={nt(m.fixedDue)} />
+              <Row title="Fixed bills still to pay" end={nt(m.fixedDue)} />
               <Row title="Saved this month" end={mask(m.actualSaved)} />
+              <Row
+                title="Accounts, savings and tithe"
+                sub="In Wealth"
+                icon={Landmark}
+                click={() => go("Money", "Wealth")}
+              />
               {!c && (
-                <B onClick={() => open("Review & close", Reconcile)}>
-                  Reconcile & close month
+                <B cls="wide" onClick={() => open("Review & close", Reconcile)}>
+                  <Check size={16} />
+                  Review & close {stamp(date, { month: "long" })}
                 </B>
               )}
             </Box>
+            {pendingRows.length > 0 && (
+              <Box>
+                <Heading title="Awaiting settlement" />
+                {pendingRows.map((r) => (
+                  <Row
+                    title={r.detail || r.fund}
+                    sub={stamp(r.date)}
+                    end={nt(pending(s, r.id))}
+                    click={() => open("Settle", Move, { parent: r.id })}
+                  />
+                ))}
+              </Box>
+            )}
+            <Activity short />
           </div>
         </div>
       )}
       {sub === "Budgets" && (
         <div class="cols">
-          <Budget />
+          <Budget plan />
           <div class="stack">
             <Box>
               <Heading
@@ -2620,48 +2894,32 @@ function Money() {
                       ? "Recorded this month"
                       : "Expected · updates when you record it",
                 ],
-                ["Tithe", a.tithe],
-                ["Fixed", a.fixed],
-                ["Flexible", a.caps],
+                ["Tithe", a.tithe, "10% of salary"],
+                ["Fixed", a.fixed, "Bills with a set amount"],
+                ["Flexible", a.caps, "Spending limits"],
 
                 ["Buffer", a.buffer],
-                ["Dynamic savings", a.immediateWealth],
+                ["Dynamic savings", a.immediateWealth, "What is left to save"],
               ].map(([k, v, note]) => (
                 <Row title={k} sub={note} end={mask(v)} />
               ))}
             </Box>
-            <Giving />
-            <Projection />
           </div>
         </div>
       )}
       {sub === "Wealth" && (
         <div class="cols">
           <div class="stack">
+            <Accounts />
             <Giving />
-            <Projection full />
           </div>
           <div class="stack">
-            <Box>
-              <Heading
-                title="Monthly budget"
-                label="All categories"
-                action={() => go("Money", "Budgets")}
-              />
-              <Row
-                title="Flexible spending"
-                end={nt(m.pace.capsSpent) + " / " + N(a.caps)}
-              />
-              <Meter v={m.pace.capsSpent} t={a.caps} />
-              <Row title="Fixed bills left" end={nt(m.fixedDue)} />
-              <Row title="Operating buffer" end={nt(a.sinking + a.buffer)} />
-              <Row title="Dynamic savings" end={mask(a.immediateWealth)} />
-            </Box>
-            <Accounts />
+            <Projection full />
             {!c && (
-              <Big onClick={() => open("Review & close", Reconcile)}>
-                Reconcile & close
-              </Big>
+              <B cls="wide" onClick={() => open("Review & close", Reconcile)}>
+                <Check size={16} />
+                Review & close {stamp(date, { month: "long" })}
+              </B>
             )}
           </div>
         </div>
@@ -2669,25 +2927,21 @@ function Money() {
       {sub === "Activity" && (
         <>
           <div class="quick">
-            <Big onClick={exp}>+ Expense</Big>
-            <Btn onClick={inc}>Income</Btn>
-            <Btn onClick={() => open("Move money", Move)}>Move</Btn>
+            <Big onClick={exp}>
+              <Plus size={17} />
+              Expense
+            </Big>
+            <Btn onClick={inc}>
+              <ArrowDownLeft size={16} />
+              Income
+            </Btn>
+            <Btn onClick={() => open("Move money", Move)}>
+              <ArrowRightLeft size={16} />
+              Move
+            </Btn>
           </div>
           <Activity />
         </>
-      )}
-      {pendingRows.length > 0 && (
-        <Box>
-          <Heading title="Awaiting settlement" />
-          {pendingRows.map((r) => (
-            <Row
-              title={r.detail || r.fund}
-              sub={stamp(r.date)}
-              end={nt(pending(s, r.id))}
-              click={() => open("Settle", Move, { parent: r.id })}
-            />
-          ))}
-        </Box>
       )}
     </>
   );
@@ -2792,16 +3046,16 @@ function WorkoutDetail({ item }) {
           }
         />
       ))}
-      <B
-        onClick={() =>
-          confirm("Remove this session and recalculate progress?") &&
+      <Sure
+        label="Delete session"
+        ask="Remove this session and recalculate progress?"
+        yes="Delete"
+        act={() =>
           commit((x) => {
             x.sessions = x.sessions.filter((v) => v.id !== item.id);
-          })
+          }, "Session removed")
         }
-      >
-        Delete session
-      </B>
+      />
     </>
   );
 }
@@ -3055,8 +3309,13 @@ function Session() {
             {logs.map((l, j) => (
               <div key={e.id + j}>
                 <div class="logrow">
-                  <B title="Set options" onClick={() => Z(more === j ? -1 : j)}>
-                    {l.kind === "normal" ? j + 1 : l.kind[0].toUpperCase()} ·
+                  <B
+                    cls="setno"
+                    title={"Set " + (j + 1) + " options"}
+                    aria-expanded={more === j}
+                    onClick={() => Z(more === j ? -1 : j)}
+                  >
+                    {l.kind === "normal" ? j + 1 : l.kind[0].toUpperCase()}
                   </B>
                   {["weight", "reps"].map((name) => (
                     <input
@@ -3096,15 +3355,19 @@ function Session() {
                 )}
               </div>
             ))}
-            <div class="spread">
-              <B onClick={() => apply((a, i) => i.logs.push(logging()))}>
-                + Set
+            <div class="pills setacts">
+              <B add onClick={() => apply((a, i) => i.logs.push(logging()))}>
+                Set
               </B>
               {!logs.some((l) => l.done) && (
-                <B onClick={() => W(true)}>Replace</B>
+                <B onClick={() => W(true)}>
+                  <ArrowRightLeft size={15} />
+                  Replace
+                </B>
               )}
               {it.added && !logs.some((l) => l.done) && (
                 <B
+                  danger
                   onClick={() => {
                     Z(-1);
                     apply((a) => {
@@ -3120,23 +3383,22 @@ function Session() {
           </Box>
         ),
       )}
-      <Btn cls="textlink addex" onClick={() => AD(true)}>
-        + Add exercise
-      </Btn>
+      <B add cls="wide addex" onClick={() => AD(true)}>
+        Add exercise
+      </B>
       <Big disabled={!any} onClick={() => H(true)}>
         Finish workout
       </Big>
-      <div class="spread">
-        <B onClick={close}>Save & resume later</B>
-        <B
-          onClick={() =>
-            confirm("Discard this unfinished session?") &&
-            commit((x) => delete x.active, "Draft cleared")
-          }
-        >
-          Discard
-        </B>
-      </div>
+      <B cls="wide" onClick={close}>
+        <Pause size={16} />
+        Save & resume later
+      </B>
+      <Sure
+        label="Discard workout"
+        ask="Discard this unfinished session?"
+        yes="Discard"
+        act={() => commit((x) => delete x.active, "Draft cleared")}
+      />
     </div>
   );
 }
@@ -3465,11 +3727,179 @@ function MuscleMap() {
     </section>
   );
 }
+// A muscle's display name: "front_delts" is stored, "Front Delts" is shown.
+const muscleName = (k) =>
+  bundle.muscles.find((m) => m.id === k)?.name ||
+  String(k || "").replace(/_/g, " ");
+const kg = (v) => N(Math.round(v * 10) / 10);
+// One lift's strength over time, as a line with its latest point marked. The
+// figures are in the row beside it and, session by session, one tap away.
+function Spark({ points, label }) {
+  const W = 84,
+    H = 34,
+    pad = 6,
+    vs = points.map((p) => p.v),
+    lo = Math.min(...vs),
+    hi = Math.max(...vs),
+    x = (j) => pad + (j * (W - 2 * pad)) / (points.length - 1),
+    y = (v) => (hi === lo ? H / 2 : H - pad - ((v - lo) * (H - 2 * pad)) / (hi - lo));
+  return (
+    <svg
+      class="spark"
+      viewBox={"0 0 " + W + " " + H}
+      width={W}
+      height={H}
+      role="img"
+      aria-label={label}
+    >
+      <title>{label}</title>
+      <polyline
+        points={points.map((p, j) => x(j) + "," + y(p.v)).join(" ")}
+        fill="none"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      />
+      <circle cx={x(points.length - 1)} cy={y(vs.at(-1))} r="4.5" />
+    </svg>
+  );
+}
+function MainLifts() {
+  const { s, open } = use(),
+    [all, A] = useS(false),
+    every = liftTrends(s.sessions, s.ex, 99),
+    list = all ? every : every.slice(0, 4);
+  return (
+    <Box cls="lifts">
+      <Heading title="Main lifts" />
+      {list.length ? (
+        <small>
+          Estimated one-rep max from your best set in each session. Favourites
+          come first.
+        </small>
+      ) : (
+        <p>
+          Log the same lift in two sessions and its strength trend appears
+          here.
+        </p>
+      )}
+      {list.map((t) => {
+        let up = t.change >= 0,
+          line =
+            kg(t.last) +
+            " kg · " +
+            (Math.abs(t.change) < 0.05
+              ? "level"
+              : (up ? "up " : "down ") + kg(Math.abs(t.change)) + " kg") +
+            " since " +
+            stamp(t.points[0].date);
+        return (
+          <Btn
+            cls="item lift"
+            onClick={() => open(t.ex.name, Exercise, { item: t.ex })}
+          >
+            <span class="grow">
+              <b>{t.ex.name}</b>
+              <small>{line}</small>
+            </span>
+            <Spark
+              points={t.points}
+              label={
+                t.ex.name +
+                ": " +
+                kg(t.first) +
+                " to " +
+                kg(t.last) +
+                " kg over " +
+                t.points.length +
+                " sessions"
+              }
+            />
+            <ChevronRight size={16} />
+          </Btn>
+        );
+      })}
+      {every.length > 4 && (
+        <B cls="wide more" onClick={() => A(!all)}>
+          {all ? "Show fewer" : "All " + every.length + " lifts"}
+        </B>
+      )}
+    </Box>
+  );
+}
+// An exercise of your own, added to the library. It starts with sensible
+// ranges; the program editor and the session set the rest.
+function NewExercise() {
+  let { commit } = use(),
+    [name, L] = useS(""),
+    [muscle, M] = useS(bundle.muscles[0]?.id || ""),
+    [gear, G] = useS("Dumbbell"),
+    [kind, K] = useS("weight_reps");
+  return (
+    <Form
+      label="Add to library"
+      submit={() =>
+        commit((x) => {
+          let title = name.trim();
+          if (!title) throw Error("Give the exercise a name.");
+          if (x.ex.some((e) => e.name.toLowerCase() === title.toLowerCase()))
+            throw Error("That exercise is already in your library.");
+          let timed = kind === "duration";
+          x.ex.push({
+            id: id(),
+            name: title,
+            focus: "Controlled tempo, full range",
+            notes: "",
+            builtIn: false,
+            archived: false,
+            createdAt: Date.now(),
+            equipment: gear,
+            defaultMin: timed ? 30 : 8,
+            defaultMax: timed ? 60 : 12,
+            defaultRest: 90,
+            incrementKg: /weight/.test(kind) ? 2.5 : 0,
+            trackingType: kind,
+            primaryMuscle: muscle,
+            secondaryMuscles: [],
+          });
+        }, "Exercise added")
+      }
+    >
+      <Field label="Exercise name" v={name} set={L} required autoFocus />
+      <label>
+        Main muscle
+        <select value={muscle} onChange={(e) => M(e.target.value)}>
+          {bundle.muscles.map((m) => (
+            <option value={m.id}>{m.name}</option>
+          ))}
+        </select>
+      </label>
+      <small>Equipment</small>
+      <Chips
+        v={gear}
+        set={G}
+        opts={["Barbell", "Dumbbell", "Machine", "Cable", "Bodyweight"]}
+      />
+      <small>How it is logged</small>
+      <Chips
+        v={kind}
+        set={K}
+        opts={[
+          ["weight_reps", "Weight × reps"],
+          ["bodyweight_added", "Bodyweight + load"],
+          ["reps_only", "Reps only"],
+          ["duration", "Timed"],
+        ]}
+      />
+    </Form>
+  );
+}
 function Train() {
   let env = use(),
     { s, date, sub, open, go, edit } = env,
     [q, Q] = useS(""),
     [d, D] = useS(date),
+    [more, X] = useS(false),
     first = monday(date),
     p = openDay(s, d),
     hist = s.sessions.slice().sort((a, b) => b.date.localeCompare(a.date)),
@@ -3477,13 +3907,6 @@ function Train() {
     all = week.flatMap(setsOf),
     finished = hist.find((a) => a.date === d),
     list = p?.items.map((i) => s.ex.find((e) => e.id === i.exerciseId)) || [];
-  let vol = muscleVolume(
-    s.sessions,
-    bundle.muscles,
-    first,
-    shift(first, 6),
-    s.prefs.secondary,
-  );
   let trainStats = (
     <Box>
       <Heading title="This week" />
@@ -3494,22 +3917,16 @@ function Train() {
           <small>{all.length} working sets</small>
         </div>
       </div>
-      {sub === "Workout" ? (
-        <B onClick={() => go("Train", "Progress")}>
-          History & muscle volume <ArrowRight size={15} />
-        </B>
-      ) : (
-        vol
-          .filter((v) => v.count)
-          .map((v) => <Row title={v.name} end={v.count + " sets"} />)
-      )}
+      <B cls="wide" onClick={() => go("Train", "Progress")}>
+        History & progress <ArrowRight size={15} />
+      </B>
     </Box>
   );
   let history = (
     <Box>
       <Heading title="Workout history" />
       {hist.length ? (
-        hist.map((w) => (
+        hist.slice(0, more ? undefined : 6).map((w) => (
           <Row
             title={w.title}
             icon={History}
@@ -3520,27 +3937,38 @@ function Train() {
       ) : (
         <p>Your first recorded session will establish your baseline.</p>
       )}
+      {hist.length > 6 && (
+        <B cls="wide more" onClick={() => X(!more)}>
+          {more ? "Show fewer" : "All " + hist.length + " sessions"}
+        </B>
+      )}
     </Box>
   );
   if (sub === "Progress")
     return (
       <>
         <MuscleMap />
-        <BodyCard />
         <div class="cols">
+          <div class="stack">
+            <MainLifts />
+            <BodyCard />
+          </div>
           <div class="stack">{history}</div>
-          {trainStats}
         </div>
       </>
     );
   if (sub === "Library")
     return (
       <Box>
-        <Heading title={s.ex.length + " exercises"} />
+        <Heading
+          title={s.ex.length + " exercises"}
+          label="Add exercise"
+          action={() => open("New exercise", NewExercise)}
+        />
         <Field label="Find by exercise, muscle or equipment" v={q} set={Q} />
         {s.ex
           .filter((e) =>
-            [e.name, e.primaryMuscle, e.equipment]
+            [e.name, e.primaryMuscle, muscleName(e.primaryMuscle), e.equipment]
               .join(" ")
               .toLowerCase()
               .includes(q.toLowerCase()),
@@ -3549,7 +3977,7 @@ function Train() {
           .map((e) => (
             <Row
               title={e.name}
-              sub={e.primaryMuscle + " · " + e.equipment}
+              sub={muscleName(e.primaryMuscle) + " · " + e.equipment}
               icon={e.favorite ? Bookmark : Dumbbell}
               click={() => open(e.name, Exercise, { item: e })}
             />
@@ -3564,14 +3992,30 @@ function Train() {
             {days[dayname(t)]}
             <b>{+t.slice(-2)}</b>
             {value(s, t, "work") ? (
-              <Check size={15} />
+              <Check size={15} aria-label="Done" />
+            ) : openDay(s, t) ? (
+              <u aria-label="Strength session" />
             ) : dayname(t) === 1 ? (
-              <Moon size={15} />
+              <Moon size={15} aria-label="Rest day" />
             ) : (
-              <u />
+              <u class="light" aria-label="Light day" />
             )}
           </Btn>
         ))}
+      </div>
+      <div class="weekkey" aria-hidden="true">
+        <span>
+          <u /> Strength
+        </span>
+        <span>
+          <u class="light" /> Light
+        </span>
+        <span>
+          <Moon size={13} /> Rest
+        </span>
+        <span>
+          <Check size={13} /> Done
+        </span>
       </div>
       <div class="cols">
         <div class="stack">
@@ -3663,35 +4107,68 @@ function Train() {
                 end={<Mark on={k === s.program} />}
               />
             ))}
-            <B onClick={() => open("Program", PlanEdit)}>Edit or duplicate</B>
+            <small>
+              Tick a plan to follow it. Edit or copy it from “Edit program”
+              above the exercises.
+            </small>
           </Box>
-          {history}
         </div>
       </div>
     </>
   );
 }
 
+// Month-end housekeeping surfaces here when it is due, so closing a month
+// does not depend on remembering where the link is.
 function Commitments() {
-  const { s, date: day, open, go } = use(),
+  const { s, date: day, open, go, jump } = use(),
     date = fy(day),
     m = calc(s, date),
     bills = paidSummary(s, date).open.filter((x) =>
       ["sister", "holder"].includes(x.id),
     );
-  const due = Number(date.slice(5, 7)) % 2 === 0 && m.bal.tithe > 0;
-  if (s.closed[m.p] || (!bills.length && !due)) return null;
+  const due = Number(date.slice(5, 7)) % 2 === 0 && m.bal.tithe > 0,
+    closed = !!s.closed[m.p],
+    dom = +date.slice(8),
+    last = new Date(+date.slice(0, 4), +date.slice(5, 7), 0).getDate(),
+    // The last three days of a month, and the first week of the next one
+    // while the month before is still open.
+    closeNow = !closed && day >= START && dom >= last - 2,
+    prev = dom <= 7 && date.slice(0, 7) > "2027-01" ? shift(date, -dom) : "",
+    closePrev = prev && !s.closed[prev.slice(0, 7)] ? prev : "";
+  const rows = !closed && (bills.length > 0 || due);
+  if (!rows && !closeNow && !closePrev) return null;
   return (
     <Box>
       <Heading title="This month" label="Money" action={() => go("Money")} />
-      {bills.map((l) => (
+      {closePrev && (
         <Row
-          title={l.name}
-          sub="Record payment"
-          click={() => open("Pay " + l.name, Expense, { cat: l.id })}
+          title={"Close " + stamp(closePrev, { month: "long" })}
+          sub="Still open · check balances and close it"
+          icon={Check}
+          click={() => {
+            jump(closePrev);
+            go("Money", "Overview");
+          }}
         />
-      ))}
-      {due && (
+      )}
+      {closeNow && (
+        <Row
+          title={"Review & close " + stamp(date, { month: "long" })}
+          sub="Check balances against your bank"
+          icon={Check}
+          click={() => open("Review & close", Reconcile)}
+        />
+      )}
+      {!closed &&
+        bills.map((l) => (
+          <Row
+            title={l.name}
+            sub="Record payment"
+            click={() => open("Pay " + l.name, Expense, { cat: l.id })}
+          />
+        ))}
+      {!closed && due && (
         <Row
           title="Send tithe to church"
           sub="Two-month cycle"
@@ -3730,22 +4207,6 @@ function routine(s, d) {
       time: p.data.time,
       detail: p.data.note,
     }));
-}
-function Essentials() {
-  let { s, date, toggle, val } = use();
-  return (
-    <>
-      {essentials(date).map((k) => (
-        <Row
-          title={habits[k]}
-          sub={k === "work" && trained(s, date) ? "From Train" : ""}
-          click={k === "work" && trained(s, date) ? undefined : () => toggle(k)}
-          end={<Mark on={val(k)} />}
-        />
-      ))}
-      <small>Supporting habits are tracked separately.</small>
-    </>
-  );
 }
 function FocusBar() {
   let { s, edit } = use(),
@@ -3928,22 +4389,24 @@ function Task({ old, goal, template }) {
         <textarea value={text} onInput={(e) => T(e.target.value)} />
       </label>
       {old && (
-        <B
-          onClick={() =>
+        <Sure
+          label="Delete task"
+          ask="Delete this task?"
+          yes="Delete"
+          act={() =>
             commit(
               (x) => (x.tasks = x.tasks.filter((t) => t.id !== old.id)),
-              "Removed",
+              "Task deleted",
             )
           }
-        >
-          Delete task
-        </B>
+        />
       )}
     </Form>
   );
 }
 function Tasks({ all = false, goal }) {
-  let { s, open, date, edit } = use();
+  let { s, open, date, edit } = use(),
+    [older, O] = useS(false);
   let items = s.tasks
     .filter((t) => !t.meal)
     .filter((t) =>
@@ -3987,6 +4450,12 @@ function Tasks({ all = false, goal }) {
     });
   }
   if (!items.length && !all && !goal) return null;
+  // On Today the list leads with what is due now. Tasks from earlier days
+  // fold into one line, so a backlog cannot push the day off the screen.
+  const overdue = (t) => !t.done && t.date && t.date < date;
+  let fold = !all && !goal,
+    late = fold ? items.filter(overdue) : [],
+    shown = fold && !older ? items.filter((t) => !overdue(t)) : items;
   return (
     <Box>
       <Heading
@@ -3994,12 +4463,16 @@ function Tasks({ all = false, goal }) {
         label="Add task"
         action={() => open("Task", Task, { goal })}
       />
-      {items.map((t) => (
+      {shown.map((t) => (
         <>
-          <div class="spread">
+          <div class={"spread " + (overdue(t) ? "late" : "")}>
             <Row
               title={t.title}
-              sub={t.date ? stamp(t.date) : "Inbox"}
+              sub={
+                t.date
+                  ? (overdue(t) ? "Overdue · " : "") + stamp(t.date)
+                  : "Inbox"
+              }
               end={<Mark on={t.done} />}
               click={() => finish(t)}
             />
@@ -4023,45 +4496,139 @@ function Tasks({ all = false, goal }) {
             ))}
         </>
       ))}
-      {!items.length && <small>No open tasks.</small>}
+      {!shown.length && !late.length && <small>No open tasks.</small>}
+      {fold && !shown.length && late.length > 0 && (
+        <small>Nothing due today.</small>
+      )}
+      {late.length > 0 && (
+        <B cls="wide more" onClick={() => O(!older)}>
+          {older
+            ? "Hide earlier tasks"
+            : late.length + " earlier " + (late.length > 1 ? "tasks" : "task")}
+          <ChevronRight size={14} />
+        </B>
+      )}
     </Box>
   );
 }
-function Rhythm() {
+// The day in one list: the rhythm in time order, every habit tickable where
+// it stands, the block in progress marked. An essential with no block of its
+// own is listed at the end, so all of them can always be ticked here.
+function DayPlan() {
   let env = use(),
-    { s, date, val, edit } = env;
+    { s, date, clock, val, edit, toggle } = env,
+    rows = routine(s, date),
+    ess = essentials(date),
+    p = openDay(s, date),
+    live = date === realday(),
+    cur = live ? currentBlock(rows, hhmm(clock)) : -1,
+    done = sum(ess, (k) => Number(!!val(k)));
+  let extra = ess
+    .filter((k) => !rows.some((r) => r.k === k))
+    .map((k) => ({ k, title: habits[k], time: "" }));
+  const note = (k, title, detail) =>
+    k === "work"
+      ? trained(s, date)
+        ? "Logged in Train"
+        : p && !s.exceptions[date]
+          ? p.name + " · " + p.items.length + " exercises"
+          : "Active recovery"
+      : k === "read"
+        ? date < START
+          ? "Reading plan starts Jan 1"
+          : guide.reading.days[ordinal(date) - 1]
+        : tracks[k]
+          ? weekSum(s, date, k) + " / " + tracks[k] + " min this week"
+          : k === "breakfast"
+            ? weekSum(s, date, k) + " of 5 weekdays"
+            : ["Work & commute"].includes(title)
+              ? detail
+              : "";
   return (
-    <Box cls="time">
-      <Heading title="Daily rhythm">
-        <B
-          onClick={() =>
-            edit((x) => (x.exceptions[date] = !s.exceptions[date]))
-          }
-        >
+    <Box cls="time dayplan">
+      <Heading title="Your day">
+        <B onClick={() => edit((x) => (x.exceptions[date] = !s.exceptions[date]))}>
           {s.exceptions[date] ? "Restore day" : "Busy day"}
         </B>
       </Heading>
+      <small class="tally">
+        {done} of {ess.length} essentials done
+      </small>
       <div class="timeline">
-        {routine(s, date).map(({ k, title, time, detail }) => {
-          let Tag = k ? "button" : "div";
+        {[...rows, ...extra].map(({ k, title, time, detail }, j) => {
+          let on = k ? val(k) > 0 : false,
+            core = ess.includes(k),
+            // The workout and the reading open their own screen, so their
+            // tick is a second target; the rest tick from anywhere on the row.
+            own =
+              (k === "work" && p && !s.exceptions[date] && !trained(s, date)) ||
+              k === "read",
+            locked = k === "work" && trained(s, date),
+            sub = note(k, title, detail),
+            text = (
+              <span class="what">
+                <b>{title}</b>
+                {core && <i class="tag">Essential</i>}
+                {sub && <small>{sub}</small>}
+              </span>
+            );
           return (
-            <Tag
-              class={"trow " + (k && !val(k) ? "now" : "")}
-              onClick={k ? () => perform(env, k) : undefined}
+            <div
+              class={
+                "trow " +
+                (k ? "keyed " : "") +
+                (core ? "core " : "") +
+                (on ? "done " : "") +
+                (j === cur ? "cur" : "")
+              }
             >
-              {time}
+              <span class="when">
+                {time || "Any"}
+                {j === cur && <i>Now</i>}
+              </span>
               <em />
-              <div>
-                {title}
-                {["Work & commute", "Cook breakfast"].includes(title) && (
-                  <small>{detail}</small>
-                )}
-              </div>
-              {k && val(k) > 0 ? <Check size={15} /> : null}
-            </Tag>
+              {!k ? (
+                <div class="act">{text}</div>
+              ) : own ? (
+                <>
+                  <Btn cls="act" onClick={() => perform(env, k)}>
+                    {text}
+                    <ChevronRight size={16} />
+                  </Btn>
+                  <Btn
+                    cls="tick"
+                    title={(on ? "Untick " : "Tick ") + title}
+                    aria-pressed={on}
+                    onClick={() => toggle(k)}
+                  >
+                    <Mark on={on} />
+                  </Btn>
+                </>
+              ) : (
+                <Btn
+                  cls="act wide"
+                  aria-pressed={tracks[k] ? undefined : on}
+                  disabled={locked}
+                  onClick={() => perform(env, k)}
+                >
+                  {text}
+                  {tracks[k] ? (
+                    <span class="mins">
+                      {val(k) ? val(k) + " min" : "Log"}
+                    </span>
+                  ) : (
+                    <Mark on={on} />
+                  )}
+                </Btn>
+              )}
+            </div>
           );
         })}
       </div>
+      <small>
+        Supporting habits are tracked separately and never count against the
+        day.
+      </small>
     </Box>
   );
 }
@@ -4089,7 +4656,12 @@ function Today() {
         (+a.time.slice(0, 2) >= late - 1 || late <= 6) &&
         !(h >= 9 && h < 18 && day > 0 && day < 6 && +a.time.slice(0, 2) < 18),
     ),
-    n = weekSum(s, date, "sugar");
+    n = weekSum(s, date, "sugar"),
+    // Essentials whose time went by unticked stay on show under "Up next".
+    missed =
+      date === realday()
+        ? stillOpen(routine(s, date), ess, (k) => !!val(k), hhmm(clock), a?.k)
+        : [];
   let t =
       a?.k === "work" && !s.exceptions[date]
         ? p?.name || "Active recovery"
@@ -4122,36 +4694,60 @@ function Today() {
             <br />
             {bundle.name}
           </h1>
-          <Btn cls="ess" onClick={() => open("Essentials", Essentials)}>
+          <Btn
+            cls="ess"
+            onClick={() =>
+              document
+                .querySelector("#almanac27 .dayplan")
+                ?.scrollIntoView({ behavior: "smooth", block: "start" })
+            }
+          >
             <Ring n={done} t={ess.length} />
             {done} of {ess.length} essentials <ChevronRight size={16} />
           </Btn>
         </div>
       </div>
-      <div class="cols">
+      <div class="cols today">
         <div class="stack">
-          {a && (
+          {(a || missed.length > 0) && (
             <Box cls="up">
-              <div class="kicker">
-                <Clock3 size={16} />
-                Up next · {a.time}
-              </div>
-              <div class="spread next">
-                <div>
-                  <h2>{t}</h2>
-                  <small>{sub}</small>
+              {a && (
+                <>
+                  <div class="kicker">
+                    <Clock3 size={16} />
+                    Up next · {a.time}
+                  </div>
+                  <div class="spread next">
+                    <div>
+                      <h2>{t}</h2>
+                      <small>{sub}</small>
+                    </div>
+                    <Big onClick={() => perform(env, a.k)}>
+                      {a.k === "work" && p && !s.exceptions[date]
+                        ? "Start workout"
+                        : a.k === "read"
+                          ? "Read"
+                          : tracks[a.k]
+                            ? "Focus"
+                            : "Mark done"}
+                      <ArrowRight size={15} />
+                    </Big>
+                  </div>
+                </>
+              )}
+              {missed.length > 0 && (
+                <div class={"stillopen " + (a ? "" : "alone")}>
+                  <div class="kicker">Still open today</div>
+                  <div class="pills">
+                    {missed.map((k) => (
+                      <B onClick={() => perform(env, k)}>
+                        <Mark on={false} />
+                        {habits[k]}
+                      </B>
+                    ))}
+                  </div>
                 </div>
-                <Big onClick={() => perform(env, a.k)}>
-                  {a.k === "work" && p && !s.exceptions[date]
-                    ? "Start workout"
-                    : a.k === "read"
-                      ? "Read"
-                      : tracks[a.k]
-                        ? "Focus"
-                        : "Mark done"}
-                  <ArrowRight size={15} />
-                </Big>
-              </div>
+              )}
             </Box>
           )}
           <div class="pair">
@@ -4200,7 +4796,7 @@ function Today() {
                 Spending
               </Btn>
               <strong>{nt(m.daily)}</strong>
-              <small>daily plan</small>
+              <small>left per day</small>
               <Meter v={m.pace.fillPct} />
               <Btn
                 cls="inc"
@@ -4227,15 +4823,16 @@ function Today() {
               label="Week"
               action={() => go("Goals", "Habits")}
             />
-            {allowed(date, "breakfast") && (
-              <Row
-                icon={CookingPot}
-                title="Cook breakfast"
-                sub="Weekdays · 07:35–08:00"
-                click={() => toggle("breakfast")}
-                end={<Mark on={val("breakfast")} />}
-              />
-            )}
+            {allowed(date, "breakfast") &&
+              !routine(s, date).some((r) => r.k === "breakfast") && (
+                <Row
+                  icon={CookingPot}
+                  title="Cook breakfast"
+                  sub="Weekdays"
+                  click={() => toggle("breakfast")}
+                  end={<Mark on={val("breakfast")} />}
+                />
+              )}
             <Row
               title="No added sugar"
               icon={Leaf}
@@ -4269,10 +4866,12 @@ function Today() {
             {h < 12 &&
               inRange(yesterday) &&
               s.checks[yesterday]?.sleep === undefined && (
-                <div class="spread">
+                <div class="spread ask">
                   <b>Asleep before 10 last night?</b>
-                  <B onClick={() => setVal("sleep", 1, yesterday)}>Yes</B>
-                  <B onClick={() => setVal("sleep", 0, yesterday)}>No</B>
+                  <div class="pills">
+                    <B onClick={() => setVal("sleep", 1, yesterday)}>Yes</B>
+                    <B onClick={() => setVal("sleep", 0, yesterday)}>No</B>
+                  </div>
                 </div>
               )}
           </Box>
@@ -4280,11 +4879,7 @@ function Today() {
           <Commitments />
         </div>
         <div class="stack">
-          <Rhythm />
-          <Box>
-            <Heading title="Essentials" />
-            <Essentials />
-          </Box>
+          <DayPlan />
         </div>
       </div>
     </>
@@ -4494,10 +5089,13 @@ function MapYear() {
     </>
   );
 }
+// The habit whose logged minutes feed each goal, where there is one.
+const goalTrack = [null, null, "german", "study", "study", "build"];
 function GoalDetail({ j }) {
   let { s, date, edit, open } = use(),
     g = goals[j],
-    track = [null, null, "german", "study", "study", "build"][j],
+    track = goalTrack[j],
+    made = goalProgress(s, g, track),
     focus = s.focus.includes(j);
   return (
     <>
@@ -4530,21 +5128,34 @@ function GoalDetail({ j }) {
           {s.trips.slice(0, 3).filter((t) => t.visited).length} of 3 visited
         </p>
       ) : (
-        j !== 4 && (
-          <label>
-            Progress · {s.goals[j] || 0}%
-            <input
-              type="range"
-              min="0"
-              max="100"
-              value={s.goals[j] || 0}
-              onChange={(e) => {
-                let v = +e.target.value;
-                edit((x) => (x.goals[j] = v));
-              }}
-            />
-          </label>
-        )
+        j !== 4 &&
+        (made.hand ? (
+          <>
+            <label>
+              Progress · {s.goals[j] || 0}%
+              <input
+                type="range"
+                min="0"
+                max="100"
+                value={s.goals[j] || 0}
+                onChange={(e) => {
+                  let v = +e.target.value;
+                  edit((x) => (x.goals[j] = v));
+                }}
+              />
+            </label>
+            <small>
+              Set by hand for now. Add a next action below and progress is
+              counted from what you complete.
+            </small>
+          </>
+        ) : (
+          <div class="made">
+            <b>{goalLine(made)}</b>
+            {made.pct != null && <Meter v={made.pct} />}
+            <small>Counted from your next actions and logged time.</small>
+          </div>
+        ))
       )}
       {track && (
         <Big onClick={() => open(habits[track], Focus, { k: track })}>
@@ -4589,7 +5200,7 @@ function HabitGrid() {
         />
       </div>
       <div class="habitgrid">
-        <b>Week</b>
+        <b class="lead">Week</b>
         {Array.from("MTWTFSS", (x, i) => (
           <small class={shift(d, i) === date ? "now" : ""}>{x}</small>
         ))}
@@ -4644,7 +5255,15 @@ function Goals() {
       {goals.map((g, j) => (
         <Row
           title={g.title}
-          sub={g.data.area + " · " + (j === 4 ? "Aspiration" : g.data.quarter)}
+          sub={
+            g.data.area +
+            " · " +
+            (j === 4 ? "Aspiration" : g.data.quarter) +
+            ([0, 1, 4, 7].includes(j)
+              ? ""
+              : " · " +
+                goalLine(goalProgress(s, g, goalTrack[j]), s.goals[j] || 0))
+          }
           click={() => open(g.title, GoalDetail, { j })}
         />
       ))}
@@ -4656,21 +5275,12 @@ function Goals() {
       />
     </Box>
   );
-  if (sub === "Habits")
-    return (
-      <div class="cols">
-        <HabitGrid />
-        {study}
-      </div>
-    );
+  if (sub === "Habits") return <HabitGrid />;
   if (sub === "Projects")
     return (
       <div class="cols">
         {list}
-        <div class="stack">
-          {study}
-          <Tasks all />
-        </div>
+        <Tasks all />
       </div>
     );
   return (
@@ -4709,19 +5319,16 @@ function Goals() {
                       : j === 7
                         ? s.trips.slice(0, 3).filter((t) => t.visited).length +
                           " of 3 visited"
-                        : (s.goals[j] || 0) + "% complete"}
+                        : goalLine(
+                            goalProgress(s, goals[j], goalTrack[j]),
+                            s.goals[j] || 0,
+                          )}
               </small>
             </div>
           </Btn>
         ))}
       </div>
-      <div class="cols">
-        <div class="stack">
-          {study}
-          <HabitGrid />
-        </div>
-        {list}
-      </div>
+      {study}
     </>
   );
 }
@@ -4863,14 +5470,11 @@ function Trip({ tid }) {
         <Field label="Save a place" v={place} set={P} />
       </Form>
       {added && (
-        <B
-          onClick={() =>
-            confirm("Remove “" + trip.name + "” from your atlas?") &&
-            commit((x) => removeTrip(x, tid), "Trip removed")
-          }
-        >
-          Remove trip
-        </B>
+        <Sure
+          label="Remove trip"
+          ask={"Remove “" + trip.name + "” from your atlas?"}
+          act={() => commit((x) => removeTrip(x, tid), "Trip removed")}
+        />
       )}
     </>
   );
@@ -5040,89 +5644,156 @@ function Atlas() {
     </>
   );
 }
-function Life() {
-  let { s, sub, date, jump, go } = use(),
-    [scope, S] = useS("Week");
-  if (sub === "2027") return <MapYear />;
-  if (sub === "Atlas") return <Atlas />;
-  if (sub === "Calendar")
-    return (
-      <>
-        <Box>
-          <Heading title="2027 in pixels" />
+// The year as a calendar. It opens on the month in view, laid out Monday to
+// Sunday, with a switch to the whole year for comparing months.
+function YearCalendar() {
+  let { s, date, jump, go } = use(),
+    [view, V] = useS("Month"),
+    [mon, M] = useS(month(date)),
+    lo = month(LEAD),
+    hi = month(END);
+  const fill = (d) =>
+      // A public holiday is drawn in red; how full the colour is still shows
+      // the day's essentials.
+      (holiday(d) ? "rgba(200,72,63," : "rgba(68,158,131,") +
+      (0.1 +
+        (0.89 * sum(essentials(d), (k) => +!!value(s, d, k))) /
+          essentials(d).length) +
+      ")",
+    due = (d) => s.tasks.some((t) => !t.done && t.date === d),
+    cell = (d, big) => (
+      <Btn
+        cls={
+          (date === d ? "highlight " : "") +
+          (holiday(d) ? "holiday " : "") +
+          (d === realday() ? "today" : "")
+        }
+        disabled={!inRange(d)}
+        title={
+          stamp(d) +
+          (holiday(d) ? " · " + holiday(d) : "") +
+          (due(d) ? " · task due" : "")
+        }
+        style={{ background: fill(d) }}
+        onClick={() => {
+          jump(d);
+          go("Today");
+        }}
+      >
+        {+d.slice(8)}
+        {big && due(d) && <i class="due" />}
+      </Btn>
+    ),
+    daysOf = (m) =>
+      Array.from({ length: 31 }, (_, n) => shift(m + "-01", n)).filter(
+        (d) => month(d) === m,
+      ),
+    step = (n) => {
+      let d = new Date(+mon.slice(0, 4), +mon.slice(5) - 1 + n, 1, 12);
+      M(month(iso(d)));
+    },
+    here = holidays.filter(
+      ([from, to]) => month(from) === mon || month(to) === mon,
+    ),
+    list = view === "Month" ? here : holidays;
+  return (
+    <>
+      <Box cls="calendar">
+        <Heading title={view === "Month" ? "Calendar" : "2027 in pixels"}>
+          <Chips v={view} set={V} opts={["Month", "Year"]} />
+        </Heading>
+        {view === "Month" ? (
+          <>
+            <div class="spread period">
+              <Circle
+                icon={ChevronLeft}
+                title="Previous month"
+                disabled={mon <= lo}
+                onClick={() => step(-1)}
+              />
+              <b>{stamp(mon + "-01", { month: "long", year: "numeric" })}</b>
+              <Circle
+                icon={ChevronRight}
+                title="Next month"
+                disabled={mon >= hi}
+                onClick={() => step(1)}
+              />
+            </div>
+            <div class="monthgrid">
+              {Array.from("MTWTFSS", (x) => (
+                <small>{x}</small>
+              ))}
+              {Array.from(
+                { length: (dayname(mon + "-01") + 6) % 7 },
+                () => (
+                  <span />
+                ),
+              )}
+              {daysOf(mon).map((d) => cell(d, true))}
+            </div>
+            {mon !== month(realday()) && inRange(realday()) && (
+              <B cls="wide" onClick={() => M(month(realday()))}>
+                Back to this month
+              </B>
+            )}
+          </>
+        ) : (
           <div class="pixels">
             {Array.from({ length: 12 }, (_, j) => (
               <div>
                 <b>{stamp(dFrom(j + 1), { month: "short" })}</b>
-                <div>
-                  {Array.from({ length: 31 }, (_, n) => shift(dFrom(j + 1), n))
-                    .filter((d) => month(d) === month(dFrom(j + 1)))
-                    .map((d) => (
-                      <Btn
-                        cls={
-                          (date === d ? "highlight " : "") +
-                          (holiday(d) ? "holiday" : "")
-                        }
-                        title={
-                          stamp(d) + (holiday(d) ? " · " + holiday(d) : "")
-                        }
-                        style={{
-                          background:
-                            // A public holiday is drawn in red; how full the
-                            // colour is still shows the day's essentials.
-                            (holiday(d)
-                              ? "rgba(200,72,63,"
-                              : "rgba(68,158,131,") +
-                            (0.1 +
-                              (0.89 *
-                                sum(essentials(d), (k) => +!!value(s, d, k))) /
-                                essentials(d).length) +
-                            ")",
-                        }}
-                        onClick={() => {
-                          jump(d);
-                          go("Today");
-                        }}
-                      >
-                        {+d.slice(8)}
-                      </Btn>
-                    ))}
-                </div>
+                <div>{daysOf(month(dFrom(j + 1))).map((d) => cell(d))}</div>
               </div>
             ))}
           </div>
-          <small class="atlaskey pixelkey">
-            <i style="background:rgb(68,158,131)" />
-            Essentials done
-            <i style="background:rgb(200,72,63)" />
-            Public holiday
-          </small>
-        </Box>
-        <Box>
-          <Heading title="Public holidays" />
-          <small>Taiwan · including days off in lieu</small>
-          {holidays.map(([from, to, name]) => (
-            <Row
-              cls={to < date ? "past" : ""}
-              title={name}
-              sub={stamp(from, { weekday: "short" })}
-              end={
-                from === to
-                  ? stamp(from)
-                  : stamp(from) +
-                    " – " +
-                    (month(from) === month(to) ? +to.slice(8) : stamp(to))
-              }
-              click={() => {
-                jump(from);
-                go("Today");
-              }}
-            />
-          ))}
-        </Box>
-        <Tasks all />
-      </>
-    );
+        )}
+        <small class="atlaskey pixelkey">
+          <i style="background:rgb(68,158,131)" />
+          Essentials done
+          <i style="background:rgb(200,72,63)" />
+          Public holiday
+          {view === "Month" && (
+            <>
+              <i class="duekey" />
+              Task due
+            </>
+          )}
+        </small>
+      </Box>
+      <Box>
+        <Heading
+          title={view === "Month" ? "Holidays this month" : "Public holidays"}
+        />
+        <small>Taiwan · including days off in lieu</small>
+        {!list.length && <p>No public holidays this month.</p>}
+        {list.map(([from, to, name]) => (
+          <Row
+            cls={to < date ? "past" : ""}
+            title={name}
+            sub={stamp(from, { weekday: "short" })}
+            end={
+              from === to
+                ? stamp(from)
+                : stamp(from) +
+                  " – " +
+                  (month(from) === month(to) ? +to.slice(8) : stamp(to))
+            }
+            click={() => {
+              jump(from);
+              go("Today");
+            }}
+          />
+        ))}
+      </Box>
+    </>
+  );
+}
+function Life() {
+  let { s, sub, date, go } = use(),
+    [scope, S] = useS("Week");
+  if (sub === "2027") return <MapYear />;
+  if (sub === "Atlas") return <Atlas />;
+  if (sub === "Calendar") return <YearCalendar />;
   let first = {
       Week: monday(date),
       Month: month(date) + "-01",
@@ -5144,12 +5815,23 @@ function Life() {
           {stamp(period[0])} – {stamp(date)}
         </p>
         {Object.keys(habits).map((k) => {
-          const n = sum(period, (d) => +value(s, d, k));
+          // Each count is shown against what the period asked for: the days
+          // the habit applies to, or the weekly minutes scaled to its length.
+          const n = sum(period, (d) => +value(s, d, k)),
+            of = tracks[k]
+              ? Math.round((tracks[k] * period.length) / 7)
+              : k === "sugar"
+                ? Math.round((5 * period.length) / 7)
+                : period.filter((d) => allowed(d, k)).length;
           return (
-            <Row
-              title={habits[k]}
-              end={n + (tracks[k] ? " min" : n === 1 ? " day" : " days")}
-            />
+            <>
+              <Row
+                title={habits[k]}
+                sub={k === "sugar" ? "Target 5 days a week · 4 minimum" : ""}
+                end={n + " of " + of + (tracks[k] ? " min" : of === 1 ? " day" : " days")}
+              />
+              <Meter v={n} t={of || 1} />
+            </>
           );
         })}
       </Box>
@@ -5162,18 +5844,66 @@ function Life() {
           />
           <Row title="Monthly wealth review" click={() => go("Money")} />
         </Box>
-        <Tasks all />
+        <Box>
+          <Heading title="Open tasks" />
+          <Row
+            title={
+              s.tasks.filter((t) => !t.done && !t.meal).length + " still open"
+            }
+            sub="All tasks are in Goals → Projects"
+            icon={Notebook}
+            click={() => go("Goals", "Projects")}
+          />
+        </Box>
       </div>
     </div>
   );
 }
 
+// Preferences, in the order they are reached for: who is signed in, how the
+// app looks, the daily settings, money set-up, backups, and the version.
 function SettingsView() {
-  let { s, date, edit, commit, tell, open, status } = use(),
+  let { s, date, edit, commit, tell, open, status, keepMoney, setKeep } = use(),
     p = s.prefs,
+    [backup, setBackup] = useS(null),
     change = (k, v) => edit((x) => (x.prefs[k] = v));
   return (
-    <>
+    <div class="prefs">
+      <h4>Account</h4>
+      <Row
+        cls="signedin"
+        icon={UserRound}
+        title="Signed in"
+        sub={workspace.account || "Your Tessera account"}
+        end={<Mark on />}
+      />
+      <Row
+        title={status}
+        sub="Tap to sync now"
+        icon={RotateCcw}
+        click={() => workspace.sync()}
+      />
+      {workspace.conflict && (
+        <>
+          <p>
+            Another device saved changes before this one. Your edits are still
+            on this device. Export a backup before loading the other version.
+          </p>
+          <Sure
+            label="Load account version"
+            ask="Replace this device’s pending edits with the version in your account?"
+            yes="Replace"
+            icon={RotateCcw}
+            act={() =>
+              workspace
+                .useRemote()
+                .catch(() => tell("Reconnect and try again."))
+            }
+          />
+        </>
+      )}
+
+      <h4>Display</h4>
       <small>Appearance</small>
       <Chips
         opts={["Light", "Dark", "Auto"]}
@@ -5195,6 +5925,8 @@ function SettingsView() {
           />
         </>
       )}
+
+      <h4>Daily</h4>
       <small>Hydration serving</small>
       <Chips
         v={p.step}
@@ -5203,8 +5935,22 @@ function SettingsView() {
       />
       <Row
         title="Automatic rest timer"
+        sub="Starts after each logged set"
         click={() => change("rest", !p.rest)}
         end={<Mark on={p.rest} />}
+      />
+
+      <h4>Money</h4>
+      <Row
+        title="Keep amounts visible"
+        sub={
+          keepMoney
+            ? "On this device, balances stay on show"
+            : "Off · balances hide after a minute and when you leave"
+        }
+        icon={keepMoney ? Eye : EyeOff}
+        click={() => setKeep(!keepMoney)}
+        end={<Mark on={keepMoney} />}
       />
       <Row
         title="Expense categories"
@@ -5218,43 +5964,10 @@ function SettingsView() {
         title="Starting balances"
         click={() => open("Starting balances", Opening)}
       />
-      <h4>Account</h4>
-      <Row
-        cls="signedin"
-        icon={UserRound}
-        title="Signed in"
-        sub={workspace.account || "Your Tessera account"}
-        end={<Mark on />}
-      />
-      <Row
-        title={status}
-        sub="Tap to sync now"
-        click={() => workspace.sync()}
-      />
-      {workspace.conflict && (
-        <>
-          <p>
-            Another device saved changes before this one. Your edits are still
-            on this device. Export a backup before loading the other version.
-          </p>
-          <B
-            onClick={() => {
-              if (
-                confirm(
-                  "Replace this device’s pending edits with the version in your account?",
-                )
-              )
-                workspace
-                  .useRemote()
-                  .catch(() => tell("Reconnect and try again."));
-            }}
-          >
-            Load account version
-          </B>
-        </>
-      )}
-      <small>Monday week · 04:00 rollover · v1.0.0</small>
-      <Big
+
+      <h4>Backup</h4>
+      <B
+        cls="wide"
         onClick={() =>
           savefile(
             "Tessera-" + date + ".json",
@@ -5269,7 +5982,7 @@ function SettingsView() {
       >
         <FileDown size={16} />
         Export private backup
-      </Big>
+      </B>
       <label>
         Restore your backup
         <input
@@ -5291,27 +6004,45 @@ function SettingsView() {
                 throw Error("Choose your unified Tessera backup.");
               auditLedger(b.state);
               calc(b.state, fy(date));
-              if (
-                confirm(
-                  "Replace your current unified workspace on all synced devices with this backup?",
-                )
-              )
-                commit((x) => {
-                  for (const key of Object.keys(x)) delete x[key];
-                  Object.assign(x, b.state);
-                });
+              setBackup(b.state);
             } catch {
+              setBackup(null);
               tell("Backup unreadable or incompatible.");
             }
           }}
         />
       </label>
-      <Row
-        title="Sign out"
-        click={() => workspace.signOut().catch((e) => tell(e.message))}
-      />
+      {backup && (
+        <div class="sure" role="alertdialog">
+          <b>
+            Replace your current workspace on all synced devices with this
+            backup?
+          </b>
+          <div class="pills">
+            <B onClick={() => setBackup(null)}>Keep current</B>
+            <B
+              danger
+              onClick={() =>
+                commit((x) => {
+                  for (const key of Object.keys(x)) delete x[key];
+                  Object.assign(x, backup);
+                })
+              }
+            >
+              Replace
+            </B>
+          </div>
+        </div>
+      )}
+
       <About />
-    </>
+      <B
+        cls="wide"
+        onClick={() => workspace.signOut().catch((e) => tell(e.message))}
+      >
+        Sign out
+      </B>
+    </div>
   );
 }
 // Which copy of the app is running, and a way to fetch a newer one.
@@ -5330,20 +6061,21 @@ function About() {
     });
   return (
     <>
-      <small>About</small>
+      <h4>About</h4>
       <Row
         cls="about"
         title={"Tessera " + APP_VERSION}
         sub={
-          built
+          (built
             ? "Built " + built + (BUILD.sha ? " · " + BUILD.sha : "")
-            : "Development copy"
+            : "Development copy") + " · weeks start Monday, days at 04:00"
         }
       />
       {apply ? (
         <Big onClick={apply}>Update ready · Install now</Big>
       ) : (
         <B
+          cls="wide"
           disabled={busy}
           onClick={() => {
             B_(true);

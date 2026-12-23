@@ -58,7 +58,7 @@
 #almanac27 .inc{position:absolute;bottom:19px;right:19px;border:0;background:#fffefaaf;color:#163635}
 #almanac27 .meter{height:6px;background:#95a89c39;border-radius:6px;margin-top:11px;overflow:hidden}
 #almanac27 .mint .meter{width:70%}#almanac27 .meter div{height:100%;border-radius:8px}
-#almanac27 .textlink{color:var(--sea);font-size:13px;font-weight:600;gap:4px;min-height:28px}
+#almanac27 .pill{color:var(--sea);font-size:13px;font-weight:600;gap:4px;min-height:28px}
 #almanac27 .item{width:100%;gap:13px;padding:13px 0;min-height:60px;font-size:14px;justify-content:flex-start;line-height:1.4}
 #almanac27 .item+.item{border-top:1px solid var(--edge)}
 #almanac27 .item small{margin-top:2px}
@@ -84,7 +84,7 @@
 #almanac27 .week u{width:6px;height:6px;border-radius:100%;background:currentColor;margin:4.5px;opacity:.5}
 #almanac27 .darkpanel{padding:30px;border-radius:21px;background:linear-gradient(115deg,#0a3436,#205650);color:#fffdec;position:relative;overflow:hidden}
 #almanac27 .darkpanel h2{font-size:clamp(33px,3cqw,52px);line-height:1.05;margin-top:14px}
-#almanac27 .darkpanel .kicker,#almanac27 .darkpanel .textlink{color:var(--lime)}
+#almanac27 .darkpanel .kicker,#almanac27 .darkpanel .pill{color:var(--lime)}
 #almanac27 .darkpanel p{color:#dae9e3;margin:9px 0 20px}
 #almanac27 .training{min-height:260px;padding-right:36%;display:flex;flex-direction:column;justify-content:center;align-items:flex-start}
 #almanac27 .training .solid{margin-top:14px}
@@ -123,7 +123,7 @@
 #almanac27 .sheet{background:var(--paper);border-radius:22px;padding:23px;max-width:440px;width:100%;max-height:min(86vh,730px);overflow:auto;box-shadow:0 24px 54px #0c2a2525}
 #almanac27 .sheet>.spread{margin-bottom:14px}
 #almanac27 .sheet .solid{width:100%;margin-top:15px}
-#almanac27 .sheet .textlink{margin-top:12px;width:100%}
+#almanac27 .sheet .pill{margin-top:12px;width:100%}
 #almanac27 .sheet :is(input,select){display:block;font:inherit;font-size:17px;color:inherit;background:var(--bg);border:1px solid var(--edge);border-radius:10px;width:100%;padding:12px;margin:6px 0}
 #almanac27 .sheet label{display:block;font-size:14px;font-weight:580;margin:16px 0}
 #almanac27 .chips{flex-wrap:wrap;margin-top:9px}
