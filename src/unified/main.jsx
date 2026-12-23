@@ -73,6 +73,7 @@ import {
 import { scenery, anatomy, heat, emblem, glass } from "./art.js";
 import { UpdateToast } from "../ui/common/UpdateToast";
 import { land } from "./land.ts";
+import { holidays, holiday } from "./holidays.js";
 import {
   auditLedger,
   paidSummary,
@@ -95,6 +96,10 @@ import {
   fy,
   pinnedTrips,
   removeTrip,
+  countryNames,
+  countryIn,
+  resolveCountry,
+  tripSpot,
   setOpening,
   actual,
   stamp,
@@ -2274,7 +2279,7 @@ function Giving() {
         sub="Earned income only"
         end={mask(paid)}
       />
-      <Row title="Expected on salary" end={mask(plan.tithe)} />
+      <Row title="Planned on salary" end={mask(plan.tithe)} />
       {use().s.openTithe > 0 && (
         <Row
           title="Carried over from 2026"
@@ -2604,15 +2609,23 @@ function Money() {
                 label="Change"
               />
               {[
-                ["Salary", a.salary],
+                [
+                  "Salary",
+                  a.salary,
+                  c
+                    ? "As closed"
+                    : m.salary > 0
+                      ? "Recorded this month"
+                      : "Expected · updates when you record it",
+                ],
                 ["Tithe", a.tithe],
                 ["Fixed", a.fixed],
                 ["Flexible", a.caps],
 
                 ["Buffer", a.buffer],
                 ["Dynamic savings", a.immediateWealth],
-              ].map(([k, v]) => (
-                <Row title={k} end={mask(v)} />
+              ].map(([k, v, note]) => (
+                <Row title={k} sub={note} end={mask(v)} />
               ))}
             </Box>
             <Giving />
@@ -4548,13 +4561,35 @@ function Goals() {
     </>
   );
 }
+// A country typed with suggestions. It is what puts a trip on the map.
+function CountryField({ v, set }) {
+  return (
+    <label>
+      Country · places it on the map
+      <input
+        type="text"
+        list="countries27"
+        autocomplete="off"
+        placeholder="Optional"
+        value={v ?? ""}
+        onInput={(e) => set(e.target.value)}
+      />
+      <datalist id="countries27">
+        {countryNames.map((n) => (
+          <option value={n} />
+        ))}
+      </datalist>
+    </label>
+  );
+}
 function Trip({ tid }) {
   let { s, open, edit, date, commit } = use(),
     trip = s.trips.find((t) => t.id === tid),
     [t, T] = useS(
       trip.purpose ? { ...trip, budget: planned(s, trip.purpose) } : trip,
     ),
-    [place, P] = useS("");
+    [place, P] = useS(""),
+    [country, C] = useS(trip ? (tripSpot(trip)?.name ?? "") : "");
   if (!trip) return null;
   // The first four trips are the ones pinned on the Atlas map, so only trips
   // added after them can be removed.
@@ -4609,6 +4644,8 @@ function Trip({ tid }) {
               (x.prefs.special ??= {})[t.purpose] = t.budget;
             x.trips[x.trips.findIndex((v) => v.id === tid)] = {
               ...t,
+              // The atlas's own trips keep their fixed pins.
+              ...(added ? { country: resolveCountry(country) } : {}),
               places: place.trim() ? t.places.concat(place) : t.places,
             };
           })
@@ -4624,6 +4661,7 @@ function Trip({ tid }) {
             />
           ))}
         </div>
+        {added && <CountryField v={country} set={C} />}
         {t.business && (
           <Amount
             label="Daily allowance · NT$ equivalent"
@@ -4670,7 +4708,11 @@ function Trip({ tid }) {
 function NewTrip() {
   let { commit } = use(),
     [name, L] = useS(""),
+    // null follows the destination: a country named in it is filled in until
+    // the field is typed into.
+    [typed, C] = useS(null),
     [business, B] = useS(false);
+  const country = typed ?? countryIn(name)?.[0] ?? "";
   return (
     <Form
       submit={() =>
@@ -4678,6 +4720,7 @@ function NewTrip() {
           x.trips.push({
             id: id(),
             name,
+            country: resolveCountry(country),
             currency: "TWD",
             kind: "day",
             places: [],
@@ -4688,6 +4731,7 @@ function NewTrip() {
       }
     >
       <Field label="Destination or project" required v={name} set={L} />
+      <CountryField v={country} set={C} />
       <Row
         title="Business trip"
         end={<Mark on={business} />}
@@ -4748,6 +4792,46 @@ function Atlas() {
             </g>
             ),
           )}
+          {s.trips.slice(pinnedTrips).map((trip) => {
+            // Trips added later are placed by their country.
+            const at = tripSpot(trip);
+            if (!at) return null;
+            const far = Math.hypot(at.x - 301, at.y - 60);
+            return (
+              <g>
+                {far > 6 && (
+                  <path
+                    d={
+                      "M301 60Q" +
+                      (301 + at.x) / 2 +
+                      " " +
+                      (Math.min(60, at.y) - far * 0.22) +
+                      " " +
+                      at.x +
+                      " " +
+                      at.y
+                    }
+                    fill="none"
+                    stroke="var(--sea)"
+                    stroke-dasharray="2 2"
+                    stroke-width=".65"
+                  />
+                )}
+                <circle
+                  role="button"
+                  aria-label={trip.name + " · " + at.name}
+                  onClick={() => open(trip.name, Trip, { tid: trip.id })}
+                  cx={at.x}
+                  cy={at.y}
+                  r="3.6"
+                  stroke="#fff"
+                  fill={trip.visited ? "#095a50" : "#b96235"}
+                >
+                  <title>{trip.name}</title>
+                </circle>
+              </g>
+            );
+          })}
         </svg>
         <small class="atlaskey">
           <i style="background:#095a50" />
@@ -4805,11 +4889,20 @@ function Life() {
                     .filter((d) => month(d) === month(dFrom(j + 1)))
                     .map((d) => (
                       <Btn
-                        cls={date === d ? "highlight" : ""}
-                        title={stamp(d)}
+                        cls={
+                          (date === d ? "highlight " : "") +
+                          (holiday(d) ? "holiday" : "")
+                        }
+                        title={
+                          stamp(d) + (holiday(d) ? " · " + holiday(d) : "")
+                        }
                         style={{
                           background:
-                            "rgba(68,158,131," +
+                            // A public holiday is drawn in red; how full the
+                            // colour is still shows the day's essentials.
+                            (holiday(d)
+                              ? "rgba(200,72,63,"
+                              : "rgba(68,158,131,") +
                             (0.1 +
                               (0.89 *
                                 sum(essentials(d), (k) => +!!value(s, d, k))) /
@@ -4828,6 +4921,34 @@ function Life() {
               </div>
             ))}
           </div>
+          <small class="atlaskey pixelkey">
+            <i style="background:rgb(68,158,131)" />
+            Essentials done
+            <i style="background:rgb(200,72,63)" />
+            Public holiday
+          </small>
+        </Box>
+        <Box>
+          <Heading title="Public holidays" />
+          <small>Taiwan · including days off in lieu</small>
+          {holidays.map(([from, to, name]) => (
+            <Row
+              cls={to < date ? "past" : ""}
+              title={name}
+              sub={stamp(from, { weekday: "short" })}
+              end={
+                from === to
+                  ? stamp(from)
+                  : stamp(from) +
+                    " – " +
+                    (month(from) === month(to) ? +to.slice(8) : stamp(to))
+              }
+              click={() => {
+                jump(from);
+                go("Today");
+              }}
+            />
+          ))}
         </Box>
         <Tasks all />
       </>
