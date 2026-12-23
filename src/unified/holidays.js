@@ -2,8 +2,10 @@
 // published by the Directorate-General of Personnel Administration in May
 // 2026. Each entry is the first day off, the last day off and the name; a
 // span includes the days off in lieu when the holiday falls on a weekend.
-// 2027 has no make-up working Saturdays.
+// 2027 has no make-up working Saturdays. The list opens with the one holiday
+// in December 2026, because the app is in use from that month.
 export const holidays = [
+  ["2026-12-25", "2026-12-25", "Constitution Day"],
   ["2027-01-01", "2027-01-01", "New Year's Day"],
   ["2027-02-04", "2027-02-10", "Lunar New Year"],
   ["2027-02-28", "2027-03-01", "Peace Memorial Day"],

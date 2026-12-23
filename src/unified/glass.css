@@ -1768,3 +1768,85 @@
     padding-right: 14px;
   }
 }
+
+/* ---------- Today tiles: add and take off sit together at the right ---------- */
+
+#almanac27 .metric .steps {
+  position: absolute;
+  top: 50%;
+  right: 10px;
+  display: grid;
+  gap: 8px;
+  transform: translateY(-50%);
+}
+#almanac27 .metric .steps .inc {
+  position: static;
+  width: 44px;
+  height: 44px;
+}
+#almanac27 .metric .steps .inc::before {
+  content: none;
+}
+#almanac27 .metric .steps .inc:disabled {
+  opacity: 0.38;
+  box-shadow: none;
+}
+#almanac27 .metric.aqua,
+#almanac27 .metric.mint {
+  padding-right: 60px;
+}
+#almanac27 .metric strong {
+  white-space: nowrap;
+}
+#almanac27 .metric strong em {
+  font-style: normal;
+  font-size: 0.62em;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+/* ---------- A date under each weekday letter ---------- */
+
+#almanac27 .habitgrid > small.daycol {
+  display: grid;
+  justify-items: center;
+  gap: 1px;
+  line-height: 1.25;
+}
+#almanac27 .habitgrid > small.daycol b {
+  font-size: 14px;
+  font-weight: 620;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+#almanac27 .habitgrid > small.daycol.now b {
+  color: var(--sea);
+}
+#almanac27 .dots button {
+  flex-direction: column;
+  gap: 0;
+  line-height: 1.15;
+}
+#almanac27 .dots button i {
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 500;
+  opacity: 0.8;
+  font-variant-numeric: tabular-nums;
+}
+
+#almanac27 .sheet .cannot {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--well);
+  color: var(--sub);
+  line-height: 1.4;
+}
+#almanac27 .sheet .cannot svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}

@@ -838,14 +838,49 @@ export function tripSpot(trip) {
       : findCountry(trip.country);
   return c ? { name: c[0], x: c[1], y: c[2] } : null;
 }
-// The first trips are the atlas's own pins on the map and stay. A trip added
-// later can be removed, unless expenses are still linked to it: those would
-// be left pointing at nothing.
+// The map has four fixed places, and the original trips hold them by their
+// position in the list. Before any trip is removed, each trip's place is
+// written onto it, so the others keep theirs whatever goes. A trip added
+// later holds none and is placed by its country.
 export const pinnedTrips = 4;
+export function pinOf(s, t) {
+  if (typeof t.pin === "number") return t.pin;
+  if (t.pin === false) return null;
+  const j = s.trips.findIndex((v) => v.id === t.id);
+  return j >= 0 && j < pinnedTrips ? j : null;
+}
+// The fourth place is home, where every route on the map starts.
+const HOME = 3;
+// Countries visited toward "Visit three countries": the planned places
+// abroad, and any trip added since that sits on the map away from home.
+export function visitedCount(s) {
+  const seen = new Set();
+  for (const t of s.trips) {
+    if (!t.visited) continue;
+    const pin = pinOf(s, t);
+    if (pin === HOME) continue;
+    if (pin != null) seen.add("pin" + pin);
+    else {
+      const at = tripSpot(t);
+      if (at && Math.hypot(at.x - 301, at.y - 60) > 6) seen.add(at.name);
+    }
+  }
+  return seen.size;
+}
+// What removing a trip does to its budget: the part not yet spent stops
+// being held back in the savings forecast. Zero for a trip with no budget.
+export function tripRelease(s, trip) {
+  if (!trip?.purpose || !(trip.purpose in events)) return 0;
+  if (s.trips.some((v) => v.id !== trip.id && v.purpose === trip.purpose))
+    return 0;
+  return Math.max(0, planned(s, trip.purpose) - annualSpent(s, trip.purpose));
+}
+// Any trip can be removed, unless expenses are still linked to it: those
+// would be left pointing at nothing. Its own budget goes with it: what was
+// already spent stays as the plan, so nothing more is reserved for it.
 export function removeTrip(x, tid) {
-  let j = x.trips.findIndex((v) => v.id === tid);
-  if (j < 0) return;
-  if (j < pinnedTrips) throw Error("This trip is part of your atlas.");
+  let trip = x.trips.find((v) => v.id === tid);
+  if (!trip) return;
   let n = x.rows.filter((r) => r.trip === tid).length;
   if (n)
     throw Error(
@@ -854,6 +889,11 @@ export function removeTrip(x, tid) {
         (n === 1 ? " expense" : " expenses") +
         " first.",
     );
+  x.trips.forEach((t, j) => {
+    if (t.pin === undefined) t.pin = j < pinnedTrips ? j : false;
+  });
+  if (tripRelease(x, trip) > 0)
+    (x.prefs.special ??= {})[trip.purpose] = annualSpent(x, trip.purpose);
   x.trips = x.trips.filter((v) => v.id !== tid);
 }
 export function tripFor(s, d) {
