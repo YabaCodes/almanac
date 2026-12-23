@@ -115,6 +115,7 @@ import { capPace } from "./wealth/pacing.js";
 import "./font.css";
 import "./base.css";
 import "./ui.css";
+import "./glass.css";
 let workspace, bundle, pillars, goals, guide, blocks;
 const plans = (k) => bundle.plans.filter((p) => p.kind === k);
 export function mount(connection, root) {
@@ -252,8 +253,12 @@ function Row({ title, sub, end, icon: I, click, cls = "" }) {
   );
 }
 function Mark({ on }) {
+  // Presentation only: a mark that turns on while on screen gets "pop", so
+  // it animates once. Marks that were already on when the page opened do not.
+  const settled = useRef(on);
+  if (!on) settled.current = false;
   return (
-    <span class={"check " + (on ? "yes" : "")}>
+    <span class={"check " + (on ? "yes" : "") + (on && !settled.current ? " pop" : "")}>
       {on ? <Check size={14} /> : null}
     </span>
   );
@@ -541,7 +546,7 @@ function App({ first }) {
     settings = () => open("Preferences", SettingsView);
   return (
     <ctx.Provider value={env}>
-      <div class="aview">
+      <div class="aview" data-page={tab} data-theme={dark ? "night" : "day"}>
         <div class="controlbar">
           <div class="demo">
             <b>Almanac</b>
