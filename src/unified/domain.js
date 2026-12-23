@@ -16,6 +16,7 @@ import {
   calculateSweep,
 } from "./wealth/calc.js";
 import { flexPace } from "./wealth/pacing.js";
+import { countries } from "./countries.js";
 export const id = () => crypto.randomUUID(),
   sum = (ar, f = (x) => x) => ar.reduce((s, x) => s + f(x), 0),
   pad = (n) => ("0" + n).slice(-2);
@@ -174,8 +175,11 @@ export function calc(s, d) {
   let cats = categories(s, p),
     plan =
       s.closed[p]?.plan ||
+      // Once the month's salary is recorded, the plan is built on that exact
+      // amount. Until then it runs on the expected salary from Preferences,
+      // the same rule the savings forecast follows.
       buildBudgetPlan({
-        income: s.prefs.salary,
+        income: salary || s.prefs.salary,
         categories: cats,
         settings: s.prefs,
       });
@@ -632,6 +636,69 @@ export function nextLoad(ex, logs, item) {
     0,
     Math.round((w + ex.incrementKg * (assisted ? -1 : 1)) * 100) / 100,
   );
+}
+// Countries by the names people type. Accents and case are ignored.
+const fold = (t) =>
+  String(t ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
+const alias = {
+  usa: "United States",
+  "united states of america": "United States",
+  america: "United States",
+  uk: "United Kingdom",
+  "great britain": "United Kingdom",
+  britain: "United Kingdom",
+  england: "United Kingdom",
+  scotland: "United Kingdom",
+  wales: "United Kingdom",
+  "northern ireland": "United Kingdom",
+  "czech republic": "Czechia",
+  turkiye: "Turkey",
+  korea: "South Korea",
+  holland: "Netherlands",
+  uae: "United Arab Emirates",
+  "ivory coast": "Côte d'Ivoire",
+  burma: "Myanmar",
+  swaziland: "Eswatini",
+  "cape verde": "Cabo Verde",
+  macau: "Macao",
+  "democratic republic of the congo": "DR Congo",
+};
+const byName = new Map(countries.map((c) => [fold(c[0]), c]));
+for (const [k, v] of Object.entries(alias)) byName.set(k, byName.get(fold(v)));
+// Longest names first, so "South Korea" is found before "Korea" and
+// "Papua New Guinea" before "Guinea".
+const known = [...byName.keys()].sort((a, b) => b.length - a.length);
+export const countryNames = countries.map((c) => c[0]);
+// The country a typed name stands for, as [name, x, y], or undefined.
+export const findCountry = (text) => byName.get(fold(text));
+// The first country named as a whole word inside a longer title.
+export function countryIn(text) {
+  const t = " " + fold(text).replace(/[^a-z0-9']+/g, " ") + " ";
+  const hit = known.find((k) =>
+    t.includes(" " + k.replace(/[^a-z0-9']+/g, " ") + " "),
+  );
+  return hit && byName.get(hit);
+}
+// What to store for a typed country: its proper name, or nothing.
+export function resolveCountry(text) {
+  if (!fold(text)) return "";
+  const c = findCountry(text);
+  if (!c) throw Error("Choose a country from the list, or leave it empty.");
+  return c[0];
+}
+// Where a trip sits on the Atlas map: by its chosen country, or, for a trip
+// that was never asked, by a country named in its title ("Kyoto, Japan").
+// An emptied country means no dot.
+export function tripSpot(trip) {
+  const c =
+    trip.country === undefined
+      ? countryIn(trip.name)
+      : findCountry(trip.country);
+  return c ? { name: c[0], x: c[1], y: c[2] } : null;
 }
 // The first trips are the atlas's own pins on the map and stay. A trip added
 // later can be removed, unless expenses are still linked to it: those would
