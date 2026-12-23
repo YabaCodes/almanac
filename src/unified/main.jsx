@@ -1293,7 +1293,7 @@ function Move({ mode = "Transfer", parent }) {
       ) : (
         <Pay v={from} set={F} />
       )}
-      {way === "Transfer" && (
+      {way === "Transfer" && !parent && (
         <>
           <small>Destination</small>
           <Chips
@@ -3490,6 +3490,8 @@ function Today() {
     { s, date, day, clock, val, toggle, open, edit, setVal, go } = env;
   let h = date === realday() ? new Date(clock).getHours() : (s.prefs.hour ?? 6),
     evening = h >= 18 || h < 4,
+    // Before the 04:00 rollover the day shown is still the one that is ending.
+    late = h < 4 ? 23 : h,
     active = tripFor(s, date),
     p = openDay(s, date),
     water = val("water"),
@@ -3500,7 +3502,7 @@ function Today() {
       (a) =>
         a.k &&
         !val(a.k) &&
-        (+a.time.slice(0, 2) >= h - 1 || h <= 6) &&
+        (+a.time.slice(0, 2) >= late - 1 || late <= 6) &&
         !(h >= 9 && h < 18 && day > 0 && day < 6 && +a.time.slice(0, 2) < 18),
     ),
     n = weekSum(s, date, "sugar");
@@ -3530,7 +3532,7 @@ function Today() {
             </span>
           </div>
           <h1>
-            Good {h >= 18 ? "evening" : h >= 12 ? "afternoon" : "morning"},
+            Good {evening ? "evening" : h >= 12 ? "afternoon" : "morning"},
             <br />
             {bundle.name}
           </h1>
@@ -3991,8 +3993,8 @@ function HabitGrid() {
       </div>
       <div class="habitgrid">
         <b>Week</b>
-        {Array.from("MTWTFSS", (x) => (
-          <small>{x}</small>
+        {Array.from("MTWTFSS", (x, i) => (
+          <small class={shift(d, i) === date ? "now" : ""}>{x}</small>
         ))}
         {Object.keys(habits)
           .filter((k) => !tracks[k])
@@ -4155,7 +4157,7 @@ function Trip({ tid }) {
       {t.business && (
         <Row
           title="Allowance left"
-          sub={count + " accrued days"}
+          sub={count + (count === 1 ? " accrued day" : " accrued days")}
           end={nt(count * (t.allowance || 0) - paid("Allowance"))}
         />
       )}
@@ -4397,15 +4399,15 @@ function Life() {
         <p>
           {stamp(period[0])} – {stamp(date)}
         </p>
-        {Object.keys(habits).map((k) => (
-          <Row
-            title={habits[k]}
-            end={
-              sum(period, (d) => +value(s, d, k)) +
-              (tracks[k] ? " min" : " days")
-            }
-          />
-        ))}
+        {Object.keys(habits).map((k) => {
+          const n = sum(period, (d) => +value(s, d, k));
+          return (
+            <Row
+              title={habits[k]}
+              end={n + (tracks[k] ? " min" : n === 1 ? " day" : " days")}
+            />
+          );
+        })}
       </Box>
       <div class="stack">
         <Box>

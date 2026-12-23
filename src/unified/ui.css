@@ -1004,3 +1004,9 @@ body:has(dialog[open]) {
 #almanac27 .controlbar .demo button { min-height:36px; padding:0 5px; text-align:left; }
 #almanac27 .controlbar{ padding-top:env(safe-area-inset-top,0px);height:calc(46px + env(safe-area-inset-top,0px)); }
 #almanac27 .controlbar:has(+ .stage .night){background:#152e30;color:#e2ece6;border-color:#315053}
+
+/* The original app reserves an 84px rail beside #app on wide screens.
+   The workspace brings its own rail, so that space must not stay empty. */
+#app:has(#almanac27) {
+  padding-left: 0;
+}
