@@ -1015,6 +1015,7 @@ body:has(dialog[open]) {
 #almanac27 .musclemap {
   display: grid;
   gap: 20px;
+  margin-bottom: var(--gap);
 }
 #almanac27 .musclemap h2 {
   font-size: clamp(30px, 3cqw, 44px);
