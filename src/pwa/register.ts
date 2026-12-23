@@ -48,3 +48,15 @@ export function registerServiceWorker(onUpdateReady: (apply: () => void) => void
     });
   }).catch((err) => console.warn('Almanac service worker unavailable', err));
 }
+
+/**
+ * Asks the server for a newer version now. True when one was found: it is then downloading or waiting,
+ * and `onUpdateReady` fires once it can be applied. Rejects when the check could not be made (offline).
+ */
+export async function checkForUpdate(): Promise<boolean> {
+  if (import.meta.env.DEV || !('serviceWorker' in navigator)) return false;
+  const reg = await navigator.serviceWorker.getRegistration(import.meta.env.BASE_URL);
+  if (!reg) return false;
+  await reg.update();
+  return !!(reg.installing || reg.waiting);
+}

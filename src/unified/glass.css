@@ -1122,15 +1122,105 @@
   }
 }
 
-/* The account line under the name in the side rail. */
+/* The profile in the side rail: the avatar keeps its circle and the text
+   takes the rest, with a long email wrapping instead of being cut off. */
+#almanac27 .person span {
+  flex: none;
+}
+#almanac27 .person > div {
+  min-width: 0;
+  flex: 1;
+}
+#almanac27 .person small {
+  display: block;
+}
 #almanac27 .person .account {
-  max-width: 128px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font-size: 11px;
+  line-height: 1.3;
+  margin-top: 2px;
+  overflow-wrap: anywhere;
 }
 @container device (min-width:761px) and (max-width:985px) {
   #almanac27 .person .account {
     display: none;
+  }
+}
+
+/* Body progress: three entry boxes on the card itself. */
+#almanac27 .bodygrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 14px 0;
+}
+#almanac27 .bodygrid label {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  min-width: 0;
+}
+#almanac27 .bodygrid label > span {
+  font-weight: 600;
+  font-size: 13px;
+  white-space: nowrap;
+}
+#almanac27 .bodygrid label > span i {
+  font-style: normal;
+  font-weight: 500;
+  opacity: 0.6;
+}
+#almanac27 .bodygrid input {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 14px 6px;
+  text-align: center;
+  font-size: 22px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+#almanac27 .bodygrid input::-webkit-inner-spin-button,
+#almanac27 .bodygrid input::-webkit-outer-spin-button {
+  appearance: none;
+  -webkit-appearance: none;
+  margin: 0;
+}
+#almanac27 .bodygrid label > small {
+  font-size: 12px;
+  text-align: center;
+  line-height: 1.3;
+}
+#almanac27 .body form > .solid {
+  width: 100%;
+}
+#almanac27 .body form + small {
+  display: block;
+  margin-top: 18px;
+}
+#almanac27 .item.chosen b {
+  color: var(--acc-ink);
+}
+#almanac27 .live > .addex {
+  width: 100%;
+  justify-content: center;
+  margin: 12px 0;
+  padding: 13px;
+  border: 1.5px dashed color-mix(in srgb, var(--acc) 55%, transparent);
+  border-radius: 16px;
+}
+#almanac27 .item.about {
+  margin-top: 4px;
+}
+@container device (min-width:761px) {
+  #almanac27 .bodygrid {
+    gap: 16px;
+    max-width: 640px;
+  }
+  #almanac27 .body form > .solid {
+    width: auto;
+    min-width: 220px;
   }
 }
