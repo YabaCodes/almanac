@@ -568,18 +568,28 @@ export const heatLevel = (count, max) =>
       : count >= max * 0.4
         ? 2
         : 1;
+// Kilograms moved in a list of working sets. Only lifts count: a timed hold
+// keeps seconds where reps go, and an assisted lift keeps the help, not a load.
+export const liftedKg = (sets) =>
+  sum(sets, (l) =>
+    ["weight_reps", "bodyweight_added"].includes(l.ex.trackingType)
+      ? l.weight * l.reps
+      : 0,
+  );
 export function nextLoad(ex, logs, item) {
   let vals = logs.filter((l) => l.done && l.kind !== "warmup");
-  if (!vals.length) return null;
+  // Reps-only and timed exercises carry no load to suggest.
+  if (!vals.length || !/weight/.test(ex.trackingType)) return null;
   let last = vals.at(-1),
     assisted = ex.trackingType === "assisted_bodyweight",
+    blank = last.weight === "" || last.weight == null,
     w = +last.weight;
   if (
     vals.some((l) => l.flag || (l.rir !== "" && Number(l.rir) < 1)) ||
     vals.length < item.sets ||
     vals.some((l) => Number(l.reps) < item.max)
   )
-    return w;
+    return blank ? null : w;
   return Math.max(
     0,
     Math.round((w + ex.incrementKg * (assisted ? -1 : 1)) * 100) / 100,
