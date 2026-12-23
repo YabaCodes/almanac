@@ -543,7 +543,7 @@ function App({ first }) {
   const brand = (
       <div class="word">
         <span dangerouslySetInnerHTML={{ __html: emblem }} />
-        Almanac
+        Tessera
       </div>
     ),
     Page = { Today, Train, Money, Goals, Life }[tab],
@@ -553,7 +553,7 @@ function App({ first }) {
       <div class="aview" data-page={tab} data-theme={dark ? "night" : "day"}>
         <div class="controlbar">
           <div class="demo">
-            <b>Almanac</b>
+            <b>Tessera</b>
             <Btn title="Sync status" onClick={settings}>
               {status}
             </Btn>
@@ -585,7 +585,7 @@ function App({ first }) {
                     <span>{bundle.initials}</span>
                     <div>
                       {bundle.name}
-                      <small>Almanac 2027</small>
+                      <small>Tessera 2027</small>
                       {workspace.account && (
                         <small class="account" title={workspace.account}>
                           {workspace.account}
@@ -4635,7 +4635,7 @@ function SettingsView() {
         cls="signedin"
         icon={UserRound}
         title="Signed in"
-        sub={workspace.account || "Your Almanac account"}
+        sub={workspace.account || "Your Tessera account"}
         end={<Mark on />}
       />
       <Row
@@ -4669,7 +4669,7 @@ function SettingsView() {
       <Big
         onClick={() =>
           savefile(
-            "Almanac-" + date + ".json",
+            "Tessera-" + date + ".json",
             JSON.stringify({
               format: "almanac-unified-1",
               owner: workspace.owner,
@@ -4700,7 +4700,7 @@ function SettingsView() {
                     !["active", "timer", "openSaved", "fx"].includes(k),
                 )
               )
-                throw Error("Choose your unified Almanac backup.");
+                throw Error("Choose your unified Tessera backup.");
               auditLedger(b.state);
               calc(b.state, date);
               if (

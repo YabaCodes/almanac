@@ -73,7 +73,7 @@ export function Header({ route, year, onAdd, onNote }: Parameters<typeof Rail>[0
     <header class="mast">
       <a href="#/today" class="word">
         <Sunrise size={29} />
-        Almanac
+        Tessera
       </a>
       <nav aria-label="Sections">
         {navItems(year).map((n) => (
@@ -132,7 +132,7 @@ export function Header({ route, year, onAdd, onNote }: Parameters<typeof Rail>[0
               <X size={18} />
             </button>
           </div>
-          <iframe title="Almanac on mobile" src={location.href} />
+          <iframe title="Tessera on mobile" src={location.href} />
         </dialog>
       )}
     </header>

@@ -25,7 +25,7 @@ const html = `<!doctype html>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#101216">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src data:; img-src data: blob:; connect-src 'none'; frame-src 'self' file:">
-<title>Almanac · 2027 preview</title><style>/* ${license} */\n${css}</style></head>
-<body><div id="app"><p style="margin:12vh auto; text-align:center; color:#bfb196">Opening Almanac…</p></div><script type="module">${chunks[0].code.replaceAll('</script', '<\\/script')}</script></body></html>`;
+<title>Tessera · 2027 preview</title><style>/* ${license} */\n${css}</style></head>
+<body><div id="app"><p style="margin:12vh auto; text-align:center; color:#bfb196">Opening Tessera…</p></div><script type="module">${chunks[0].code.replaceAll('</script', '<\\/script')}</script></body></html>`;
 await mkdir('dist-preview', { recursive: true });
 await writeFile('dist-preview/index.html', html);

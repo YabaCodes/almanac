@@ -65,7 +65,7 @@ function SignedIn({ sync, state }: { sync: SyncModule; state: SyncState }) {
 
   async function run(full: boolean) {
     const result = await (full ? sync.fullResync() : sync.syncNow());
-    if ('skipped' in result && result.skipped === 'offline') showToast("You're offline. Almanac will sync when you're back.");
+    if ('skipped' in result && result.skipped === 'offline') showToast("You're offline. Tessera will sync when you're back.");
     if ('skipped' in result && result.skipped === 'signed-out') void sync.refreshAccount();
   }
 

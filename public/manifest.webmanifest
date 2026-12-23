@@ -1,6 +1,6 @@
 {
-  "name": "Almanac",
-  "short_name": "Almanac",
+  "name": "Tessera",
+  "short_name": "Tessera",
   "start_url": "/almanac/#/today",
   "scope": "/almanac/",
   "display": "standalone",
