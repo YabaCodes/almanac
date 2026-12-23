@@ -9,7 +9,7 @@ test('export downloads a dated backup without file sharing', async ({ page }) =>
   await page.goto('/almanac/#/settings');
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Export backup' }).click();
-  expect((await download).suggestedFilename()).toBe('almanac-backup-2027-01-05.json');
+  expect((await download).suggestedFilename()).toBe('tessera-backup-2027-01-05.json');
 });
 
 /** A share sheet that can take files, answering every share with `outcome` (a DOMException name). */
@@ -30,7 +30,7 @@ test.describe('export when the share sheet fails', () => {
       await page.goto('/almanac/#/settings');
       const download = page.waitForEvent('download', { timeout: 5000 });
       await page.getByRole('button', { name: 'Export backup' }).click();
-      expect((await download).suggestedFilename()).toBe('almanac-backup-2027-01-05.json');
+      expect((await download).suggestedFilename()).toBe('tessera-backup-2027-01-05.json');
       await expect(page.getByRole('alert')).toHaveCount(0);
     });
   }
@@ -79,7 +79,7 @@ test('day-ends-at defaults to 04:00 and is saved', async ({ page }) => {
 test('settings shows the account sign-in, habits link and version', async ({ page }) => {
   await page.goto('/almanac/#/settings');
   await expect(page.getByRole('region', { name: 'Account' }).getByLabel('Email')).toBeVisible();
-  await expect(page.getByText(/^Almanac v\d+\.\d+\.\d+/)).toBeVisible();
+  await expect(page.getByText(/^Tessera v\d+\.\d+\.\d+/)).toBeVisible();
   await page.getByRole('main').getByRole('link', { name: 'Habits' }).click();
   await expect(page).toHaveURL(/#\/habits$/);
 });

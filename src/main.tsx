@@ -19,7 +19,7 @@ async function mount() {
   } catch (error) {
     console.error(error);
     root.textContent =
-      'Could not load Almanac. Reconnect and reload. Your local records are still on this device.';
+      'Could not load Tessera. Reconnect and reload. Your local records are still on this device.';
   }
 }
 
@@ -62,5 +62,5 @@ async function boot() {
   else setTimeout(startSync, 1000);
 }
 void boot().catch(() => {
-  document.getElementById('app')!.textContent = 'Almanac could not open. Reconnect and reload to try again.';
+  document.getElementById('app')!.textContent = 'Tessera could not open. Reconnect and reload to try again.';
 });

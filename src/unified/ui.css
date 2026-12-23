@@ -1010,3 +1010,139 @@ body:has(dialog[open]) {
 #app:has(#almanac27) {
   padding-left: 0;
 }
+
+/* Muscle map (Train, Progress): the body shaded by working sets. */
+#almanac27 .musclemap {
+  display: grid;
+  gap: 20px;
+  margin-bottom: var(--gap);
+}
+#almanac27 .musclemap h2 {
+  font-size: clamp(30px, 3cqw, 44px);
+  margin-top: 10px;
+}
+#almanac27 .musclemap p {
+  margin: 8px 0 0;
+}
+#almanac27 .musclemap .chips {
+  margin-top: 16px;
+}
+#almanac27 .musclemap .anatomy {
+  position: static;
+  width: 100%;
+  height: 300px;
+  gap: 28px;
+}
+#almanac27 .musclemap .anatomy svg {
+  width: auto;
+  height: 100%;
+}
+#almanac27 .heatkey {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 12px;
+  font-size: 12px;
+  color: #c5d8cf;
+}
+#almanac27 .heatkey i {
+  width: 22px;
+  height: 8px;
+  border-radius: 4px;
+}
+#almanac27 .musclerows {
+  display: grid;
+  gap: 9px;
+}
+#almanac27 .musclerows > div {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr) 30px;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+#almanac27 .musclerows u {
+  height: 8px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+  text-decoration: none;
+}
+#almanac27 .musclerows i {
+  display: block;
+  height: 100%;
+  min-width: 4px;
+  border-radius: 5px;
+}
+#almanac27 .musclerows b {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+#almanac27 .musclemap .quiet {
+  margin: 14px 0 0;
+  font-size: 13px;
+  color: #b9cfc6;
+}
+#almanac27 .musclemap .maplist > :first-child {
+  margin-top: 0;
+}
+#almanac27 .musclemap small {
+  display: block;
+  margin-top: 10px;
+  font-size: 12px;
+  color: #a9c2b8;
+}
+@container device (min-width:761px) {
+  #almanac27 .musclemap {
+    grid-template-columns: minmax(0, 1fr) minmax(260px, 38%);
+    grid-template-rows: auto 1fr;
+    column-gap: 36px;
+  }
+  #almanac27 .maphead {
+    grid-area: 1 / 1;
+  }
+  #almanac27 .maplist {
+    grid-area: 2 / 1;
+  }
+  #almanac27 .mapfig {
+    grid-area: 1 / 2 / span 2;
+    align-self: center;
+  }
+  #almanac27 .musclemap .anatomy {
+    height: 360px;
+  }
+}
+/* Wide cards rank the muscles down two columns. */
+@container device (min-width:1000px) {
+  #almanac27 .musclerows {
+    display: block;
+    columns: 2;
+    column-gap: 34px;
+  }
+  #almanac27 .musclerows > div {
+    break-inside: avoid;
+    margin-bottom: 11px;
+  }
+}
+
+/* Atlas legend: what the two dot colours on the map mean. */
+#almanac27 .atlaskey {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+#almanac27 .atlaskey i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1.5px #fff;
+}
+#almanac27 .atlaskey i:not(:first-child) {
+  margin-left: 8px;
+}
+#almanac27 .atlaskey span {
+  margin-left: auto;
+}

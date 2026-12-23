@@ -504,7 +504,11 @@ export const emblem =
       '<path transform="rotate(' + (18 * i - 90) + ' 20 23)" d="M20 6v4"/>',
   ).join("") +
   "</svg>";
-export function anatomy(c) {
+// Fills for the muscle map, from untrained to the most-worked muscles.
+export const heat = ["#53817b", "#7fa77d", "#b2d383", "#e8fb8f"];
+// c lists the muscles to light up. levels, when given, maps a muscle id to a
+// step of `heat` instead, so the figure reads as a volume map.
+export function anatomy(c, levels) {
   let fig = (side) =>
     '<svg viewBox="23 1 154 440" aria-hidden="true"><ellipse cx="100" cy="31" rx="18" ry="24" fill="#99b6ae"/>' +
     [1, -1]
@@ -525,7 +529,11 @@ export function anatomy(c) {
                     '<path d="' +
                     p +
                     '" fill="' +
-                    (c.includes(k) ? "#e0f58a" : "#53817b") +
+                    (levels
+                      ? heat[levels[k] || 0]
+                      : c.includes(k)
+                        ? "#e0f58a"
+                        : "#53817b") +
                     '" stroke="#173f40" stroke-width="1.6"/><path d="' +
                     l.join(" ") +
                     '" fill="none" stroke="#153d4038"/>',

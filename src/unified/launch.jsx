@@ -26,11 +26,11 @@ function Login({ client, problem, authenticated }) {
   }
   return (
     <main style="max-width:420px;margin:12vh auto;padding:32px">
-      <h1 style="font:42px Georgia">Almanac</h1>
+      <h1 style="font:42px Georgia">Tessera</h1>
       <p>
         {authenticated
           ? "Your workspace"
-          : "Sign in with your Almanac account to open your 2027 plan."}
+          : "Sign in with your Tessera account to open your 2027 plan."}
       </p>
       {message && <p role="alert">{message}</p>}
       {authenticated ? (
@@ -79,7 +79,7 @@ function Login({ client, problem, authenticated }) {
         </form>
       )}
       <a style="display:block;color:inherit;margin-top:24px" href="?original=1">
-        Open original Almanac
+        Open original Tessera
       </a>
       <UpdateToast />
     </main>
@@ -90,7 +90,7 @@ const field =
 export async function launch(root, explicit) {
   const client = getClient();
   if (!client) return false;
-  root.textContent = "Opening Almanac…";
+  root.textContent = "Opening Tessera…";
   const session = (await client.auth.getSession()).data.session;
   if (!session) {
     if (!explicit) return false;

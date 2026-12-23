@@ -73,7 +73,7 @@ export function TodayView({ today }: { today: string }) {
   const header = (
     <header class="t-top">
       <p class="t-top-kicker">
-        <span class="t-top-brand">Almanac · Today</span>
+        <span class="t-top-brand">Tessera · Today</span>
         <span class="t-top-sep" aria-hidden="true">|</span>
         Day {dayOfYear(today)} of {daysInYear(year)}
       </p>

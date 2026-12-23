@@ -70,7 +70,7 @@ import {
   Moon,
   Camera,
 } from "lucide-preact";
-import { scenery, anatomy, emblem, glass } from "./art.js";
+import { scenery, anatomy, heat, emblem, glass } from "./art.js";
 import { UpdateToast } from "../ui/common/UpdateToast";
 import { land } from "./land.ts";
 import {
@@ -101,6 +101,9 @@ import {
   weekSum,
   essentials,
   setsOf,
+  muscleVolume,
+  liftedKg,
+  heatLevel,
   nextLoad,
   tripFor,
   openDay,
@@ -540,7 +543,7 @@ function App({ first }) {
   const brand = (
       <div class="word">
         <span dangerouslySetInnerHTML={{ __html: emblem }} />
-        Almanac
+        Tessera
       </div>
     ),
     Page = { Today, Train, Money, Goals, Life }[tab],
@@ -550,7 +553,7 @@ function App({ first }) {
       <div class="aview" data-page={tab} data-theme={dark ? "night" : "day"}>
         <div class="controlbar">
           <div class="demo">
-            <b>Almanac</b>
+            <b>Tessera</b>
             <Btn title="Sync status" onClick={settings}>
               {status}
             </Btn>
@@ -582,7 +585,7 @@ function App({ first }) {
                     <span>{bundle.initials}</span>
                     <div>
                       {bundle.name}
-                      <small>Almanac 2027</small>
+                      <small>Tessera 2027</small>
                       {workspace.account && (
                         <small class="account" title={workspace.account}>
                           {workspace.account}
@@ -772,12 +775,13 @@ function TripItems({ v, set, opts }) {
 }
 function Expense({ cat = "", trip = "", old }) {
   let { s, date, commit, open, tell } = use(),
+    fixedLine = calc(s, date).lines.find(
+      (x) => x.id === cat && x.ruleType === "fixed",
+    ),
     [amount, A] = useS(
       old?.original ||
         old?.amount ||
-        calc(s, date).lines.find(
-          (x) => x.id === cat && x.ruleType === "fixed" && x.remaining > 0,
-        )?.remaining ||
+        (fixedLine?.remaining > 0 && fixedLine.remaining) ||
         "",
     ),
     [pick, K] = useS(old?.cat || cat),
@@ -785,8 +789,13 @@ function Expense({ cat = "", trip = "", old }) {
     [acc, P] = useS(old?.from || s.prefs.pay || "cash"),
     [note, V] = useS(old?.note || ""),
     [when, D] = useS(old?.date || date),
+    // A new expense defaults to the trip under way, except a fixed bill:
+    // rent paid while travelling is still rent, in NT$, from the budget.
     [tid, T] = useS(
-      old?.trip || trip || (!old ? tripFor(s, date)?.id : "") || "",
+      old?.trip ||
+        trip ||
+        (!old && !fixedLine ? tripFor(s, date)?.id : "") ||
+        "",
     ),
     [fund, F] = useS(
       old?.fund ||
@@ -831,7 +840,7 @@ function Expense({ cat = "", trip = "", old }) {
     commit(
       (x) => {
         if (old) {
-          removeRow(x, old);
+          removeRow(x, old, true);
           if (old.parent) throw Error("Edit the parent expense instead.");
         }
         if (
@@ -873,7 +882,9 @@ function Expense({ cat = "", trip = "", old }) {
           rate: cc === "TWD" ? 1 : +fx,
           split: split ? { cat: second, amount: +part } : null,
         };
+        if (old?.legacyReserve) r.legacyReserve = old.legacyReserve;
         post(x, r);
+        if (old) covered(x);
         x.prefs.pay = acc;
         if (cc !== "TWD") (x.fx ??= {})[cc] = +fx;
       },
@@ -1145,11 +1156,13 @@ function Income() {
   let [cat, K] = useS("Salary"),
     [a, A] = useS(s.prefs.salary),
     [from, P] = useS("salary"),
-    [save, S] = useS(""),
+    // null follows the suggestion; once typed in, the field is the user's,
+    // and an emptied field means nothing to savings.
+    [save, S] = useS(null),
     [note, Y] = useS("");
   let t = earnType(cat) ? Math.round(a * 0.1) : 0,
     w = cat === "Salary",
-    n = save === "" ? suggest(s, date, cat, +a) : +save;
+    n = save == null ? suggest(s, date, cat, +a) : +save;
   return (
     <Form
       label="Confirm receipt & allocation"
@@ -1182,7 +1195,7 @@ function Income() {
                 ? s.bonus[m.p] || ""
                 : "",
           );
-          S("");
+          S(null);
         }}
         opts={[
           "Salary",
@@ -1197,7 +1210,7 @@ function Income() {
         title={earnType(cat) ? "Tithe · 10%" : "Not earned income"}
         end={nt(t)}
       />
-      <Amount min="0" v={save === "" ? n : save} set={S} label="To savings" />
+      <Amount min="0" v={save ?? n} set={S} label="To savings" />
       {earnType(cat) && (
         <small>
           Dynamic estimate · {nt(suggest(s, date, cat, +a))} after bills,
@@ -1740,15 +1753,21 @@ function Rules() {
     </Form>
   );
 }
-function removeRow(x, r) {
+// Nothing may be left paid, given or saved beyond what the ledger holds.
+function covered(x) {
+  let a = balances(x);
+  if (a.unpaid < 0 || a.tithe < 0 || a.saving < 0)
+    throw Error("Reverse the dependent payment first.");
+}
+// replacing: the row is about to be posted again in its edited form, so the
+// caller checks the ledger once the new row is in, not while it is missing.
+function removeRow(x, r, replacing) {
   if (Object.keys(x.closed).some((k) => k >= month(r.date)))
     throw Error("Reopen affected months first.");
   if (x.rows.some((v) => v.parent === r.id) || r.close)
     throw Error("Undo linked settlements or reopen the month first.");
   x.rows = x.rows.filter((y) => y.id !== r.id);
-  let a = balances(x);
-  if (a.unpaid < 0 || a.tithe < 0 || a.saving < 0)
-    throw Error("Reverse the dependent payment first.");
+  if (!replacing) covered(x);
 }
 function AccountForm({ acc }) {
   let { s, commit, date } = use(),
@@ -1760,7 +1779,15 @@ function AccountForm({ acc }) {
       label="Save account"
       submit={() =>
         commit((x) => {
-          if (Object.keys(x.closed).length)
+          // A closed month fixes the opening amounts, not the list of
+          // accounts: a rename or a new empty account is still allowed.
+          if (
+            Object.keys(x.closed).length &&
+            (acc
+              ? +a !== +acc.value ||
+                (acc.id === "saving" && +save !== +(s.openSaved || 0))
+              : +a !== 0)
+          )
             throw Error("Opening amounts are locked after closing a month.");
           if (
             !name.trim() ||
@@ -1810,7 +1837,8 @@ function Entry({ r }) {
     <>
       <h3>{nt(r.amount)}</h3>
       <p>
-        {r.date} · {s.accounts.find((a) => a.id === r.from)?.name || r.from} ·{" "}
+        {stamp(r.date)} ·{" "}
+        {s.accounts.find((a) => a.id === r.from)?.name || r.from} ·{" "}
         {r.note}
       </p>
       {r.trip && (
@@ -1880,7 +1908,10 @@ function Activity({ short = false }) {
         <p>{q ? "No matches." : "No entries for this month."}</p>
       )}
       {rows.slice(0, short ? 4 : undefined).map((r) => {
-        let t = s.cats.find((c) => c.id === r.cat)?.name || r.cat || r.type;
+        let t =
+          r.type === "recover"
+            ? "Settlement"
+            : s.cats.find((c) => c.id === r.cat)?.name || r.cat || r.type;
         return (
           <Row
             title={t}
@@ -2395,7 +2426,7 @@ function Money() {
           {pendingRows.map((r) => (
             <Row
               title={r.detail || r.fund}
-              sub={r.date}
+              sub={stamp(r.date)}
               end={nt(pending(s, r.id))}
               click={() => open("Settle", Move, { parent: r.id })}
             />
@@ -2472,7 +2503,7 @@ function historySummary(a) {
   return (
     sets.length +
     " sets · " +
-    N(sum(sets, (l) => l.weight * l.reps)) +
+    N(liftedKg(sets)) +
     " kg · " +
     Math.ceil((a.finished - a.at) / 60000) +
     " min"
@@ -2599,7 +2630,7 @@ function Session() {
       <>
         <p>
           {w.title} · {any} working sets ·{" "}
-          {N(sum(all, (z) => z.weight * z.reps))} kg
+          {N(liftedKg(all))} kg
         </p>
         <Big
           disabled={!any}
@@ -2807,7 +2838,9 @@ function Measure() {
 }
 function Exercise({ item }) {
   const { s, edit } = use(),
-    h = s.sessions.filter((a) => setsOf(a).some((l) => l.ex.id === item.id)),
+    h = s.sessions
+      .filter((a) => setsOf(a).some((l) => l.ex.id === item.id))
+      .sort((a, b) => a.date.localeCompare(b.date)),
     logs = h.flatMap(setsOf).filter((l) => l.ex.id === item.id),
     best = Math.max(
       0,
@@ -2834,7 +2867,7 @@ function Exercise({ item }) {
       )}
       {h.reverse().map((w) => (
         <Row
-          title={w.date}
+          title={stamp(w.date)}
           sub={setsOf(w)
             .filter((l) => l.ex.id === item.id)
             .map((l) => l.weight + " kg × " + l.reps)
@@ -2844,9 +2877,12 @@ function Exercise({ item }) {
     </>
   );
 }
-function PlanEdit() {
+// k: which program to edit. Train passes the one it is showing, which during
+// a trip can differ from the default.
+function PlanEdit({ k }) {
   let { s, commit } = use(),
-    [p, P] = useS(clone(s.programs[s.program])),
+    at = k ?? s.program,
+    [p, P] = useS(clone(s.programs[at])),
     [copy, K] = useS(false);
   return (
     <Form
@@ -2857,7 +2893,7 @@ function PlanEdit() {
             p.id = id();
             x.programs.push(p);
             x.program = x.programs.length - 1;
-          } else x.programs[x.program] = p;
+          } else x.programs[at] = p;
         })
       }
     >
@@ -2900,6 +2936,100 @@ function PlanEdit() {
     </Form>
   );
 }
+// Training volume drawn on the body: each muscle is shaded by its working
+// sets in the chosen period, against the most-worked muscle of that period.
+function MuscleMap() {
+  const { s, date } = use(),
+    [weeks, W] = useS(1),
+    first = monday(date),
+    to = shift(first, 6),
+    from = weeks ? shift(first, -7 * (weeks - 1)) : "0000-00-00",
+    vol = muscleVolume(
+      s.sessions,
+      bundle.muscles,
+      from,
+      to,
+      s.prefs.secondary,
+    ),
+    max = Math.max(0, ...vol.map((v) => v.count)),
+    levels = Object.fromEntries(
+      vol.map((v) => [v.id, heatLevel(v.count, max)]),
+    ),
+    trained = vol.filter((v) => v.count > 0).sort((a, b) => b.count - a.count),
+    rest = vol.filter((v) => !(v.count > 0)),
+    sets = sum(
+      s.sessions.filter((t) => t.date >= from && t.date <= to),
+      (t) => setsOf(t).length,
+    ),
+    tidy = (x) => Math.round(x * 10) / 10;
+  return (
+    <section class="darkpanel musclemap">
+      <div class="maphead">
+        <div class="kicker">
+          Muscle map · {weeks ? stamp(from) + " – " + stamp(to) : "All time"}
+        </div>
+        <h2>
+          {sets} working {sets === 1 ? "set" : "sets"}
+        </h2>
+        <p>
+          {trained.length} of {vol.length} muscle groups trained
+        </p>
+        <Chips
+          v={weeks}
+          set={W}
+          opts={[
+            [1, "This week"],
+            [4, "4 weeks"],
+            [0, "All time"],
+          ]}
+        />
+      </div>
+      <div class="mapfig">
+        <div dangerouslySetInnerHTML={{ __html: anatomy([], levels) }} />
+        <div class="heatkey" aria-hidden="true">
+          Fewer sets
+          {heat.slice(1).map((c) => (
+            <i style={{ background: c }} />
+          ))}
+          More
+        </div>
+      </div>
+      <div class="maplist">
+        {trained.length ? (
+          <div class="musclerows">
+            {trained.map((v) => (
+              <div>
+                <span>{v.name}</span>
+                <u>
+                  <i
+                    style={{
+                      width: (v.count / max) * 100 + "%",
+                      background: heat[levels[v.id]],
+                    }}
+                  />
+                </u>
+                <b>{tidy(v.count)}</b>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p class="quiet">No working sets logged in this period.</p>
+        )}
+        {trained.length > 0 && rest.length > 0 && (
+          <p class="quiet">
+            Not trained: {rest.map((v) => v.name).join(", ")}
+          </p>
+        )}
+        {trained.length > 0 && s.prefs.secondary !== 1 && (
+          <small>
+            A set counts once for its main muscle and {s.prefs.secondary} for
+            each supporting muscle.
+          </small>
+        )}
+      </div>
+    </section>
+  );
+}
 function Train() {
   let env = use(),
     { s, date, sub, open, go, edit } = env,
@@ -2912,16 +3042,13 @@ function Train() {
     all = week.flatMap(setsOf),
     finished = hist.find((a) => a.date === d),
     list = p?.items.map((i) => s.ex.find((e) => e.id === i.exerciseId)) || [];
-  let vol = bundle.muscles.map((m) => ({
-    ...m,
-    count: sum(all, (l) =>
-      l.ex.primaryMuscle === m.id
-        ? 1
-        : l.ex.secondaryMuscles.includes(m.id)
-          ? s.prefs.secondary
-          : 0,
-    ),
-  }));
+  let vol = muscleVolume(
+    s.sessions,
+    bundle.muscles,
+    first,
+    shift(first, 6),
+    s.prefs.secondary,
+  );
   let trainStats = (
     <Box>
       <Heading title="This week" />
@@ -2962,7 +3089,9 @@ function Train() {
   );
   if (sub === "Progress")
     return (
-      <div class="cols">
+      <>
+        <MuscleMap />
+        <div class="cols">
         <div class="stack">
           {history}
           <Box>
@@ -2971,7 +3100,10 @@ function Train() {
               action={() => open("Check-in", Measure)}
               label="Log"
             />
-            {s.measures.map((m) => (
+            {s.measures
+              .slice()
+              .sort((a, b) => a.date.localeCompare(b.date))
+              .map((m) => (
               <Row
                 title={stamp(m.date)}
                 end={m.kg + " kg · " + m.waist + " cm"}
@@ -2980,7 +3112,8 @@ function Train() {
           </Box>
         </div>
         {trainStats}
-      </div>
+        </div>
+      </>
     );
   if (sub === "Library")
     return (
@@ -3075,7 +3208,11 @@ function Train() {
               <Heading
                 title="Exercises"
                 label="Edit program"
-                action={() => open("Program", PlanEdit)}
+                action={() =>
+                  open("Program", PlanEdit, {
+                    k: tripFor(s, d)?.program ?? s.program,
+                  })
+                }
               />
               {p.items.map((it, j) => (
                 <Row
@@ -3430,7 +3567,7 @@ function Tasks({ all = false, goal }) {
           <div class="spread">
             <Row
               title={t.title}
-              sub={t.date || "Inbox"}
+              sub={t.date ? stamp(t.date) : "Inbox"}
               end={<Mark on={t.done} />}
               click={() => finish(t)}
             />
@@ -4116,7 +4253,10 @@ function Goals() {
                       " days read"
                     : j === 4
                       ? "Ongoing aspiration"
-                      : (s.goals[j] || 0) + "% complete"}
+                      : j === 7
+                        ? s.trips.slice(0, 3).filter((t) => t.visited).length +
+                          " of 3 visited"
+                        : (s.goals[j] || 0) + "% complete"}
               </small>
             </div>
           </Btn>
@@ -4283,7 +4423,10 @@ function Atlas() {
             [219, 76],
             [81, 46],
             [301, 60],
-          ].map(([x, y], i) => (
+          ].map(([x, y], i) =>
+            // The map has four fixed places; a workspace with fewer trips
+            // simply leaves the rest of them empty.
+            !s.trips[i] ? null : (
             <g>
               <path
                 d={
@@ -4313,12 +4456,18 @@ function Atlas() {
                 fill={s.trips[i].visited ? "#095a50" : "#b96235"}
               />
             </g>
-          ))}
+            ),
+          )}
         </svg>
-        <small>
-          Home　 /　{" "}
-          {s.trips.slice(0, 3).filter((t) => t.visited).length} of 3 planned
-          countries visited
+        <small class="atlaskey">
+          <i style="background:#095a50" />
+          Visited
+          <i style="background:#b96235" />
+          Planned
+          <span>
+            {s.trips.slice(0, 3).filter((t) => t.visited).length} of 3 planned
+            countries visited
+          </span>
         </small>
       </Box>
       <Heading title="Journeys & plans" />
@@ -4330,7 +4479,7 @@ function Atlas() {
             </div>
             <div class="legendary">
               <div class="kicker">
-                {t.start ? t.start + " – " + t.end : t.window}
+                {t.start ? stamp(t.start) + " – " + stamp(t.end) : t.window}
               </div>
               <h3>{t.name}</h3>
               <small>
@@ -4486,7 +4635,7 @@ function SettingsView() {
         cls="signedin"
         icon={UserRound}
         title="Signed in"
-        sub={workspace.account || "Your Almanac account"}
+        sub={workspace.account || "Your Tessera account"}
         end={<Mark on />}
       />
       <Row
@@ -4520,7 +4669,7 @@ function SettingsView() {
       <Big
         onClick={() =>
           savefile(
-            "Almanac-" + date + ".json",
+            "Tessera-" + date + ".json",
             JSON.stringify({
               format: "almanac-unified-1",
               owner: workspace.owner,
@@ -4551,7 +4700,7 @@ function SettingsView() {
                     !["active", "timer", "openSaved", "fx"].includes(k),
                 )
               )
-                throw Error("Choose your unified Almanac backup.");
+                throw Error("Choose your unified Tessera backup.");
               auditLedger(b.state);
               calc(b.state, date);
               if (

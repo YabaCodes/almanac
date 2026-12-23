@@ -71,7 +71,7 @@
   --tray: rgba(226, 235, 196, 0.82);
   --frost: blur(26px) saturate(1.9);
   --frost-deep: blur(38px) saturate(2);
-  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 .55 0 0 0 -.17'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 .4 0 0 0 -.13'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
   --ease: cubic-bezier(0.22, 0.9, 0.24, 1);
   --spring: cubic-bezier(0.3, 1.5, 0.45, 1);
 
@@ -146,6 +146,7 @@
   --well-edge: rgba(255, 255, 255, 0.14);
   --well-shadow:
     inset 0 2px 5px rgba(0, 0, 0, 0.35), 0 1px 0 rgba(255, 255, 255, 0.07);
+  --grain: none;
   --chrome: rgba(10, 34, 38, 0.68);
   --sheet: rgba(14, 38, 42, 0.66);
   --sheet-solid: #12292c;
@@ -310,22 +311,38 @@
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
 }
 
-/* Deep panes: smoked glass. The page's light glows through the dark. */
+/* Deep panes: smoked glass, kept smooth. A band of light crosses the top-left
+   corner and the page's colour glows through from the right. */
 #almanac27 .darkpanel {
   background:
-    var(--grain),
+    linear-gradient(
+      128deg,
+      rgba(255, 255, 255, 0.2) 0%,
+      rgba(255, 255, 255, 0.05) 26%,
+      rgba(255, 255, 255, 0) 46%
+    ),
     radial-gradient(
       ellipse 70% 110% at 100% 0%,
-      color-mix(in srgb, var(--acc-glow) 34%, transparent),
+      color-mix(in srgb, var(--acc-glow) 30%, transparent),
       transparent 68%
     ),
-    linear-gradient(125deg, rgba(6, 44, 46, 0.9), rgba(20, 78, 72, 0.7));
-  border: 1px solid rgba(255, 255, 255, 0.22);
+    linear-gradient(125deg, rgba(8, 48, 50, 0.88), rgba(24, 86, 80, 0.74));
+  border: 1px solid rgba(255, 255, 255, 0.24);
   box-shadow:
-    inset 1px 1px 0 rgba(255, 255, 255, 0.3),
+    inset 1px 1px 0 rgba(255, 255, 255, 0.34),
     inset -1px -1px 0 rgba(255, 255, 255, 0.06),
     0 14px 28px -10px rgba(4, 42, 38, 0.5),
     0 34px 60px -30px rgba(4, 42, 38, 0.8);
+}
+#almanac27 .musclemap .chips button:not(.solid) {
+  background: rgba(255, 255, 255, 0.1);
+  color: #eaf3ea;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+}
+#almanac27 .musclerows i {
+  transition:
+    width 0.6s var(--ease),
+    background-color 0.4s;
 }
 #almanac27 .universe {
   border: 1px solid rgba(255, 255, 255, 0.18);
@@ -523,7 +540,6 @@
 
 #almanac27 aside {
   background:
-    var(--grain),
     radial-gradient(
       ellipse 130% 46% at 0% 100%,
       color-mix(in srgb, var(--acc-glow) 30%, transparent),
@@ -883,6 +899,52 @@
     opacity: 0;
     transform: translate(-50%, 16px) scale(0.94);
   }
+}
+
+/* Taps. The press animations above are the feedback, so the browser's grey
+   tap box is turned off. A touch also leaves :hover set until the next tap,
+   which left the last button touched dimmed, so hover dimming is for mice. */
+#almanac27,
+#almanac27 * {
+  -webkit-tap-highlight-color: transparent;
+}
+@media (hover: none) {
+  #almanac27 button:hover {
+    filter: none;
+  }
+}
+
+/* Focus map: the chosen pillar lights up and its card settles in. */
+#almanac27 .orb span {
+  transition:
+    background-color 0.35s,
+    color 0.35s,
+    box-shadow 0.35s,
+    transform 0.45s var(--spring);
+}
+#almanac27 .orb:active span {
+  transform: scale(0.9);
+}
+/* Labels sit straight on the sky: a soft shadow keeps them readable without
+   the dark box that showed as a square behind each one. */
+#almanac27 .orb b {
+  background: none;
+  text-shadow:
+    0 0 3px #0a252c,
+    0 1px 8px #0a252c,
+    0 0 14px #0a252c;
+  transition: color 0.35s;
+}
+#almanac27 .pillarart canvas {
+  border-radius: inherit;
+}
+#almanac27 .orbit line {
+  transition:
+    stroke 0.35s,
+    stroke-width 0.35s;
+}
+#almanac27 .selectedpillar {
+  animation: glassRise 0.42s var(--ease);
 }
 
 /* ---------- Quality floor ---------- */
