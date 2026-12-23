@@ -83,6 +83,16 @@ export async function loadWorkspace(client, owner) {
       return;
     }
     if (saved.pending) {
+      // Remember each change sent on this base, so one that lands without its
+      // reply arriving is recognised as this device's own on the next attempt.
+      const tried = saved.sent || [];
+      if (!tried.includes(saved.pending))
+        await db.transaction("rw", store, async () => {
+          const item = await store.get(owner);
+          if (!item || item.revision !== saved.revision) return;
+          item.sent = [...tried, saved.pending].slice(-20);
+          await store.put(item);
+        });
       const payload = { ...saved.state, rev: saved.revision + 1 };
       const { data, error } = await client
         .from(table)
@@ -94,9 +104,16 @@ export async function loadWorkspace(client, owner) {
       if (error) throw error;
       const ack = data || (await remote(client, owner, "revision,change_id"));
       if (!active) return;
-      if (!ack || ack.change_id !== saved.pending) {
-        // If a prior upload succeeded but its response was lost, preserve it as
-        // a distinct revision. Never overwrite another device on a stale base.
+      // An earlier upload from this device landed and its reply was lost. The
+      // pending edits were made on top of it, so it becomes the base to save on.
+      const landed =
+        !!ack &&
+        ack.change_id !== saved.pending &&
+        ack.revision === saved.revision + 1 &&
+        tried.includes(ack.change_id);
+      if (!ack || (ack.change_id !== saved.pending && !landed)) {
+        // Anything else at the head came from another device. Never overwrite
+        // it on a stale base.
         conflict = true;
         status("Sync conflict · review");
         return;
@@ -106,7 +123,8 @@ export async function loadWorkspace(client, owner) {
         if (!after || after.revision !== saved.revision) return;
         after.change = ack.change_id;
         after.revision = ack.revision;
-        if (after.pending === saved.pending) delete after.pending;
+        delete after.sent;
+        if (!landed && after.pending === saved.pending) delete after.pending;
         await store.put(after);
       });
       const latest = await store.get(owner);
