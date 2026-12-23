@@ -95,6 +95,7 @@ import {
   fy,
   pinnedTrips,
   removeTrip,
+  setOpening,
   actual,
   stamp,
   balances,
@@ -456,10 +457,21 @@ function Dialog({ dialog, msg }) {
       onCancel={close}
       aria-label={dialog.title}
     >
-      <div class="spread">
-        <h2>{dialog.title}</h2>
-        <Circle icon={X} title="Close" onClick={close} />
-      </div>
+      {dialog.back ? (
+        <div class="spread nested">
+          <Circle
+            icon={ChevronLeft}
+            title={"Back to " + dialog.back.title}
+            onClick={close}
+          />
+          <h2>{dialog.title}</h2>
+        </div>
+      ) : (
+        <div class="spread">
+          <h2>{dialog.title}</h2>
+          <Circle icon={X} title="Close" onClick={close} />
+        </div>
+      )}
       {early && datedSheets.has(C) && (
         <p class="runin">
           The 2027 budget starts on January 1, so this is recorded on Jan 1 and
@@ -493,8 +505,12 @@ const ledgerSheets = new Set([
     Reopen,
     Cycles,
     CategorySettings,
+    Opening,
   ]),
-  datedSheets = new Set([Expense, Income, Move]);
+  datedSheets = new Set([Expense, Income, Move]),
+  // Sheets that lead on to others. One opened from here returns here when
+  // it is closed or saved, instead of dropping back to the page.
+  hubSheets = new Set([SettingsView, Trip]);
 function App({ first }) {
   let [s, setS] = useS(first),
     latest = useRef(first),
@@ -522,16 +538,23 @@ function App({ first }) {
   );
   const open = (title, C, args = {}) => {
       M("");
-      show({ title, C, args, uid: id() });
+      show((cur) => ({
+        title,
+        C,
+        args,
+        uid: id(),
+        back: cur && hubSheets.has(cur.C) ? cur : null,
+      }));
     },
-    close = () => show(null),
+    close = () => show((cur) => cur?.back ?? null),
+    shut = () => show(null),
     tell = (m) => {
       M(m);
       clearTimeout(timer.current);
       timer.current = setTimeout(() => M(""), 3500);
     };
   const go = (n, b) => {
-    close();
+    shut();
     if (n !== "Money") R(false);
     T(n);
     U(b || sections[n]?.[0] || "");
@@ -540,7 +563,7 @@ function App({ first }) {
   const jump = (v) => {
     if (inRange(v)) {
       dateTo(v);
-      close();
+      shut();
       window.scrollTo(0, 0);
     } else tell("Choose a day from Dec 1, 2026 to Dec 31, 2027.");
   };
@@ -1888,6 +1911,66 @@ function Rules() {
     </Form>
   );
 }
+// Where the year starts from: every account's balance on January 1, and how
+// much of it is already annual savings or tithe still to be given.
+function Opening() {
+  const { s, commit } = use(),
+    locked = Object.keys(s.closed).length > 0,
+    [v, V] = useS(Object.fromEntries(s.accounts.map((a) => [a.id, a.value]))),
+    [saved, S] = useS(s.openSaved || 0),
+    [tithe, T] = useS(s.openTithe || 0);
+  const total = sum(Object.values(v), (n) => +n || 0),
+    free = total - (+saved || 0) - (+tithe || 0);
+  const line = (label, value, set) => (
+    <label class="spread">
+      {label}
+      <input
+        type="number"
+        inputMode="numeric"
+        required
+        min="0"
+        step="1"
+        disabled={locked}
+        value={value}
+        onInput={(e) => set(e.target.value)}
+      />
+    </label>
+  );
+  return (
+    <Form
+      label="Save starting balances"
+      disabled={locked}
+      submit={() =>
+        commit(
+          (x) => setOpening(x, { values: v, saved, tithe }),
+          "Starting balances saved",
+        )
+      }
+    >
+      <p>
+        What you hold on January 1, 2027, before any 2027 income or spending.
+      </p>
+      <h3>In each account · NT$</h3>
+      {s.accounts.map((a) =>
+        line(a.name, v[a.id], (n) => V({ ...v, [a.id]: n })),
+      )}
+      <h3>Already set aside</h3>
+      {line("Annual savings carried over", saved, S)}
+      {line("Tithe still to give", tithe, T)}
+      <Row title="Free to spend or assign" end={nt(free)} />
+      <small>
+        Savings and tithe are part of the balances above, not money on top of
+        them. Nothing here is counted as 2027 income.
+      </small>
+      {locked && (
+        <p role="alert" class="warning">
+          Starting balances are locked once a month is closed. Reopen the
+          closed months to change them.
+        </p>
+      )}
+    </Form>
+  );
+}
 // Nothing may be left paid, given or saved beyond what the ledger holds.
 function covered(x) {
   let a = balances(x);
@@ -2192,6 +2275,13 @@ function Giving() {
         end={mask(paid)}
       />
       <Row title="Expected on salary" end={mask(plan.tithe)} />
+      {use().s.openTithe > 0 && (
+        <Row
+          title="Carried over from 2026"
+          sub="Starting balance"
+          end={mask(use().s.openTithe)}
+        />
+      )}
       {contributions(use().s, date)
         .filter((c) => c.tithe > 0)
         .map((c) => (
@@ -2305,6 +2395,12 @@ function Accounts() {
         title="Accounts"
         label="Add"
         action={() => open("New account", AccountForm)}
+      />
+      <Row
+        title="Starting balances"
+        sub="What you hold on Jan 1, with savings and tithe carried over"
+        icon={Landmark}
+        click={() => open("Starting balances", Opening)}
       />
       {s.accounts.map((a) => (
         <Row
@@ -2420,6 +2516,9 @@ function Money() {
         <p class="runin">
           The 2027 budget starts on January 1. Until then Money shows January,
           and anything you record here counts toward it.
+          <B onClick={() => open("Starting balances", Opening)}>
+            Set starting balances
+          </B>
         </p>
       )}
       {c && (
@@ -4824,6 +4923,10 @@ function SettingsView() {
         title="Expected income & savings"
         click={() => open("Forecast settings", Rules)}
       />
+      <Row
+        title="Starting balances"
+        click={() => open("Starting balances", Opening)}
+      />
       <h4>Account</h4>
       <Row
         cls="signedin"
@@ -4891,7 +4994,7 @@ function SettingsView() {
                 Object.keys(workspace.first).some(
                   (k) =>
                     !(k in b.state) &&
-                    !["active", "timer", "openSaved", "fx"].includes(k),
+                    !["active", "timer", "openSaved", "openTithe", "fx"].includes(k),
                 )
               )
                 throw Error("Choose your unified Tessera backup.");

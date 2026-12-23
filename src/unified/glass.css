@@ -994,11 +994,24 @@
   font-size: 13.5px;
   line-height: 1.4;
 }
+#almanac27 .runin .textlink {
+  display: flex;
+  margin-top: 6px;
+}
 #almanac27 .sheet .runin {
   margin: 4px 0 6px;
 }
 #almanac27 dialog.sheet:focus {
   outline: none;
+}
+
+/* A sheet opened from another sheet leads with a way back to it. */
+#almanac27 .sheet > .spread.nested {
+  justify-content: flex-start;
+  gap: 12px;
+}
+#almanac27 .sheet > .spread.nested h2 {
+  min-width: 0;
 }
 
 /* Water glass: the level glides to its new height with a small overshoot. */

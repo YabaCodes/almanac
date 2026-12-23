@@ -64,7 +64,7 @@ export const earnType = (t) =>
   ["Salary", "Bonus", "Other earned income"].includes(t);
 export function balances(s, until = "9999-12") {
   let a = Object.fromEntries(s.accounts.map((x) => [x.id, x.value])),
-    tithe = 0,
+    tithe = s.openTithe || 0,
     reserve = 0,
     saving = s.openSaved || 0,
     held = 0,
@@ -135,6 +135,35 @@ export function balances(s, until = "9999-12") {
 }
 export const expBudget = (r) =>
   r.type === "expense" && (!r.fund || r.fund === "Personal") && !r.bucket;
+// The starting position on the first day of the plan: what each account
+// holds, and how much of that is already spoken for, as annual savings and
+// as tithe not yet given. Both are part of the account balances, not money
+// on top of them. Closing a month fixes the balances that follow from these,
+// so they are locked from then on.
+export function setOpening(x, { values, saved, tithe }) {
+  if (Object.keys(x.closed).length)
+    throw Error("Opening amounts are locked after closing a month.");
+  const whole = (v) => {
+    const n = Number(v === "" || v == null ? 0 : v);
+    if (!Number.isSafeInteger(n) || n < 0 || n > 1e10)
+      throw Error("Enter whole amounts of zero or more.");
+    return n;
+  };
+  const next = Object.fromEntries(
+    x.accounts.map((a) => [a.id, whole(values[a.id] ?? a.value)]),
+  );
+  saved = whole(saved);
+  tithe = whole(tithe);
+  if ("saving" in next && saved > next.saving)
+    throw Error("Reserved savings cannot exceed opening cash.");
+  if (saved + tithe > sum(Object.values(next)))
+    throw Error(
+      "Savings and held tithe together cannot exceed your starting balances.",
+    );
+  for (const a of x.accounts) a.value = next[a.id];
+  x.openSaved = saved;
+  x.openTithe = tithe;
+}
 export function calc(s, d) {
   let p = month(d),
     rows = s.rows.filter((r) => month(r.date) === p),
