@@ -2,6 +2,9 @@
 
 html, body { margin: 0; height: 100%; }
 
+/* A quick second tap is a second tap, not a zoom-in. Pinch zoom still works. */
+html, body, button, a, input, select, textarea, label, summary, [role='button'] { touch-action: manipulation; }
+
 body {
   background-color: var(--bg);
   background-image: var(--bg-mesh);

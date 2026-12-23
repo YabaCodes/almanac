@@ -639,9 +639,6 @@
   #almanac27 nav button:nth-child(3).on {
     color: var(--ink);
   }
-  #almanac27 nav button:active svg {
-    transform: scale(0.88);
-  }
 }
 
 /* Sheets: the thickest glass, with the page out of focus behind it. */
@@ -737,7 +734,9 @@
   animation-delay: 0.14s;
 }
 
-/* Pressing: controls give slightly and spring back. */
+/* Pressing: controls give slightly and spring back. The give itself is played
+   by press() in main.jsx, from the moment the finger lands, because a quick
+   tap is over before an :active style can be seen. */
 #almanac27
   :is(
     .solid,
@@ -772,8 +771,7 @@
     .ess,
     .tripSections button
   ):active:not(:disabled) {
-  transform: scale(0.955);
-  transition-duration: 0.09s;
+  filter: brightness(0.97);
 }
 #almanac27 button.item > svg:last-child,
 #almanac27 .textlink svg {
@@ -901,12 +899,124 @@
   }
 }
 
+/* Fields on iPhone. Safari sizes a date field by its own contents instead of
+   by the cell it sits in, makes it taller than a text field and centres its
+   value, which pushed "When" across the field beside it. With a plain
+   appearance, no minimum width and one shared height, every kind of field
+   fills its cell and no more. */
+#almanac27 :is(input, select, textarea) {
+  min-width: 0;
+  max-width: 100%;
+}
+#almanac27
+  .sheet
+  input:is(
+    [type="date"],
+    [type="time"],
+    [type="month"],
+    [type="text"],
+    [type="number"],
+    [type="email"],
+    [type="search"],
+    :not([type])
+  ) {
+  -webkit-appearance: none;
+  appearance: none;
+  -webkit-min-logical-width: 0;
+  box-sizing: border-box;
+  height: 46px;
+  line-height: 1.25;
+}
+#almanac27 input::-webkit-date-and-time-value {
+  text-align: left;
+  margin: 0;
+}
+/* Paired fields line up from the top, so a taller neighbour cannot push a
+   label out of line, and no cell is wider than its share. */
+#almanac27 :is(.formpair, .fields4) {
+  align-items: start;
+}
+#almanac27 :is(.formpair, .fields4, .logrow) > * {
+  min-width: 0;
+}
+#almanac27 .logrow {
+  grid-template-columns: 40px minmax(0, 1fr) minmax(0, 1fr) 46px;
+}
+#almanac27 .sheet .formpair > label {
+  margin-block: 12px;
+}
+
+/* Text links are 28px tall; this gives the finger a 44px target without
+   moving anything. */
+#almanac27 :is(.textlink, .metric > button.row) {
+  position: relative;
+}
+#almanac27 :is(.textlink, .metric > button.row)::before {
+  content: "";
+  position: absolute;
+  inset: -8px -4px;
+  min-width: 44px;
+  min-height: 44px;
+}
+
+/* Budget groups open with their actions first, where they are seen. */
+#almanac27 .groupFoot.lead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  border-top: 0;
+  padding: 4px 0 12px;
+}
+#almanac27 .editBudget {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 9px 16px;
+  border: 1px solid var(--pane-edge);
+  border-radius: 999px;
+  background: var(--raised);
+  box-shadow: var(--raised-shadow);
+  color: var(--sea);
+  font-size: 14px;
+  font-weight: 620;
+}
+
+/* The note shown in Money before the plan year begins. */
+#almanac27 .runin {
+  margin: 0 0 14px;
+  padding: 11px 14px;
+  border: 1px solid var(--pane-edge);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--acc) 12%, var(--pane));
+  font-size: 13.5px;
+  line-height: 1.4;
+}
+#almanac27 .sheet .runin {
+  margin: 4px 0 6px;
+}
+#almanac27 dialog.sheet:focus {
+  outline: none;
+}
+
+/* Water glass: the level glides to its new height with a small overshoot. */
+#almanac27 .cup {
+  color: var(--ink);
+}
+#almanac27 .cup .lvl {
+  transform: translateY(calc(93px - var(--fill, 0) * 77px));
+  transition: transform 0.9s cubic-bezier(0.3, 1.35, 0.5, 1);
+}
+
 /* Taps. The press animations above are the feedback, so the browser's grey
    tap box is turned off. A touch also leaves :hover set until the next tap,
    which left the last button touched dimmed, so hover dimming is for mice. */
 #almanac27,
 #almanac27 * {
   -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
 }
 @media (hover: none) {
   #almanac27 button:hover {
@@ -921,9 +1031,6 @@
     color 0.35s,
     box-shadow 0.35s,
     transform 0.45s var(--spring);
-}
-#almanac27 .orb:active span {
-  transform: scale(0.9);
 }
 /* Labels sit straight on the sky: a soft shadow keeps them readable without
    the dark box that showed as a square behind each one. */
