@@ -31,6 +31,7 @@ import {
   ChevronRight,
   ChevronLeft,
   Plus,
+  Minus,
   Check,
   BookOpen,
   Leaf,
@@ -97,7 +98,9 @@ import {
   LEAD,
   inRange,
   fy,
-  pinnedTrips,
+  pinOf,
+  visitedCount,
+  tripRelease,
   removeTrip,
   countryNames,
   countryIn,
@@ -4759,12 +4762,30 @@ function Today() {
               <div class="level">
                 <Cup water={water} />
                 <div>
-                  <strong>{water / 1000} L</strong>
+                  <strong>
+                    {water / 1000}
+                    <em> L</em>
+                  </strong>
                   <small>of 2.5 L</small>
                 </div>
               </div>
-              {water > 0 && (
-                <B
+              <div class="steps">
+                <Btn
+                  cls="inc"
+                  title={"Add " + s.prefs.step + " ml"}
+                  onClick={() =>
+                    edit((x) => {
+                      (x.checks[date] ??= {}).water =
+                        value(x, date, "water") + x.prefs.step;
+                    })
+                  }
+                >
+                  <Plus />
+                </Btn>
+                <Btn
+                  cls="inc"
+                  title={"Take off " + s.prefs.step + " ml"}
+                  disabled={water <= 0}
                   onClick={() =>
                     edit((x) => {
                       (x.checks[date] ??= {}).water = Math.max(
@@ -4774,21 +4795,9 @@ function Today() {
                     })
                   }
                 >
-                  − {s.prefs.step} ml
-                </B>
-              )}
-              <Btn
-                cls="inc"
-                title="Add water"
-                onClick={() =>
-                  edit((x) => {
-                    (x.checks[date] ??= {}).water =
-                      value(x, date, "water") + x.prefs.step;
-                  })
-                }
-              >
-                <Plus />
-              </Btn>
+                  <Minus />
+                </Btn>
+              </div>
             </section>
             <section class="metric mint">
               <Btn cls="row" onClick={() => go("Money")}>
@@ -4798,13 +4807,15 @@ function Today() {
               <strong>{nt(m.daily)}</strong>
               <small>left per day</small>
               <Meter v={m.pace.fillPct} />
-              <Btn
-                cls="inc"
-                title="Add expense"
-                onClick={() => open("Add expense", Expense)}
-              >
-                <Plus />
-              </Btn>
+              <div class="steps">
+                <Btn
+                  cls="inc"
+                  title="Add expense"
+                  onClick={() => open("Add expense", Expense)}
+                >
+                  <Plus />
+                </Btn>
+              </div>
             </section>
           </div>
           {active && (
@@ -4850,6 +4861,7 @@ function Today() {
                     onClick={() => toggle("sugar", d)}
                   >
                     {days[dayname(d)][0]}
+                    <i>{+d.slice(8)}</i>
                   </Btn>
                 ),
               )}
@@ -5125,7 +5137,7 @@ function GoalDetail({ j }) {
         </>
       ) : j === 7 ? (
         <p>
-          {s.trips.slice(0, 3).filter((t) => t.visited).length} of 3 visited
+          {Math.min(3, visitedCount(s))} of 3 visited
         </p>
       ) : (
         j !== 4 &&
@@ -5202,7 +5214,10 @@ function HabitGrid() {
       <div class="habitgrid">
         <b class="lead">Week</b>
         {Array.from("MTWTFSS", (x, i) => (
-          <small class={shift(d, i) === date ? "now" : ""}>{x}</small>
+          <small class={"daycol " + (shift(d, i) === date ? "now" : "")}>
+            {x}
+            <b>{+shift(d, i).slice(8)}</b>
+          </small>
         ))}
         {Object.keys(habits)
           .filter((k) => !tracks[k])
@@ -5317,8 +5332,7 @@ function Goals() {
                     : j === 4
                       ? "Ongoing aspiration"
                       : j === 7
-                        ? s.trips.slice(0, 3).filter((t) => t.visited).length +
-                          " of 3 visited"
+                        ? Math.min(3, visitedCount(s)) + " of 3 visited"
                         : goalLine(
                             goalProgress(s, goals[j], goalTrack[j]),
                             s.goals[j] || 0,
@@ -5357,14 +5371,16 @@ function Trip({ tid }) {
   let { s, open, edit, date, commit } = use(),
     trip = s.trips.find((t) => t.id === tid),
     [t, T] = useS(
-      trip.purpose ? { ...trip, budget: planned(s, trip.purpose) } : trip,
+      trip?.purpose ? { ...trip, budget: planned(s, trip.purpose) } : trip,
     ),
     [place, P] = useS(""),
     [country, C] = useS(trip ? (tripSpot(trip)?.name ?? "") : "");
   if (!trip) return null;
-  // The first four trips are the ones pinned on the Atlas map, so only trips
-  // added after them can be removed.
-  const added = s.trips.findIndex((v) => v.id === tid) >= pinnedTrips;
+  // The original trips hold the map's fixed places; a trip added later is
+  // placed by its country, so only those are asked for one.
+  const added = pinOf(s, trip) == null,
+    release = tripRelease(s, trip),
+    spent = trip.purpose ? planned(s, trip.purpose) - release : 0;
   const rows = s.rows.filter((r) => r.trip === t.id),
     paid = (f) =>
       sum(
@@ -5469,12 +5485,37 @@ function Trip({ tid }) {
         ))}
         <Field label="Save a place" v={place} set={P} />
       </Form>
-      {added && (
-        <Sure
-          label="Remove trip"
-          ask={"Remove “" + trip.name + "” from your atlas?"}
-          act={() => commit((x) => removeTrip(x, tid), "Trip removed")}
-        />
+      {rows.length > 0 ? (
+        // Its expenses would be left pointing at nothing, so say what to do
+        // before offering a button that would only refuse.
+        <small class="cannot">
+          <Trash2 size={15} />
+          To remove this trip, first undo its {rows.length}{" "}
+          {rows.length === 1 ? "expense" : "expenses"} or change{" "}
+          {rows.length === 1 ? "it" : "them"} to “Everyday” in Money →
+          Activity.
+        </small>
+      ) : (
+      <Sure
+        label="Remove trip"
+        ask={
+          "Remove “" +
+          trip.name +
+          "” from your atlas?" +
+          (release > 0
+            ? " Its unspent budget of " +
+              nt(release) +
+              " goes back into your savings forecast." +
+              (spent > 0 ? " The " + nt(spent) + " already spent stays." : "")
+            : "")
+        }
+        act={() =>
+          commit(
+            (x) => removeTrip(x, tid),
+            release > 0 ? "Trip removed · budget released" : "Trip removed",
+          )
+        }
+      />
       )}
     </>
   );
@@ -5500,6 +5541,7 @@ function NewTrip() {
             places: [],
             business,
             window: "Wishlist",
+            pin: false,
           }),
         )
       }
@@ -5526,47 +5568,52 @@ function Atlas() {
         />
         <svg viewBox="0 0 360 145" class="globe">
           <path fill="var(--land)" d={land} />
-          {[
-            [189, 36],
-            [219, 76],
-            [81, 46],
-            [301, 60],
-          ].map(([x, y], i) =>
-            // The map has four fixed places; a workspace with fewer trips
-            // simply leaves the rest of them empty.
-            !s.trips[i] ? null : (
-            <g>
-              <path
-                d={
-                  "M301 60Q" +
-                  (301 + x) / 2 +
-                  " " +
-                  [10, 38, -20, 60][i] +
-                  " " +
-                  x +
-                  " " +
-                  y
-                }
-                fill="none"
-                stroke="var(--sea)"
-                stroke-dasharray="2 2"
-                stroke-width=".65"
-              />
-              <circle
-                role="button"
-                onClick={() =>
-                  open(s.trips[i].name, Trip, { tid: s.trips[i].id })
-                }
-                cx={x}
-                cy={y}
-                r="3.6"
-                stroke="#fff"
-                fill={s.trips[i].visited ? "#095a50" : "#b96235"}
-              />
-            </g>
-            ),
-          )}
-          {s.trips.slice(pinnedTrips).map((trip) => {
+          {s.trips.map((trip) => {
+            // The original trips sit on the map's four fixed places.
+            const i = pinOf(s, trip);
+            if (i == null) return null;
+            const [x, y] = [
+              [189, 36],
+              [219, 76],
+              [81, 46],
+              [301, 60],
+            ][i];
+            return (
+              <g>
+                <path
+                  d={
+                    "M301 60Q" +
+                    (301 + x) / 2 +
+                    " " +
+                    [10, 38, -20, 60][i] +
+                    " " +
+                    x +
+                    " " +
+                    y
+                  }
+                  fill="none"
+                  stroke="var(--sea)"
+                  stroke-dasharray="2 2"
+                  stroke-width=".65"
+                />
+                <circle
+                  role="button"
+                  aria-label={trip.name}
+                  onClick={() => open(trip.name, Trip, { tid: trip.id })}
+                  cx={x}
+                  cy={y}
+                  r="3.6"
+                  stroke="#fff"
+                  fill={trip.visited ? "#095a50" : "#b96235"}
+                >
+                  <title>{trip.name}</title>
+                </circle>
+              </g>
+            );
+          })}
+          {s.trips
+            .filter((trip) => pinOf(s, trip) == null)
+            .map((trip) => {
             // Trips added later are placed by their country.
             const at = tripSpot(trip);
             if (!at) return null;
@@ -5613,8 +5660,7 @@ function Atlas() {
           <i style="background:#b96235" />
           Planned
           <span>
-            {s.trips.slice(0, 3).filter((t) => t.visited).length} of 3 planned
-            countries visited
+            {Math.min(3, visitedCount(s))} of 3 countries visited
           </span>
         </small>
       </Box>

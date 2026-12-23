@@ -14,10 +14,10 @@ const days = (from: string, to: string) => {
   return out;
 };
 
-test("every holiday is a real 2027 date, in order and without overlap", () => {
+test("every holiday is a real date in the months the app covers, in order and without overlap", () => {
   let last = "";
   for (const [from, to, name] of holidays) {
-    expect(from).toMatch(/^2027-\d\d-\d\d$/);
+    expect(from).toMatch(/^(2026-12|2027-\d\d)-\d\d$/);
     expect(new Date(from + "T12:00:00Z").toISOString().slice(0, 10)).toBe(from);
     expect(new Date(to + "T12:00:00Z").toISOString().slice(0, 10)).toBe(to);
     expect(from <= to).toBe(true);
@@ -36,6 +36,14 @@ test("a day inside a span is that holiday; the days around it are not", () => {
   expect(holiday("2027-06-09")).toBe("Dragon Boat Festival");
   expect(holiday("2027-06-10")).toBeUndefined();
   expect(holiday("2026-12-31")).toBeUndefined();
+});
+
+test("Constitution Day 2026 falls in the lead-in month and is marked", () => {
+  // 25 December 2026 is a Friday, so it needs no day off in lieu.
+  expect(weekday("2026-12-25")).toBe(5);
+  expect(holiday("2026-12-25")).toBe("Constitution Day");
+  expect(holiday("2026-12-24")).toBeUndefined();
+  expect(holiday("2026-12-26")).toBeUndefined();
 });
 
 test("each holiday that falls on a weekend carries a weekday off next to it", () => {
@@ -59,7 +67,9 @@ test("each holiday that falls on a weekend carries a weekday off next to it", ()
 
 test("with weekends the year has the 121 days off the official calendar counts", () => {
   const off = new Set(
-    holidays.flatMap(([from, to]: string[]) => days(from, to)),
+    holidays
+      .filter(([from]: string[]) => from >= "2027-01-01")
+      .flatMap(([from, to]: string[]) => days(from, to)),
   );
   expect(off.size).toBe(24);
   const year = days("2027-01-01", "2027-12-31");
