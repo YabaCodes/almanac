@@ -27,6 +27,7 @@ import {
   Target,
   CalendarDays,
   Settings,
+  UserRound,
   ChevronRight,
   ChevronLeft,
   Plus,
@@ -582,6 +583,11 @@ function App({ first }) {
                     <div>
                       {bundle.name}
                       <small>Almanac 2027</small>
+                      {workspace.account && (
+                        <small class="account" title={workspace.account}>
+                          {workspace.account}
+                        </small>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -4476,6 +4482,13 @@ function SettingsView() {
         click={() => open("Forecast settings", Rules)}
       />
       <h4>Account</h4>
+      <Row
+        cls="signedin"
+        icon={UserRound}
+        title="Signed in"
+        sub={workspace.account || "Your Almanac account"}
+        end={<Mark on />}
+      />
       <Row
         title={status}
         sub="Tap to sync now"

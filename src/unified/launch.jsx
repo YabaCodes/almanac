@@ -127,6 +127,8 @@ export async function launch(root, explicit) {
       return true;
     }
     root.replaceChildren();
+    // Shown in Preferences and the side rail so it is clear whose account is open.
+    workspace.account = session.user.email || "";
     mount(workspace, root);
   } catch {
     root.replaceChildren();
