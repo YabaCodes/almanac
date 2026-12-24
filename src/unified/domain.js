@@ -81,7 +81,10 @@ export const pastYears = (s) =>
     .map(Number)
     .filter(
       (y) =>
-        Number.isInteger(y) && y < yearOf(s) && s.past[y]?.version === s.version,
+        Number.isInteger(y) &&
+        y < yearOf(s) &&
+        // A year stored on its own leaves a marker until it is on the device.
+        (s.past[y]?.version === s.version || s.past[y]?.archived === true),
     )
     .sort((a, b) => b - a);
 export const daysInYear = (y = YEAR) =>

@@ -18,6 +18,8 @@ An existing session opens the unified workspace when provisioned. Use `?unified=
 
 Private workspace definitions and account data belong in Supabase. Never commit a plan snapshot, financial amounts, local export, exercise program or production session. Only the public project settings belong in the Pages build. A server-side operation provisions a row for an existing confirmed owner. The client has no insert or delete permission. Writes use an owner-scoped IndexedDB queue, a server revision and a unique change ID. The sync indicator opens Preferences. On a conflicting update, export the pending copy before choosing the saved account version.
 
+A finished year is stored in a document of its own (`almanac_workspace_years`) once it can no longer be reopened, and the account document keeps a marker naming that document. A stored document is written once and never changed. This keeps everyday saves small as years add up. The workspace_years migration can be applied at any time: until the table exists the app keeps every year inside the account document, exactly as before. Stored years are read-only, and each device keeps its own copy of them for offline reading. A backup always holds the whole account.
+
 ## v0.4.0
 
 The five-page layout is the default on mobile and desktop. Settings → Layout can switch this device back to Classic. Both layouts share the same records, account, outbox, local backups and private photos. The offline showcase has its own database and no account.
