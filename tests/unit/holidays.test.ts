@@ -1,6 +1,12 @@
-import { test, expect } from "vitest";
-// @ts-expect-error The unified workspace's modules are plain JavaScript.
-import { holidays, holiday } from "../../src/unified/holidays.js";
+import { describe, it, test, expect } from "vitest";
+import {
+  holidays,
+  holiday,
+  holidaysIn,
+  addDayOff,
+  removeDayOff,
+  // @ts-expect-error The unified workspace's modules are plain JavaScript.
+} from "../../src/unified/holidays.js";
 
 const weekday = (d: string) => new Date(d + "T12:00:00Z").getUTCDay();
 const days = (from: string, to: string) => {
@@ -77,4 +83,59 @@ test("with weekends the year has the 121 days off the official calendar counts",
   expect(
     year.filter((d) => off.has(d) || [0, 6].includes(weekday(d))).length,
   ).toBe(121);
+});
+
+describe("days off a person adds", () => {
+  it("are marked beside the public holidays, in date order", () => {
+    const x: { daysOff?: [string, string, string][] } = {};
+    addDayOff(
+      x,
+      { name: "Lunar New Year", from: "2028-01-26", to: "2028-01-31" },
+      "2028-01-01",
+      "2028-12-31",
+    );
+    addDayOff(
+      x,
+      { name: "Leave", from: "2028-01-10" },
+      "2028-01-01",
+      "2028-12-31",
+    );
+    expect(holiday("2028-01-28", x.daysOff)).toBe("Lunar New Year");
+    expect(holiday("2028-01-10", x.daysOff)).toBe("Leave");
+    expect(holiday("2028-01-11", x.daysOff)).toBeUndefined();
+    expect(
+      holidaysIn("2028-01-01", "2028-01-31", x.daysOff).map(
+        (h: string[]) => h[2],
+      ),
+    ).toEqual(["Leave", "Lunar New Year"]);
+    // The built-in calendar is untouched, and still reads without the extra list.
+    expect(holiday("2027-01-01")).toBeTruthy();
+    expect(holiday("2028-01-28")).toBeUndefined();
+  });
+  it("must have a name and fall inside the year", () => {
+    const x = {};
+    const add = (e: object) => () =>
+      addDayOff(x, e, "2028-01-01", "2028-12-31");
+    expect(add({ name: " ", from: "2028-02-01" })).toThrow(
+      "Give the day off a name.",
+    );
+    expect(add({ name: "A", from: "" })).toThrow("Choose the day.");
+    expect(add({ name: "A", from: "2028-02-03", to: "2028-02-01" })).toThrow(
+      "before the first",
+    );
+    expect(add({ name: "A", from: "2027-12-31" })).toThrow("within 2028");
+    expect(add({ name: "A", from: "2028-12-30", to: "2029-01-02" })).toThrow(
+      "within 2028",
+    );
+  });
+  it("cannot be listed twice, and can be removed", () => {
+    const x: { daysOff?: [string, string, string][] } = {};
+    const e = { name: "Leave", from: "2028-03-01" };
+    addDayOff(x, e, "2028-01-01", "2028-12-31");
+    expect(() => addDayOff(x, e, "2028-01-01", "2028-12-31")).toThrow(
+      "already listed",
+    );
+    removeDayOff(x, ["2028-03-01", "2028-03-01", "Leave"]);
+    expect(x.daysOff).toEqual([]);
+  });
 });

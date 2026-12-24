@@ -1003,6 +1003,12 @@
   gap: 10px;
   align-items: center;
 }
+/* A heading's button keeps its own width inside a sheet, where buttons
+   otherwise run the full width and would lie over the heading. */
+#almanac27 .sheet .headrow .pill {
+  width: auto;
+  margin-top: 0;
+}
 #almanac27 .headrow > h3 {
   min-width: 0;
 }
@@ -1458,6 +1464,9 @@
   #almanac27 .cols.today > .stack > * {
     order: 3;
   }
+  #almanac27 .cols.today .newyear {
+    order: 0;
+  }
   #almanac27 .cols.today .up,
   #almanac27 .cols.today .pair {
     order: 1;
@@ -1529,6 +1538,48 @@
 }
 #almanac27 .sure b {
   font-size: 14.5px;
+}
+/* A confirmation that is a step forward, not a removal. */
+#almanac27 .sure.go {
+  border-color: color-mix(in srgb, var(--acc) 45%, transparent);
+  background: var(--tint);
+}
+#almanac27 .sure.go .pill:last-child {
+  border-color: transparent;
+  background: var(--sea);
+  color: var(--paper);
+}
+
+/* ---------- Starting a new year ---------- */
+#almanac27 .handover h3 {
+  margin-top: 22px;
+}
+#almanac27 .handover .pills {
+  margin-top: 4px;
+}
+#almanac27 .handover > .spread {
+  margin: 8px 0;
+}
+#almanac27 .handover > .spread input {
+  width: 8.5em;
+  margin: 0;
+  flex-shrink: 0;
+}
+/* A button at the end of a row keeps its own width inside a sheet. */
+#almanac27 .sheet :is(.row, .item) .pill {
+  width: auto;
+  margin-top: 0;
+  flex: 0 0 auto;
+}
+/* A bill that came in under plan: what is left, and a way to settle it. */
+#almanac27 .groupFoot.settle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  border-top: 0;
+  padding: 0 0 10px;
 }
 #almanac27 .sheet .pill.danger {
   border-color: color-mix(in srgb, var(--over) 30%, var(--pane-edge));

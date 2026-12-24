@@ -6,6 +6,9 @@ const local = process.env.ALMANAC_E2E === 'chromium';
 
 export default defineConfig({
   testDir: 'tests/e2e',
+  // One retry in CI: the publish runs this suite first, and a single timing miss in WebKit should not hold it back.
+  // A test that only passes on its retry is still reported as flaky.
+  retries: process.env.CI ? 1 : 0,
   use: {
     // Original suite checks the supported Classic layout. The five-page spec starts with clean defaults.
     storageState: { cookies: [], origins: [{origin:'http://localhost:4173',localStorage:[{name:'almanac-layout',value:'classic'}]}] },

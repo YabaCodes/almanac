@@ -1,4 +1,4 @@
-import { useEffect } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { useSetting } from './hooks';
 
 export type Theme = 'horizon-light' | 'obsidian-dark' | 'solarized';
@@ -25,13 +25,32 @@ export function storedTheme(): Theme {
   try { return asTheme(localStorage.getItem(THEME_KEY)); } catch { return 'horizon-light'; }
 }
 
+// A choice just made, held until the local database answers with it. Shared by every place that reads the theme,
+// so none of them can put the previous one back in that gap.
+let picked: Theme | null = null;
+const watchers = new Set<() => void>();
+function pick(t: Theme | null): void {
+  if (picked === t) return;
+  picked = t;
+  watchers.forEach((w) => w());
+}
+
 /** The chosen theme and its setter. The setting lives in the local database; localStorage mirrors it for the first paint. */
 export function useTheme(): [Theme, (t: Theme) => void] {
   const [raw, set] = useSetting<unknown>('theme', null);
-  const theme = raw === null ? storedTheme() : asTheme(raw);
+  // The database answers a moment after a choice is made. Until it does, the choice itself is the theme:
+  // otherwise a render in that gap draws the picker with the old value and takes the tap back.
+  const [, redraw] = useState(0);
+  useEffect(() => {
+    const w = () => redraw((n) => n + 1);
+    watchers.add(w);
+    return () => { watchers.delete(w); };
+  }, []);
+  useEffect(() => { if (picked !== null && raw === picked) pick(null); });
+  const theme = picked ?? (raw === null ? storedTheme() : asTheme(raw));
   useEffect(() => {
     applyTheme(theme);
     try { localStorage.setItem(THEME_KEY, theme); } catch { /* storage unavailable */ }
   }, [theme]);
-  return [theme, (t) => set(t)];
+  return [theme, (t) => { pick(t); set(t); }];
 }
