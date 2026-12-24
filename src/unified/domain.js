@@ -35,13 +35,54 @@ export const ordinal = (d) =>
   Math.round(
     (Date.parse(d) - Date.parse(d.slice(0, 4) + "-01-01")) / 86400000,
   ) + 1;
-// The plan is the year 2027. The weeks before it are a run-in: the app shows
-// the real day and takes daily entries (habits, water, tasks, training) from
-// LEAD on, while everything in Money keeps to the 2027 budget, so a run-in
-// day maps to the first budget day.
-export const START = "2027-01-01",
+// The plan covers one calendar year: the one the account is on, or a
+// finished one being looked at. The weeks before it are a run-in: the app
+// shows the real day and takes daily entries (habits, water, tasks,
+// training) from LEAD on, while everything in Money keeps to the year's
+// budget, so a run-in day maps to the first budget day.
+//
+// One year is in force at a time. The screens set it from the account before
+// anything is worked out, and every range and month below follows it.
+export const FIRST_YEAR = 2027;
+export let YEAR = FIRST_YEAR,
+  START = "2027-01-01",
   END = "2027-12-31",
   LEAD = "2026-12-01";
+export function setYear(y) {
+  YEAR = y;
+  START = y + "-01-01";
+  END = y + "-12-31";
+  LEAD = y - 1 + "-12-01";
+  return y;
+}
+// The year an account is on. One saved before years were recorded is on the
+// first.
+export const yearOf = (s) =>
+  Number.isInteger(s?.year) && s.year >= FIRST_YEAR && s.year < 2200
+    ? s.year
+    : FIRST_YEAR;
+// The finished years an account still holds, newest first.
+export const pastYears = (s) =>
+  Object.keys(s?.past || {})
+    .map(Number)
+    .filter(
+      (y) =>
+        Number.isInteger(y) && y < yearOf(s) && s.past[y]?.version === s.version,
+    )
+    .sort((a, b) => b - a);
+export const daysInYear = (y = YEAR) =>
+  new Date(y, 1, 29).getMonth() === 1 ? 366 : 365;
+// The day to open a year on: today while the year is running, otherwise the
+// nearer end of it.
+export const homeDay = (y, today) =>
+  today < y - 1 + "-12-01"
+    ? y + "-01-01"
+    : today > y + "-12-31"
+      ? y + "-12-31"
+      : today;
+// The month of the year in force, by number. Month 0 is "before January":
+// no entry falls in it, so balances up to it are the opening ones.
+const mid = (j) => monthId(YEAR, j);
 export const inRange = (d) => !!d && d >= LEAD && d <= END,
   fy = (d) => (d < START ? START : d);
 export const realday = () => {
@@ -247,7 +288,7 @@ export function calc(s, d) {
     daily: Math.floor(Math.max(0, remaining) / days),
   };
 }
-export function annualSpent(s, k, p = "2027-12") {
+export function annualSpent(s, k, p = mid(12)) {
   return sum(
     s.rows.filter((r) => month(r.date) <= p && expBudget(r)),
     (r) =>
@@ -258,7 +299,7 @@ export function annualSpent(s, k, p = "2027-12") {
 export function annualBudget(s, k) {
   if (k in events) return planned(s, k);
   return sum(
-    Array.from({ length: 12 }, (_, i) => monthId("2027", i + 1)),
+    Array.from({ length: 12 }, (_, i) => mid(i + 1)),
     (p) =>
       categories(s, p).find((c) => c.id === k && c.active)?.defaultAmount || 0,
   );
@@ -322,7 +363,7 @@ function accrued(s, p, current = true) {
     Math.max(
       0,
       sum(
-        Array.from({ length: +p.slice(5) }, (_, i) => monthId("2027", i + 1)),
+        Array.from({ length: +p.slice(5) }, (_, i) => mid(i + 1)),
         (key) =>
           (current && key === p) ||
           s.rows.some(
@@ -401,7 +442,7 @@ export function suggest(s, d, cat, amount) {
 }
 export function surplus(s, d, diff = 0) {
   const m = calc(s, d),
-    prior = balances(s, monthId("2027", +m.p.slice(5) - 1));
+    prior = balances(s, mid(+m.p.slice(5) - 1));
   const bonus = sum(
     m.rows.filter((r) => r.type === "income" && r.cat === "Bonus"),
     (r) => r.amount - r.tithe,
@@ -410,7 +451,7 @@ export function surplus(s, d, diff = 0) {
     Math.max(0, predicted(s, k) - annualSpent(s, k, m.p)),
   );
   const carry =
-    accrued(s, m.p) - accrued(s, monthId("2027", +m.p.slice(5) - 1), false);
+    accrued(s, m.p) - accrued(s, mid(+m.p.slice(5) - 1), false);
   return Math.max(
     0,
     Math.floor(
@@ -426,9 +467,9 @@ export function surplus(s, d, diff = 0) {
 export function outlook(s, d, extra = 0) {
   const p = month(d),
     start = +p.slice(5),
-    base = balances(s, monthId("2027", start - 1)).saving;
+    base = balances(s, mid(start - 1)).saving;
   const priorSpending = sum(Object.keys(events), (k) =>
-    annualSpent(s, k, monthId("2027", start - 1)),
+    annualSpent(s, k, mid(start - 1)),
   );
   const retained = sum(
     s.rows.filter(
@@ -437,7 +478,7 @@ export function outlook(s, d, extra = 0) {
     (r) => Math.max(0, r.amount - r.tithe - (r.save || 0)),
   );
   const liquid = Math.min(
-    Math.max(0, balances(s, monthId("2027", start - 1)).free),
+    Math.max(0, balances(s, mid(start - 1)).free),
     Math.max(0, retained - priorSpending),
   );
   let expected = base + liquid,
@@ -454,7 +495,7 @@ export function outlook(s, d, extra = 0) {
     Math.max(0, annualSpent(s, k) - annualBudget(s, k)),
   );
   for (let j = start; j <= 12; j++) {
-    const key = monthId("2027", j),
+    const key = mid(j),
       m = calc(s, key + "-01");
     const bonuses = sum(
       m.rows.filter((r) => r.type === "income" && r.cat === "Bonus"),
@@ -911,7 +952,8 @@ export function auditLedger(s) {
     if (
       typeof r.id !== "string" ||
       ids.has(r.id) ||
-      !/^2027-\d\d-\d\d$/.test(r.date) ||
+      !/^\d{4}-\d\d-\d\d$/.test(r.date) ||
+      +r.date.slice(0, 4) !== YEAR ||
       iso(asDate(r.date)) !== r.date
     )
       throw Error("Invalid or duplicate transaction.");
