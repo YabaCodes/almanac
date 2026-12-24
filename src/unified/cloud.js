@@ -10,6 +10,7 @@ import {
   same,
   slim,
 } from "./archive.js";
+import { unheld, merge, split } from "./workouts.js";
 
 // One compare-and-swap stream per account. Local edits are durable before the UI
 // acknowledges them. The server sees a single atomic change even for a split
@@ -23,15 +24,63 @@ db.version(1).stores({ workspaces: "owner" });
 db.version(2).stores({ workspaces: "owner", years: "[owner+year]" });
 const store = db.workspaces,
   shelf = db.years;
-// The server has no table for stored years, so there is nothing to try.
+// Each workout is a row of its own, named by its content; the account
+// document lists the names. See workouts.js.
+const partTable = "almanac_workout_sessions";
+// Copies of the account, taken about once a week.
+const copyTable = "almanac_workspace_backups";
+const WEEK = 7 * 86400000,
+  KEEP_WEEKLY = 8,
+  KEEP_OTHER = 4;
+// The server has no such table, so there is nothing to try.
 const NO_TABLE = ["42P01", "PGRST205", "PGRST204"];
-const wrap = (owner, row) => ({
+// A device's own copy of the account: `held.state` has its workouts in it,
+// and `held.up` records the names the server's document lists for them.
+const wrap = (owner, row, held) => ({
   owner,
   blueprint: row.blueprint,
-  state: row.payload,
+  state: held.state,
   revision: row.revision,
   change: row.change_id,
   local: crypto.randomUUID(),
+  ...(held.up ? { up: held.up } : {}),
+});
+// Named workouts from the server, a few at a time.
+async function fetchParts(client, owner, names) {
+  const out = new Map();
+  for (let i = 0; i < names.length; i += 40) {
+    const { data, error } = await client
+      .from(partTable)
+      .select("key,payload")
+      .eq("user_id", owner)
+      .in("key", names.slice(i, i + 40));
+    if (error) throw error;
+    for (const row of data || []) out.set(row.key, row.payload);
+  }
+  return out;
+}
+// The account as the server holds it, made whole: every workout its
+// document names is put back, from what this device already holds where it
+// can and from the server otherwise. A workout that cannot be had is an
+// error; the account is never shown without it.
+async function hydrate(client, owner, payload, held) {
+  if (payload?.workouts == null) return { state: payload, up: null };
+  const { have, need } = unheld(payload, held);
+  if (need.length)
+    for (const [name, body] of await fetchParts(client, owner, need))
+      have.set(name, body);
+  return {
+    state: merge(payload, have),
+    up: Object.fromEntries(payload.workouts.refs),
+  };
+}
+// What a copy says about itself, so a list of them can be read without
+// fetching any.
+const describe = (state) => ({
+  year: state.year ?? null,
+  workouts: state.sessions?.length || 0,
+  entries: state.rows?.length || 0,
+  days: Object.keys(state.checks || {}).length,
 });
 
 async function remote(
@@ -52,10 +101,11 @@ export async function loadWorkspace(client, owner) {
   if (!cached) {
     const row = await remote(client, owner);
     if (!row) return null;
+    const held = await hydrate(client, owner, row.payload, null);
     cached = await db.transaction("rw", store, async () => {
       const local = await store.get(owner);
       if (local) return local;
-      const initial = wrap(owner, row);
+      const initial = wrap(owner, row, held);
       await store.add(initial);
       return initial;
     });
@@ -72,6 +122,11 @@ export async function loadWorkspace(client, owner) {
     docs = {},
     canStore = true,
     storeAfter = 0,
+    // Whether the server keeps workouts in rows of their own, and copies.
+    canSplit = true,
+    sweepAfter = 0,
+    canCopy = true,
+    copyAfter = 0,
     // Whether the account, as last seen here, has a year to put away. It
     // saves reading the whole account back after every save just to look.
     due = !!nextArchive(cached.state);
@@ -146,6 +201,41 @@ export async function loadWorkspace(client, owner) {
     )
       receive(give(now.state), true);
   }
+  // Store the named workouts. Storing one that is already there only marks
+  // it as still in use. False when the server has no place for them.
+  async function upload(todo, bodies) {
+    for (let i = 0; i < todo.length; i += 20) {
+      const { error } = await client.from(partTable).upsert(
+        todo.slice(i, i + 20).map(([, name]) => ({
+          user_id: owner,
+          key: name,
+          payload: bodies.get(name),
+        })),
+        { onConflict: "user_id,key" },
+      );
+      if (error) {
+        if (!NO_TABLE.includes(error.code)) throw error;
+        canSplit = false;
+        return false;
+      }
+    }
+    return true;
+  }
+  // The document to send for an account, once every workout it names is on
+  // the server: only those the server's document does not already list are
+  // sent. `up` is what the server's document lists now. Where the server
+  // keeps no rows for workouts, the account is sent whole, as it always was.
+  async function outgoing(state, up) {
+    if (canSplit) {
+      const cut = await split(state);
+      if (!cut.refs.length) return { payload: cut.payload, up: {} };
+      const todo = cut.refs.filter(([id, name]) => up?.[id] !== name);
+      if (!todo.length || (await upload(todo, cut.bodies)))
+        return { payload: cut.payload, up: Object.fromEntries(cut.refs) };
+    }
+    const { workouts: _, ...whole } = state;
+    return { payload: whole, up: null };
+  }
   // Run a short step with no sync in flight, holding the next one off.
   function alone(step) {
     if (flight) return flight.then(() => alone(step));
@@ -195,10 +285,11 @@ export async function loadWorkspace(client, owner) {
         return;
       }
       const next = { ...slim(saved.state, doc), rev: saved.revision + 1 },
-        change = crypto.randomUUID();
+        change = crypto.randomUUID(),
+        out = await outgoing(next, saved.up);
       const { data, error } = await client
         .from(table)
-        .update({ payload: next, revision: next.rev, change_id: change })
+        .update({ payload: out.payload, revision: next.rev, change_id: change })
         .eq("user_id", owner)
         .eq("revision", saved.revision)
         .select("revision,change_id")
@@ -214,6 +305,8 @@ export async function loadWorkspace(client, owner) {
         // The server has moved on by this one change either way.
         item.revision = data.revision;
         item.change = data.change_id;
+        if (out.up) item.up = out.up;
+        else delete item.up;
         // An edit made here in the last moment was made on the whole
         // account. It stays as it is and is saved whole, on top.
         if (!item.pending && item.local === saved.local) {
@@ -229,16 +322,154 @@ export async function loadWorkspace(client, owner) {
       storeAfter = 0;
     });
   }
+  // Have the server clear away workout rows no account document names any
+  // more: earlier versions of an edited workout, and those of a year since
+  // put away. The server decides, from the document it holds at that moment,
+  // and leaves anything stored or marked in the last day.
+  async function sweep() {
+    if (!canSplit || Date.now() < sweepAfter || !navigator.onLine) return;
+    const item = await store.get(owner);
+    if (!item?.up || item.pending) return;
+    sweepAfter = Date.now() + 6 * 3600000;
+    await client.rpc("almanac_clear_unlisted_workouts");
+  }
+  // A copy of the account as it is saved now. Only a saved account is
+  // copied, so a copy is always something the server once held.
+  async function copyNow(reason = "manual") {
+    const item = await store.get(owner);
+    if (!item || item.pending || item.local !== local || conflict)
+      throw Error("Wait until everything is synced, then try again.");
+    const id = crypto.randomUUID();
+    const { error } = await client.from(copyTable).insert({
+      user_id: owner,
+      id,
+      reason,
+      revision: item.revision,
+      summary: describe(item.state),
+      payload: item.state,
+    });
+    if (error) {
+      if (NO_TABLE.includes(error.code)) canCopy = false;
+      throw error;
+    }
+    return id;
+  }
+  // The copies the server holds, newest first; null where it keeps none.
+  async function listCopies() {
+    if (!canCopy) return null;
+    const { data, error } = await client
+      .from(copyTable)
+      .select("id,taken_at,reason,revision,summary")
+      .eq("user_id", owner)
+      .order("taken_at", { ascending: false })
+      .limit(60);
+    if (error) {
+      if (!NO_TABLE.includes(error.code)) throw error;
+      canCopy = false;
+      return null;
+    }
+    return data || [];
+  }
+  // One copy's account, as the screens read an account: with the finished
+  // years it names put back. Those are stored apart and never change, so a
+  // copy does not carry them; one that is not on this device is fetched.
+  async function readCopy(id) {
+    const { data, error } = await client
+      .from(copyTable)
+      .select("payload")
+      .eq("user_id", owner)
+      .eq("id", id)
+      .maybeSingle();
+    if (error) throw error;
+    const raw = data?.payload;
+    if (!raw) throw Error("That copy is no longer kept.");
+    const own = {};
+    for (const y of awaited(raw)) {
+      if (fits(raw, docs[y])) own[y] = docs[y];
+      else {
+        const kept = await shelf.get([owner, y]);
+        if (fits(raw, kept?.doc)) own[y] = freeze(kept.doc);
+      }
+    }
+    const need = awaited(raw).filter((y) => !own[y]);
+    if (need.length) {
+      const got = await client
+        .from(yearTable)
+        .select("year,payload")
+        .eq("user_id", owner)
+        .in(
+          "id",
+          need.map((y) => raw.past[y].id),
+        );
+      if (got.error) throw got.error;
+      for (const row of got.data || [])
+        if (fits(raw, row.payload)) own[row.year] = freeze(row.payload);
+    }
+    const view = join(raw, own);
+    if (awaited(view).length)
+      throw Error("A finished year in that copy could not be loaded.");
+    return view;
+  }
+  // Drop copies beyond the ones kept: the newest weekly ones, and the newest
+  // few made by hand or before a restore.
+  async function prune(list) {
+    const weekly = list.filter((c) => c.reason === "weekly"),
+      other = list.filter((c) => c.reason !== "weekly"),
+      old = [...weekly.slice(KEEP_WEEKLY), ...other.slice(KEEP_OTHER)];
+    if (old.length)
+      await client
+        .from(copyTable)
+        .delete()
+        .eq("user_id", owner)
+        .in(
+          "id",
+          old.map((c) => c.id),
+        );
+  }
+  // Take the week's copy when one is due: seven days after the last, and
+  // only if the account has changed since.
+  async function weekly() {
+    if (!canCopy || Date.now() < copyAfter || !navigator.onLine) return;
+    const item = await store.get(owner);
+    if (!item || item.pending || item.local !== local) return;
+    // Whatever happens next, not again within the hour.
+    copyAfter = Date.now() + 3600000;
+    if (item.copied <= Date.now() && Date.now() - item.copied < WEEK) {
+      copyAfter = item.copied + WEEK;
+      return;
+    }
+    const list = await listCopies();
+    if (!list) return;
+    const last = list.find((c) => c.reason === "weekly");
+    let at = last ? Date.parse(last.taken_at) : 0;
+    if (Date.now() - at >= WEEK && last?.revision !== item.revision) {
+      const id = await copyNow("weekly");
+      at = Date.now();
+      list.unshift({ id, reason: "weekly" });
+    } else if (Date.now() - at >= WEEK) at = Date.now() - WEEK + 86400000;
+    await prune(list);
+    await db.transaction("rw", store, async () => {
+      const now = await store.get(owner);
+      if (!now) return;
+      now.copied = at;
+      await store.put(now);
+    });
+    copyAfter = at + WEEK;
+  }
   // Housekeeping once everything is saved: bring stored years on to this
-  // device and put the next finished one away. It runs beside the sync, never
-  // in its way, and anything that fails is simply tried again later.
+  // device, put the next finished one away, clear unused workout rows and
+  // take the week's copy. It runs beside the sync, never in its way, and
+  // anything that fails is simply tried again later.
   let tidying = false;
+  const quiet = (step) => () => step().catch(() => {});
   function tidy() {
     if (tidying || !active || conflict) return;
     tidying = true;
     fill()
       .then(putAway)
       .catch(() => {})
+      .then(quiet(sweep))
+      .then(quiet(weekly))
       .finally(() => {
         tidying = false;
       });
@@ -288,7 +519,8 @@ export async function loadWorkspace(client, owner) {
           item.sent = [...tried, saved.pending].slice(-20);
           await store.put(item);
         });
-      const payload = { ...saved.state, rev: saved.revision + 1 };
+      const out = await outgoing(saved.state, saved.up);
+      const payload = { ...out.payload, rev: saved.revision + 1 };
       const { data, error } = await client
         .from(table)
         .update({ payload, revision: payload.rev, change_id: saved.pending })
@@ -319,6 +551,11 @@ export async function loadWorkspace(client, owner) {
         after.change = ack.change_id;
         after.revision = ack.revision;
         delete after.sent;
+        // What the server's document lists now. After a save that landed
+        // unseen, nothing is taken as stored: the next save sends every
+        // workout again.
+        if (out.up && !landed) after.up = out.up;
+        else delete after.up;
         if (!landed && after.pending === saved.pending) delete after.pending;
         await store.put(after);
       });
@@ -336,7 +573,15 @@ export async function loadWorkspace(client, owner) {
     if (head.revision > saved.revision) {
       const fresh = await remote(client, owner);
       if (!active || !fresh) return;
-      const newer = wrap(owner, fresh);
+      const newer = wrap(
+        owner,
+        fresh,
+        await hydrate(client, owner, fresh.payload, {
+          up: saved.up,
+          sessions: saved.state.sessions,
+        }),
+      );
+      if (!active) return;
       const applied = await db.transaction("rw", store, async () => {
         const now = await store.get(owner);
         if (!now || now.local !== saved.local || now.pending) return false;
@@ -394,10 +639,11 @@ export async function loadWorkspace(client, owner) {
   async function useRemote() {
     const fresh = await remote(client, owner);
     if (!fresh) throw Error("Reconnect to your account.");
+    const held = await hydrate(client, owner, fresh.payload, null);
     await db.transaction("rw", store, async () => {
       if ((await store.get(owner))?.local !== local)
         throw Error("Reload this tab first.");
-      await store.put(wrap(owner, fresh));
+      await store.put(wrap(owner, fresh, held));
     });
     location.reload();
   }
@@ -429,6 +675,8 @@ export async function loadWorkspace(client, owner) {
     sync,
     signOut,
     useRemote,
+    // Copies of the account kept on the server.
+    copies: { list: listCopies, take: copyNow, read: readCopy },
     get conflict() {
       return conflict;
     },

@@ -20,6 +20,12 @@ Private workspace definitions and account data belong in Supabase. Never commit 
 
 A finished year is stored in a document of its own (`almanac_workspace_years`) once it can no longer be reopened, and the account document keeps a marker naming that document. A stored document is written once and never changed. This keeps everyday saves small as years add up. The workspace_years migration can be applied at any time: until the table exists the app keeps every year inside the account document, exactly as before. Stored years are read-only, and each device keeps its own copy of them for offline reading. A backup always holds the whole account.
 
+A logged workout is stored as a row of its own (`almanac_workout_sessions`), named by a fingerprint of its content, and the account document lists those names. So a tick or an expense no longer resends a year of training. A row is never changed: an edited workout is a new row, and rows the account no longer names are cleared by the server after a day. The account document is saved only after the rows it names, and it remains the one record of what the account holds. Each device still keeps the whole account, workouts included, for offline use. The workout_rows migration can be applied at any time: until the table exists the app keeps workouts inside the account document, exactly as before.
+
+The app takes a copy of the whole account about once a week (`almanac_workspace_backups`), on its own, once everything is saved, and before any restore. The newest eight weekly copies are kept. Preferences → Backup → Automatic copies lists them and can put one back; a restore is an ordinary save on top of the account. Until the workspace_backups migration is applied the app takes no copies and says so.
+
+The workspace's browser tests (`tests/e2e/workspace-*.spec.ts`) run the built app as an invented account (`tests/e2e/workspace/account.ts`) against a server that lives in the test (`tests/e2e/workspace/server.ts`). Every request to a host other than the test's own is answered there or refused, so they never reach a real account. Keep that account invented: never replace it with a copy of a real one.
+
 ## v0.4.0
 
 The five-page layout is the default on mobile and desktop. Settings → Layout can switch this device back to Classic. Both layouts share the same records, account, outbox, local backups and private photos. The offline showcase has its own database and no account.
