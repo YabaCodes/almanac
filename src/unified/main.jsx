@@ -77,7 +77,7 @@ import { UpdateToast, useUpdate } from "../ui/common/UpdateToast";
 import { checkForUpdate } from "../pwa/register";
 import { APP_VERSION, BUILD } from "../version";
 import { land } from "./land.ts";
-import { holidays, holiday } from "./holidays.js";
+import { holiday, holidaysIn, holidaysListed } from "./holidays.js";
 import {
   auditLedger,
   paidSummary,
@@ -93,9 +93,15 @@ import {
   month,
   dayname,
   realday,
+  YEAR,
   START,
   END,
   LEAD,
+  setYear,
+  yearOf,
+  pastYears,
+  daysInYear,
+  homeDay,
   inRange,
   fy,
   pinOf,
@@ -193,8 +199,9 @@ export function mount(connection, root) {
   if (!guide?.reading?.days?.length || plans("pillar").length !== 6)
     throw Error("Plan unavailable");
   plan = planOf(connection.first, bundle);
+  setYear(yearOf(connection.first));
   auditLedger(connection.first);
-  calc(connection.first, "2027-01-01");
+  calc(connection.first, START);
   render(
     <>
       <div id="almanac27" data-export>
@@ -214,8 +221,11 @@ const titles = ["Train", "Money", "Today", "Goals", "Life"],
     Train: ["Workout", "Progress", "Library"],
     Money: ["Overview", "Budgets", "Activity", "Wealth"],
     Goals: ["Focus", "Habits", "Projects"],
-    Life: ["2027", "Atlas", "Calendar", "Reviews"],
-  };
+    Life: ["Year", "Atlas", "Calendar", "Reviews"],
+  },
+  // The first page of Life is the year itself, so its tab reads as the year.
+  subName = (n) => (n === "Year" ? String(YEAR) : n),
+  longDay = { day: "numeric", month: "short", year: "numeric" };
 const days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 // The days a habit or block applies to, in a few words.
 const daysLabel = (list, long) =>
@@ -583,8 +593,8 @@ function Dialog({ dialog, msg }) {
       )}
       {early && datedSheets.has(C) && (
         <p class="runin">
-          The 2027 budget starts on January 1, so this is recorded on Jan 1 and
-          counts toward January.
+          The {YEAR} budget starts on January 1, so this is recorded on Jan 1
+          and counts toward January.
         </p>
       )}
       <C {...dialog.args} />
@@ -597,7 +607,7 @@ function Dialog({ dialog, msg }) {
   );
 }
 function selectedDay() {
-  return inRange(realday()) ? realday() : START;
+  return homeDay(YEAR, realday());
 }
 // Sheets that belong to Money, and the ones among them that record a dated
 // entry. Function declarations are hoisted, so they can be listed here.
@@ -622,7 +632,23 @@ const ledgerSheets = new Set([
   hubSheets = new Set([SettingsView, Trip, HabitList, RhythmList, PillarList]);
 function App({ first }) {
   let [s, setS] = useS(first),
+    // A finished year being looked at; null while on the current one.
+    [seen, see] = useS(null),
+    live = s,
+    viewing = seen && pastYears(live).includes(seen) ? seen : null,
+    // A finished year is shown as it ended, in the look chosen now, with
+    // nothing left running.
+    _s =
+      viewing &&
+      (s = {
+        ...live.past[viewing],
+        prefs: { ...live.past[viewing].prefs, theme: live.prefs.theme },
+        active: null,
+        timer: null,
+      }),
+    _y = setYear(viewing || yearOf(live)),
     _ = (plan = planOf(s, bundle)),
+    reading = useRef(null),
     latest = useRef(first),
     [date, dateTo] = useS(selectedDay),
     [tab, T] = useS("Today"),
@@ -646,6 +672,11 @@ function App({ first }) {
   useEffect(
     () =>
       workspace.listen(setStatus, (remote) => {
+        // Another device may have moved the account on to a new year.
+        if (yearOf(remote) !== yearOf(latest.current)) {
+          see(null);
+          dateTo(homeDay(yearOf(remote), realday()));
+        }
         latest.current = remote;
         setS(remote);
         show(null);
@@ -693,7 +724,14 @@ function App({ first }) {
       dateTo(v);
       shut();
       window.scrollTo(0, 0);
-    } else tell("Choose a day from Dec 1, 2026 to Dec 31, 2027.");
+    } else
+      tell(
+        "Choose a day from " +
+          stamp(LEAD, longDay) +
+          " to " +
+          stamp(END, longDay) +
+          ".",
+      );
   };
   useEffect(() => {
     let h = setInterval(() => C(Date.now()), 15000);
@@ -723,7 +761,22 @@ function App({ first }) {
       dateTo(now);
     lastDay.current = now;
   }, [clock, dlg, date]);
+  reading.current = viewing;
+  // Open a finished year to read, or return to the current one.
+  const lookAt = (y) => {
+    const to = y || yearOf(latest.current);
+    see(y || null);
+    dateTo(homeDay(to, realday()));
+    shut();
+    T("Today");
+    U("");
+    window.scrollTo(0, 0);
+  };
   const edit = (fn, m = "", leave = false) => {
+    if (reading.current) {
+      tell(reading.current + " is finished and can only be read.");
+      return Promise.resolve(false);
+    }
     if (leave && posting.current) return Promise.resolve(false);
     if (leave) posting.current = true;
     return (queue.current = queue.current.then(async () => {
@@ -731,10 +784,20 @@ function App({ first }) {
         let base = latest.current,
           next = clone(base);
         fn(next);
-        if (next.rows.length !== base.rows.length || leave) auditLedger(next);
+        // A restored backup can be of another year: check it as that year.
+        const was = YEAR,
+          moved = yearOf(next) !== yearOf(base);
+        try {
+          setYear(yearOf(next));
+          if (next.rows.length !== base.rows.length || leave || moved)
+            auditLedger(next);
+        } finally {
+          setYear(was);
+        }
         next.rev = base.rev + 1;
         await workspace.edit(next);
         latest.current = next;
+        if (moved) dateTo(homeDay(yearOf(next), realday()));
         setS(next);
         if (leave) close();
         if (m) tell(typeof m === "function" ? m(next) : m);
@@ -783,9 +846,14 @@ function App({ first }) {
     toggle,
     setVal,
     val: (k) => value(s, date, k),
+    viewing,
+    lookAt,
+    whole: live,
+    thisYear: yearOf(live),
+    years: pastYears(live),
   };
-  // Money screens and sheets see the budget date: the day itself in 2027,
-  // and January 1 during the run-in.
+  // Money screens and sheets see the budget date: the day itself within the
+  // year, and January 1 during the run-in.
   const budget = { ...env, date: fy(date), early: date < START };
   const nav = (n) => {
     let I = icons[titles.indexOf(n)];
@@ -850,7 +918,7 @@ function App({ first }) {
                     <span>{bundle.initials}</span>
                     <div>
                       {bundle.name}
-                      <small>Tessera 2027</small>
+                      <small>Tessera {YEAR}</small>
                       {workspace.account && (
                         <small class="account" title={workspace.account}>
                           {workspace.account}
@@ -888,10 +956,12 @@ function App({ first }) {
                         onClick={env.reveal}
                       />
                     )}
-                    <Circle
-                      title="Quick add"
-                      onClick={() => open("Quick add", Quick)}
-                    />
+                    {!viewing && (
+                      <Circle
+                        title="Quick add"
+                        onClick={() => open("Quick add", Quick)}
+                      />
+                    )}
                     <Circle
                       title="Preferences"
                       icon={Settings}
@@ -906,9 +976,20 @@ function App({ first }) {
                         cls={sub === n ? "chosen" : ""}
                         onClick={() => go(tab, n)}
                       >
-                        {n}
+                        {subName(n)}
                       </Btn>
                     ))}
+                  </div>
+                )}
+                {viewing && (
+                  <div class="daybanner yearbanner" role="status">
+                    <span>
+                      <History size={17} />
+                      {viewing} · finished year, read only
+                    </span>
+                    <B onClick={() => lookAt(null)}>
+                      Back to {yearOf(live)}
+                    </B>
                   </div>
                 )}
                 {date !== realday() && inRange(realday()) && (
@@ -964,7 +1045,7 @@ function App({ first }) {
   );
 }
 function ChooseDay() {
-  let { jump, date } = use(),
+  let { jump, date, open, years } = use(),
     now = realday();
   return (
     <>
@@ -989,10 +1070,18 @@ function ChooseDay() {
       </div>
       {date < START && (
         <p>
-          The 2027 plan starts on January 1. Until then your habits, water,
+          The {YEAR} plan starts on January 1. Until then your habits, water,
           tasks and training are recorded on the real day, and Money shows
           January.
         </p>
+      )}
+      {years.length > 0 && (
+        <Row
+          icon={History}
+          title="Other years"
+          sub={"Showing " + YEAR}
+          click={() => open("Years", Years)}
+        />
       )}
       <p>
         Changes sync to your account for the selected date. Your day starts at
@@ -1265,8 +1354,8 @@ function Expense({ cat = "", trip = "", old }) {
           label="When"
           v={when}
           type="date"
-          min="2027-01-01"
-          max="2027-12-31"
+          min={START}
+          max={END}
           required
           set={D}
         />
@@ -2120,7 +2209,7 @@ function BudgetEditor({ group }) {
       />
       <small>
         Only edited amounts change. Utility overrides apply to this bill only.
-        Annual limits apply to 2027.
+        Annual limits apply to {YEAR}.
       </small>
       {cats.map((c) => (
         <label class="spread">
@@ -2139,7 +2228,7 @@ function BudgetEditor({ group }) {
   );
 }
 
-const dFrom = (j) => "2027-" + pad(j) + "-01";
+const dFrom = (j) => YEAR + "-" + pad(j) + "-01";
 function Rules() {
   const { s, commit, date } = use(),
     [a, A] = useS(s.prefs.salary),
@@ -2214,7 +2303,8 @@ function Opening() {
       }
     >
       <p>
-        What you hold on January 1, 2027, before any 2027 income or spending.
+        What you hold on January 1, {YEAR}, before any {YEAR} income or
+        spending.
       </p>
       <h3>In each account · NT$</h3>
       {s.accounts.map((a) =>
@@ -2226,7 +2316,7 @@ function Opening() {
       <Row title="Free to spend or assign" end={nt(free)} />
       <small>
         Savings and tithe are part of the balances above, not money on top of
-        them. Nothing here is counted as 2027 income.
+        them. Nothing here is counted as {YEAR} income.
       </small>
       {locked && (
         <p role="alert" class="warning">
@@ -2587,7 +2677,7 @@ function Giving() {
       <Row title="Planned on salary" end={mask(plan.tithe)} />
       {use().s.openTithe > 0 && (
         <Row
-          title="Carried over from 2026"
+          title={"Carried over from " + (YEAR - 1)}
           sub="Starting balance"
           end={mask(use().s.openTithe)}
         />
@@ -2796,7 +2886,7 @@ function Money() {
         <Circle
           icon={ChevronLeft}
           title="Previous month"
-          disabled={m.p === "2027-01"}
+          disabled={m.p === month(START)}
           onClick={() => changeMonth(-1)}
         />
         <b>
@@ -2806,13 +2896,13 @@ function Money() {
         <Circle
           icon={ChevronRight}
           title="Next month"
-          disabled={m.p === "2027-12"}
+          disabled={m.p === month(END)}
           onClick={() => changeMonth(1)}
         />
       </div>
       {early && (
         <p class="runin">
-          The 2027 budget starts on January 1. Until then Money shows January,
+          The {YEAR} budget starts on January 1. Until then Money shows January,
           and anything you record here counts toward it.
           <B onClick={() => open("Starting balances", Opening)}>
             Set starting balances
@@ -4177,7 +4267,7 @@ function Commitments() {
     // The last three days of a month, and the first week of the next one
     // while the month before is still open.
     closeNow = !closed && day >= START && dom >= last - 2,
-    prev = dom <= 7 && date.slice(0, 7) > "2027-01" ? shift(date, -dom) : "",
+    prev = dom <= 7 && date.slice(0, 7) > month(START) ? shift(date, -dom) : "",
     closePrev = prev && !s.closed[prev.slice(0, 7)] ? prev : "";
   const rows = !closed && (bills.length > 0 || due);
   if (!rows && !closeNow && !closePrev) return null;
@@ -4299,24 +4389,29 @@ function Focus({ k }) {
     </>
   );
 }
+// The day's passage. The plan has one for each day of an ordinary year, so
+// the last day of a leap year is left for catching up.
+const passage = (d) =>
+  guide.reading.days[ordinal(d) - 1] || "A day to catch up on any passage";
 function Reading() {
   let { s, date, toggle, val, edit } = use(),
-    n = ordinal(date);
+    n = ordinal(date),
+    all = guide.reading.days.length;
   let past = guide.reading.days
     .map((a, j) => j + 1)
     .filter(
       (x) =>
         x < n &&
-        !value(s, shift("2027-01-01", x - 1), "read") &&
+        !value(s, shift(START, x - 1), "read") &&
         !s.checks["passage" + x],
     );
   if (date < START)
     return (
       <>
-        <div class="kicker">Plan starts Jan 1, 2027</div>
+        <div class="kicker">Plan starts Jan 1, {YEAR}</div>
         <p>
-          Your 365-day reading plan begins on January 1. Until then, mark the
-          days you read.
+          Your {all}-day reading plan begins on January 1. Until then, mark
+          the days you read.
         </p>
         <Big onClick={() => toggle("read")}>
           {val("read") ? "Read today · Undo" : "Mark as read"}
@@ -4325,8 +4420,10 @@ function Reading() {
     );
   return (
     <>
-      <div class="kicker">Day {n} of 365</div>
-      <p>{guide.reading.days[n - 1]}</p>
+      <div class="kicker">
+        {n > all ? "Plan complete" : "Day " + n + " of " + all}
+      </div>
+      <p>{passage(date)}</p>
       <Big onClick={() => toggle("read")}>
         {val("read") ? "Read today · Undo" : "Mark as read"}
       </Big>
@@ -4551,7 +4648,7 @@ function DayPlan() {
       : k === "read"
         ? date < START
           ? "Reading plan starts Jan 1"
-          : guide.reading.days[ordinal(date) - 1]
+          : passage(date)
         : mins(k)
           ? weekSum(s, date, k) + " / " + mins(k) + " min this week"
           : k && !ess.includes(k) && habitOf(k)?.days
@@ -4714,7 +4811,7 @@ function Today() {
         : a?.k === "read"
           ? date < START
             ? "Reading plan starts Jan 1"
-            : guide.reading.days[ordinal(date) - 1]
+            : passage(date)
           : a?.detail;
   let yesterday = shift(date, -1);
   return (
@@ -5051,13 +5148,16 @@ function MapYear() {
           <h2>{plans("intention")[0].title}</h2>
           <small>
             {date < START
-              ? ordinal(END.slice(0, 2) + date.slice(2, 4) + "-12-31") -
+              ? daysInYear(YEAR - 1) -
                 ordinal(date) +
                 1 +
-                " days to 2027"
+                " days to " +
+                YEAR
               : "Day " +
                 ordinal(date) +
-                " of 365 · Quarter " +
+                " of " +
+                daysInYear() +
+                " · Quarter " +
                 Math.ceil(+date.slice(5, 7) / 3)}
           </small>
         </div>
@@ -5118,14 +5218,15 @@ function MapYear() {
                 stroke-width=".65"
                 stroke-linecap="round"
                 stroke-dasharray={
-                (date < START ? 0 : (116 * ordinal(date)) / 365) + " 116"
+                (date < START ? 0 : (116 * ordinal(date)) / daysInYear()) +
+                " 116"
               }
                 fill="none"
                 transform="rotate(-90 50 50)"
               />
             </svg>
             <div class="nucleus">
-              <span>2027</span>
+              <span>{YEAR}</span>
               <small>Focus map</small>
             </div>
             {points.map(([x, y], i) => {
@@ -5378,7 +5479,7 @@ function Goals() {
   let list = (
     <Box>
       <Heading
-        title="2027 goals"
+        title={YEAR + " goals"}
         label="Add goal"
         action={() => open("New goal", GoalForm)}
       />
@@ -5842,14 +5943,12 @@ function YearCalendar() {
       let d = new Date(+mon.slice(0, 4), +mon.slice(5) - 1 + n, 1, 12);
       M(month(iso(d)));
     },
-    here = holidays.filter(
-      ([from, to]) => month(from) === mon || month(to) === mon,
-    ),
-    list = view === "Month" ? here : holidays;
+    here = holidaysIn(mon + "-01", mon + "-31"),
+    list = view === "Month" ? here : holidaysIn(LEAD, END);
   return (
     <>
       <Box cls="calendar">
-        <Heading title={view === "Month" ? "Calendar" : "2027 in pixels"}>
+        <Heading title={view === "Month" ? "Calendar" : YEAR + " in pixels"}>
           <Chips v={view} set={V} opts={["Month", "Year"]} />
         </Heading>
         {view === "Month" ? (
@@ -5915,7 +6014,15 @@ function YearCalendar() {
           title={view === "Month" ? "Holidays this month" : "Public holidays"}
         />
         <small>Taiwan · including days off in lieu</small>
-        {!list.length && <p>No public holidays this month.</p>}
+        {!holidaysListed(YEAR) && (
+          <p>
+            The {YEAR} holiday calendar has not been added yet, so its days
+            off are not marked.
+          </p>
+        )}
+        {holidaysListed(YEAR) && !list.length && (
+          <p>No public holidays this month.</p>
+        )}
         {list.map(([from, to, name]) => (
           <Row
             cls={to < date ? "past" : ""}
@@ -5941,7 +6048,7 @@ function YearCalendar() {
 function Life() {
   let { s, sub, date, go } = use(),
     [scope, S] = useS("Week");
-  if (sub === "2027") return <MapYear />;
+  if (sub === "Year") return <MapYear />;
   if (sub === "Atlas") return <Atlas />;
   if (sub === "Calendar") return <YearCalendar />;
   let first = {
@@ -6481,7 +6588,7 @@ function GoalForm({ k }) {
           v={quarter}
           set={Q}
           maxlength="16"
-          placeholder="Q2, 2027…"
+          placeholder={"Q2, " + YEAR + "…"}
         />
       </div>
       <label>
@@ -6526,9 +6633,48 @@ function GoalForm({ k }) {
     </Form>
   );
 }
+// The account's years: the current one, and the finished ones kept to read.
+function Years() {
+  let { years, thisYear, viewing, lookAt } = use();
+  return (
+    <div class="planlist">
+      <p>
+        A finished year is kept as it ended. You can open it to read, but
+        nothing in it can be changed.
+      </p>
+      <Row
+        title={String(thisYear)}
+        sub="Current year"
+        end={<Mark on={!viewing} />}
+        click={() => lookAt(null)}
+      />
+      {years.map((y) => (
+        <Row
+          title={String(y)}
+          sub="Finished · read only"
+          end={<Mark on={viewing === y} />}
+          click={() => lookAt(y)}
+        />
+      ))}
+    </div>
+  );
+}
 function SettingsView() {
-  let { s, date, edit, commit, tell, open, go, status, keepMoney, setKeep } =
-      use(),
+  let {
+      s,
+      date,
+      edit,
+      commit,
+      tell,
+      open,
+      go,
+      status,
+      keepMoney,
+      setKeep,
+      years,
+      thisYear,
+      whole,
+    } = use(),
     p = s.prefs,
     [backup, setBackup] = useS(null),
     change = (k, v) => edit((x) => (x.prefs[k] = v));
@@ -6592,6 +6738,25 @@ function SettingsView() {
       )}
 
       <h4>Your plan</h4>
+      {years.length > 0 ? (
+        <Row
+          title="Years"
+          sub={
+            thisYear +
+            " is current · " +
+            howMany(years.length, "finished year") +
+            " to read"
+          }
+          end={String(YEAR)}
+          click={() => open("Years", Years)}
+        />
+      ) : (
+        <Row
+          title="Planning year"
+          sub="The year this plan, its budget and goals cover"
+          end={String(YEAR)}
+        />
+      )}
       <Row
         title="Habits & essentials"
         sub={
@@ -6673,7 +6838,8 @@ function SettingsView() {
               format: "almanac-unified-1",
               owner: workspace.owner,
               bundle,
-              state: s,
+              // The whole account, also while a finished year is on screen.
+              state: whole,
             }),
           )
         }
@@ -6702,14 +6868,25 @@ function SettingsView() {
                       "openSaved",
                       "openTithe",
                       "fx",
+                      // Older backups record neither the year nor past ones.
+                      "year",
+                      "past",
                       // A backup from before the plan was edited has none.
                       "plan",
                     ].includes(k),
                 )
               )
                 throw Error("Choose your unified Tessera backup.");
-              auditLedger(b.state);
-              calc(b.state, fy(date));
+              // Checked as the year the backup is of, which may not be the
+              // one on screen.
+              const was = YEAR;
+              try {
+                setYear(yearOf(b.state));
+                auditLedger(b.state);
+                calc(b.state, START);
+              } finally {
+                setYear(was);
+              }
               setBackup(b.state);
             } catch {
               setBackup(null);

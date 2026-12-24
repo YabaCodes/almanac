@@ -30,7 +30,7 @@ function Login({ client, problem, authenticated }) {
       <p>
         {authenticated
           ? "Your workspace"
-          : "Sign in with your Tessera account to open your 2027 plan."}
+          : "Sign in with your Tessera account to open your plan."}
       </p>
       {message && <p role="alert">{message}</p>}
       {authenticated ? (
@@ -106,7 +106,7 @@ export async function launch(root, explicit) {
         <Login
           authenticated
           client={client}
-          problem="This account does not have a 2027 workspace yet."
+          problem="This account does not have a workspace yet."
         />,
         root,
       );
