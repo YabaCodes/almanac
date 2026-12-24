@@ -1850,3 +1850,14 @@
   flex-shrink: 0;
   margin-top: 2px;
 }
+
+/* ---------- Scrolling to a card stops below the top bar ---------- */
+
+/* The bar is fixed over the page and is taller on a phone with a notch, so
+   anything scrolled into view keeps clear of it by the bar's own height. */
+#almanac27 {
+  --bar: calc(46px + env(safe-area-inset-top, 0px));
+}
+#almanac27 main :is(.box, .parentRow, section, h2, h3) {
+  scroll-margin-top: calc(var(--bar) + 10px);
+}

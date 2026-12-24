@@ -1890,8 +1890,13 @@ function Budget({ plan = false }) {
                 to(visible ? "" : g.id);
                 if (!visible)
                   requestAnimationFrame(() => {
+                    // Under the top bar, which is taller on a notched phone.
+                    const bar =
+                      document
+                        .querySelector("#almanac27 .controlbar")
+                        ?.getBoundingClientRect().bottom ?? 46;
                     if (
-                      el.getBoundingClientRect().top < 95 ||
+                      el.getBoundingClientRect().top < bar + 10 ||
                       el.getBoundingClientRect().bottom > innerHeight - 215
                     )
                       el.scrollIntoView({
@@ -4702,7 +4707,13 @@ function Today() {
             onClick={() =>
               document
                 .querySelector("#almanac27 .dayplan")
-                ?.scrollIntoView({ behavior: "smooth", block: "start" })
+                ?.scrollIntoView({
+                  behavior: matchMedia("(prefers-reduced-motion: reduce)")
+                    .matches
+                    ? "instant"
+                    : "smooth",
+                  block: "start",
+                })
             }
           >
             <Ring n={done} t={ess.length} />
