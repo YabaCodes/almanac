@@ -118,7 +118,6 @@ import {
   trained,
   value,
   weekSum,
-  essentials,
   currentBlock,
   stillOpen,
   lineOver,
@@ -144,24 +143,56 @@ import {
 import { PROJECT_CATEGORIES } from "./wealth/projects.js";
 import { INCOME_TYPES } from "./wealth/defaults.js";
 import { capPace } from "./wealth/pacing.js";
+import {
+  SCENES,
+  LINKS,
+  MEASURES,
+  PILLARS_MIN,
+  PILLARS_MAX,
+  planOf,
+  ownPlan,
+  applies,
+  living,
+  essentialOn,
+  essentialsOn,
+  minutes,
+  habitsIn,
+  routineOn,
+  addHabit,
+  changeHabit,
+  retireHabit,
+  restoreHabit,
+  saveBlock,
+  removeBlock,
+  savePillar,
+  removePillar,
+  saveGoal,
+  removeGoal,
+} from "./plan.js";
 import "./font.css";
 import "./base.css";
 import "./ui.css";
 import "./glass.css";
-let workspace, bundle, pillars, goals, guide, blocks;
+// `plan` is the plan in force for the state on screen: habits, rhythm,
+// pillars and goals. App sets it on every render, so the helpers below and
+// every component read the same one.
+let workspace, bundle, guide, plan;
 const plans = (k) => bundle.plans.filter((p) => p.kind === k);
+const habitOf = (k) => plan.habits.find((h) => h.id === k),
+  hname = (k) => habitOf(k)?.title || "Habit",
+  // Weekly minutes for a timed habit; zero for one that is ticked.
+  mins = (k) => (minutes(habitOf(k)) ? habitOf(k).target : 0),
+  goalOf = (key) => plan.goals.find((g) => String(g.key) === String(key)),
+  waterGoal = (s) => s.prefs.waterGoal || 2500,
+  litres = (ml) => ml / 1000 + " L";
 export function mount(connection, root) {
   workspace = connection;
   bundle = connection.blueprint;
 
-  pillars = plans("pillar");
-  goals = plans("progress");
   guide = plans("intention")[0].data.companion;
-  blocks = plans("rhythm").sort((a, b) =>
-    a.data.time.localeCompare(b.data.time),
-  );
-  if (!guide?.reading?.days?.length || pillars.length !== 6)
+  if (!guide?.reading?.days?.length || plans("pillar").length !== 6)
     throw Error("Plan unavailable");
+  plan = planOf(connection.first, bundle);
   auditLedger(connection.first);
   calc(connection.first, "2027-01-01");
   render(
@@ -185,21 +216,24 @@ const titles = ["Train", "Money", "Today", "Goals", "Life"],
     Goals: ["Focus", "Habits", "Projects"],
     Life: ["2027", "Atlas", "Calendar", "Reviews"],
   };
-const days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
-  habits = {
-    am: "Morning prayer",
-    read: "Read the Bible",
-    work: "Workout",
-    pm: "Evening prayer",
-    sleep: "Asleep before 10",
-    breakfast: "Cook breakfast",
-    sugar: "No added sugar",
-    meal: "Sunday meal prep",
-    german: "German",
-    study: "Career study",
-    build: "Build the app",
-  };
-const tracks = { german: 210, study: 180, build: 180 };
+const days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+// The days a habit or block applies to, in a few words.
+const daysLabel = (list, long) =>
+  !list
+    ? "Every day"
+    : list.join() === "1,2,3,4,5"
+      ? long
+        ? "Monday to Friday"
+        : "Weekdays"
+      : list.join() === "0,6"
+        ? "Weekends"
+        : list
+            .map((d) =>
+              long || list.length === 1
+                ? ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][d]
+                : days[d],
+            )
+            .join(", ");
 // Kept on the device, not in the account: whether amounts stay visible is a
 // choice about this screen, and a shared tablet should not inherit a phone's.
 const KEEP_MONEY = "tessera-keep-amounts";
@@ -275,7 +309,7 @@ function Art({ kind = "day", night = false }) {
 }
 // The water glass. Its level is a CSS variable, so it glides; each change
 // also sends the surface sloshing for a moment, then it lies still.
-function Cup({ water }) {
+function Cup({ water, goal = 2500 }) {
   let r = useRef(),
     seen = useRef(water);
   useEffect(() => {
@@ -293,7 +327,7 @@ function Cup({ water }) {
     <span
       ref={r}
       class="cup"
-      style={{ "--fill": Math.min(1, water / 2500) }}
+      style={{ "--fill": Math.min(1, water / goal) }}
       dangerouslySetInnerHTML={{ __html: glass }}
     />
   );
@@ -585,9 +619,10 @@ const ledgerSheets = new Set([
   datedSheets = new Set([Expense, Income, Move]),
   // Sheets that lead on to others. One opened from here returns here when
   // it is closed or saved, instead of dropping back to the page.
-  hubSheets = new Set([SettingsView, Trip]);
+  hubSheets = new Set([SettingsView, Trip, HabitList, RhythmList, PillarList]);
 function App({ first }) {
   let [s, setS] = useS(first),
+    _ = (plan = planOf(s, bundle)),
     latest = useRef(first),
     [date, dateTo] = useS(selectedDay),
     [tab, T] = useS("Today"),
@@ -983,7 +1018,7 @@ function Quick() {
             step +
             " ml · " +
             value(s, date, "water") / 1000 +
-            " of 2.5 L so far",
+            " of " + litres(waterGoal(s)) + " so far",
           () =>
             edit((x) => {
               (x.checks[date] ??= {}).water = value(x, date, "water") + step;
@@ -4186,36 +4221,8 @@ function Commitments() {
     </Box>
   );
 }
-const keyFor = {
-  "Morning prayer": "am",
-  "Morning movement": "work",
-  "Cook breakfast": "breakfast",
-  "Bible reading": "read",
-  "Wind down": "pm",
-  "Lights out": "sleep",
-  German: "german",
-  "Build the app": "build",
-  "Career study": "study",
-};
-const allowed = (d, k) =>
-  k === "work"
-    ? dayname(d) !== 1
-    : k === "breakfast"
-      ? [1, 2, 3, 4, 5].includes(dayname(d))
-      : k === "meal"
-        ? dayname(d) === 0
-        : true;
-function routine(s, d) {
-  return blocks
-    .filter((p) => !p.data.days || p.data.days.includes(dayname(d)))
-    .filter((p) => !s.exceptions[d] || !tracks[keyFor[p.title]])
-    .map((p) => ({
-      title: p.title,
-      k: keyFor[p.title],
-      time: p.data.time,
-      detail: p.data.note,
-    }));
-}
+const allowed = (d, k) => applies(habitOf(k), d),
+  routine = (s, d) => routineOn(plan, d, !!s.exceptions[d]);
 function FocusBar() {
   let { s, edit } = use(),
     a = s.timer,
@@ -4231,7 +4238,7 @@ function FocusBar() {
   return (
     <div class="rest spread">
       <div>
-        {habits[a.k]} · {Math.floor(used / 60)}:{pad(used % 60)}
+        {hname(a.k)} · {Math.floor(used / 60)}:{pad(used % 60)}
       </div>
       <Btn
         onClick={() =>
@@ -4261,11 +4268,11 @@ function FocusBar() {
 }
 function Focus({ k }) {
   let { s, date, commit } = use(),
-    [m, M] = useS(k === "german" ? 30 : 60);
+    [m, M] = useS(habitOf(k)?.session || 60);
   return (
     <>
       <p>
-        {weekSum(s, date, k)} / {tracks[k]} min this week
+        {weekSum(s, date, k)} / {mins(k)} min this week
       </p>
       {!s.timer && (
         <Big
@@ -4341,7 +4348,7 @@ function perform(env, k) {
     if (!trained(s, date)) begin(env, openDay(s, date), date);
     else env.go("Train");
   } else if (k === "read") open("Today’s reading", Reading);
-  else if (tracks[k]) open(habits[k], Focus, { k });
+  else if (mins(k)) open(hname(k), Focus, { k });
   else toggle(k);
 }
 function Task({ old, goal, template }) {
@@ -4526,15 +4533,15 @@ function DayPlan() {
   let env = use(),
     { s, date, clock, val, edit, toggle } = env,
     rows = routine(s, date),
-    ess = essentials(date),
+    ess = essentialsOn(plan, date),
     p = openDay(s, date),
     live = date === realday(),
     cur = live ? currentBlock(rows, hhmm(clock)) : -1,
     done = sum(ess, (k) => Number(!!val(k)));
   let extra = ess
     .filter((k) => !rows.some((r) => r.k === k))
-    .map((k) => ({ k, title: habits[k], time: "" }));
-  const note = (k, title, detail) =>
+    .map((k) => ({ k, title: hname(k), time: "" }));
+  const note = (k, detail, quiet) =>
     k === "work"
       ? trained(s, date)
         ? "Logged in Train"
@@ -4545,25 +4552,41 @@ function DayPlan() {
         ? date < START
           ? "Reading plan starts Jan 1"
           : guide.reading.days[ordinal(date) - 1]
-        : tracks[k]
-          ? weekSum(s, date, k) + " / " + tracks[k] + " min this week"
-          : k === "breakfast"
-            ? weekSum(s, date, k) + " of 5 weekdays"
-            : ["Work & commute"].includes(title)
+        : mins(k)
+          ? weekSum(s, date, k) + " / " + mins(k) + " min this week"
+          : k && !ess.includes(k) && habitOf(k)?.days
+            ? weekSum(s, date, k) +
+              " of " +
+              habitOf(k).days.length +
+              (habitOf(k).days.join() === "1,2,3,4,5" ? " weekdays" : " days")
+            : !k && !quiet
               ? detail
               : "";
   return (
     <Box cls="time dayplan">
       <Heading title="Your day">
-        <B onClick={() => edit((x) => (x.exceptions[date] = !s.exceptions[date]))}>
-          {s.exceptions[date] ? "Restore day" : "Busy day"}
-        </B>
+        <div class="pills">
+          <B
+            title="Edit your daily rhythm"
+            onClick={() => env.open("Daily rhythm", RhythmList)}
+          >
+            <Pencil size={16} />
+            Edit
+          </B>
+          <B
+            onClick={() =>
+              edit((x) => (x.exceptions[date] = !s.exceptions[date]))
+            }
+          >
+            {s.exceptions[date] ? "Restore day" : "Busy day"}
+          </B>
+        </div>
       </Heading>
       <small class="tally">
         {done} of {ess.length} essentials done
       </small>
       <div class="timeline">
-        {[...rows, ...extra].map(({ k, title, time, detail }, j) => {
+        {[...rows, ...extra].map(({ k, title, time, detail, quiet }, j) => {
           let on = k ? val(k) > 0 : false,
             core = ess.includes(k),
             // The workout and the reading open their own screen, so their
@@ -4572,7 +4595,7 @@ function DayPlan() {
               (k === "work" && p && !s.exceptions[date] && !trained(s, date)) ||
               k === "read",
             locked = k === "work" && trained(s, date),
-            sub = note(k, title, detail),
+            sub = note(k, detail, quiet),
             text = (
               <span class="what">
                 <b>{title}</b>
@@ -4615,12 +4638,12 @@ function DayPlan() {
               ) : (
                 <Btn
                   cls="act wide"
-                  aria-pressed={tracks[k] ? undefined : on}
+                  aria-pressed={mins(k) ? undefined : on}
                   disabled={locked}
                   onClick={() => perform(env, k)}
                 >
                   {text}
-                  {tracks[k] ? (
+                  {mins(k) ? (
                     <span class="mins">
                       {val(k) ? val(k) + " min" : "Log"}
                     </span>
@@ -4655,7 +4678,7 @@ function Today() {
     p = openDay(s, date),
     water = val("water"),
     m = calc(s, fy(date)),
-    ess = essentials(date),
+    ess = essentialsOn(plan, date),
     done = sum(ess, (k) => Number(!!val(k))),
     a = routine(s, date).find(
       (a) =>
@@ -4664,7 +4687,15 @@ function Today() {
         (+a.time.slice(0, 2) >= late - 1 || late <= 6) &&
         !(h >= 9 && h < 18 && day > 0 && day < 6 && +a.time.slice(0, 2) < 18),
     ),
-    n = weekSum(s, date, "sugar"),
+    // Supporting habits for the day. One with a block of its own is ticked in
+    // the day's list, so it is not repeated here.
+    supporting = plan.habits.filter(
+      (x) =>
+        !minutes(x) &&
+        applies(x, date) &&
+        !essentialOn(x, date) &&
+        (x.target || !routine(s, date).some((r) => r.k === x.id)),
+    ),
     // Essentials whose time went by unticked stay on show under "Up next".
     missed =
       date === realday()
@@ -4741,7 +4772,7 @@ function Today() {
                         ? "Start workout"
                         : a.k === "read"
                           ? "Read"
-                          : tracks[a.k]
+                          : mins(a.k)
                             ? "Focus"
                             : "Mark done"}
                       <ArrowRight size={15} />
@@ -4756,7 +4787,7 @@ function Today() {
                     {missed.map((k) => (
                       <B onClick={() => perform(env, k)}>
                         <Mark on={false} />
-                        {habits[k]}
+                        {hname(k)}
                       </B>
                     ))}
                   </div>
@@ -4771,13 +4802,13 @@ function Today() {
                 Hydration
               </div>
               <div class="level">
-                <Cup water={water} />
+                <Cup water={water} goal={waterGoal(s)} />
                 <div>
                   <strong>
                     {water / 1000}
                     <em> L</em>
                   </strong>
-                  <small>of 2.5 L</small>
+                  <small>of {litres(waterGoal(s))}</small>
                 </div>
               </div>
               <div class="steps">
@@ -4845,52 +4876,61 @@ function Today() {
               label="Week"
               action={() => go("Goals", "Habits")}
             />
-            {allowed(date, "breakfast") &&
-              !routine(s, date).some((r) => r.k === "breakfast") && (
-                <Row
-                  icon={CookingPot}
-                  title="Cook breakfast"
-                  sub="Weekdays"
-                  click={() => toggle("breakfast")}
-                  end={<Mark on={val("breakfast")} />}
-                />
-              )}
-            <Row
-              title="No added sugar"
-              icon={Leaf}
-              sub={n + " of 5 days · 4 minimum"}
-              click={() => toggle("sugar")}
-              end={<Mark on={val("sugar")} />}
-            />
-            <div class="dots">
-              {Array.from({ length: 7 }, (_, j) => shift(monday(date), j)).map(
-                (d) => (
-                  <Btn
-                    disabled={d > date || !inRange(d)}
-                    title={"No sugar · " + d}
-                    cls={value(s, d, "sugar") ? "met" : ""}
-                    onClick={() => toggle("sugar", d)}
-                  >
-                    {days[dayname(d)][0]}
-                    <i>{+d.slice(8)}</i>
-                  </Btn>
-                ),
-              )}
-            </div>
-            {day === 0 && (
-              <Row
-                title="Sunday meal prep"
-                sub={s.tasks.find((t) => t.meal)?.title}
-                icon={CookingPot}
-                click={() => toggle("meal")}
-                end={<Mark on={val("meal")} />}
-              />
+            {supporting.length === 0 && (
+              <p class="quiet">
+                Nothing extra today. Habits with a time of their own are in
+                Your day.
+              </p>
             )}
+            {supporting.map((h) => (
+                <>
+                  <Row
+                    key={h.id}
+                    title={h.title}
+                    icon={
+                      { breakfast: CookingPot, meal: CookingPot }[h.id] || Leaf
+                    }
+                    sub={
+                      h.id === "meal"
+                        ? s.tasks.find((t) => t.meal)?.title
+                        : h.target
+                          ? weekSum(s, date, h.id) +
+                            " of " +
+                            h.target +
+                            " days" +
+                            (h.floor ? " · " + h.floor + " minimum" : "")
+                          : h.days
+                            ? daysLabel(h.days)
+                            : ""
+                    }
+                    click={() => toggle(h.id)}
+                    end={<Mark on={val(h.id)} />}
+                  />
+                  {h.target && !h.days && (
+                    <div class="dots">
+                      {Array.from({ length: 7 }, (_, j) =>
+                        shift(monday(date), j),
+                      ).map((d) => (
+                        <Btn
+                          disabled={d > date || !inRange(d) || !living(h, d)}
+                          title={h.title + " · " + d}
+                          cls={value(s, d, h.id) ? "met" : ""}
+                          onClick={() => toggle(h.id, d)}
+                        >
+                          {days[dayname(d)][0]}
+                          <i>{+d.slice(8)}</i>
+                        </Btn>
+                      ))}
+                    </div>
+                  )}
+                </>
+            ))}
             {h < 12 &&
               inRange(yesterday) &&
+              applies(habitOf("sleep"), yesterday) &&
               s.checks[yesterday]?.sleep === undefined && (
                 <div class="spread ask">
-                  <b>Asleep before 10 last night?</b>
+                  <b>{hname("sleep")} last night?</b>
                   <div class="pills">
                     <B onClick={() => setVal("sleep", 1, yesterday)}>Yes</B>
                     <B onClick={() => setVal("sleep", 0, yesterday)}>No</B>
@@ -4909,39 +4949,53 @@ function Today() {
   );
 }
 
-const picons = [Sunrise, Wallet, HeartPulse, GraduationCap, Users, Globe],
-  shorts = ["Faith", "Finance", "Health", "Career", "Family", "Travel"];
-const linked = [[0], [], [1], [2, 3, 4, 5, 6], [8, 9], [7]],
-  arts = ["faith", "wealth", "health", "career", "family", "travel"];
+// Each scene brings its icon and its colour on the focus map.
+const sceneIcon = {
+    faith: Sunrise,
+    wealth: Wallet,
+    health: HeartPulse,
+    career: GraduationCap,
+    family: Users,
+    travel: Globe,
+  },
+  sceneHue = {
+    faith: "#ffe1ae",
+    wealth: "#cbebbc",
+    health: "#9cdbdd",
+    career: "#d1c9ef",
+    family: "#f0b5a6",
+    travel: "#a9cdee",
+  },
+  linkLabel = Object.fromEntries(LINKS);
 function Pillar({ j }) {
-  let { s, edit, open, go, date } = use(),
-    p = pillars[j],
-    I = picons[j];
+  let { s, edit, open, go } = use(),
+    p = plan.pillars[j],
+    I = sceneIcon[p.art] || Sunrise;
   const visit = () => {
-    if (j === 1) go("Money", "Wealth");
-    else if (j === 5) go("Life", "Atlas");
-    else if (j === 2) go("Train", "Progress");
-    else if (j === 0) open("Today’s reading", Reading);
+    if (p.link === "money") go("Money", "Wealth");
+    else if (p.link === "atlas") go("Life", "Atlas");
+    else if (p.link === "train") go("Train", "Progress");
+    else if (p.link === "reading") open("Today’s reading", Reading);
     else go("Goals", "Projects");
   };
-  let count = sum(p.data.milestones, (m) => +(s.milestones[m.id] ?? m.done));
+  let count = sum(p.milestones, (m) => +(s.milestones[m.id] ?? m.done));
   return (
     <Box cls="selectedpillar">
       <div class="pillarart">
-        <Art kind={arts[j]} />
+        <Art kind={p.art} />
       </div>
       <div class="inset">
         <div class="kicker">
           <I size={17} />
-          Pillar {j + 1} of 6
+          Pillar {j + 1} of {plan.pillars.length}
         </div>
         <h2>{p.title}</h2>
-        <p>{p.data.subtitle}</p>
+        <p>{p.subtitle}</p>
         <small>
-          {count} of {p.data.milestones.length} milestones
+          {count} of {p.milestones.length} milestones
         </small>
-        <Meter v={count} t={p.data.milestones.length} />
-        {p.data.milestones.map((m) => (
+        <Meter v={count} t={p.milestones.length} />
+        {p.milestones.map((m) => (
           <Row
             title={m.title}
             end={<Mark on={s.milestones[m.id] ?? m.done} />}
@@ -4953,34 +5007,42 @@ function Pillar({ j }) {
           />
         ))}
         <Big onClick={visit}>
-          {
-            [
-              "Daily reading",
-              "Savings & forecast",
-              "Training progress",
-              "Career goals",
-              "Family plans",
-              "Open Atlas",
-            ][j]
-          }{" "}
+          {p.cta ||
+            (p.link === "goals"
+              ? p.short + " goals"
+              : p.link === "atlas"
+                ? "Open Atlas"
+                : linkLabel[p.link])}{" "}
           <ArrowRight size={16} />
         </Big>
-        {linked[j].map((k) => (
-          <Row
-            title={goals[k].title}
-            click={() => open(goals[k].title, GoalDetail, { j: k })}
-          />
-        ))}
+        {plan.goals
+          .filter((g) => g.pillar === p.id)
+          .map((g) => (
+            <Row
+              title={g.title}
+              click={() => open(g.title, GoalDetail, { k: g.key })}
+            />
+          ))}
+        <B
+          cls="wide"
+          onClick={() => open("Edit pillar", PillarForm, { pid: p.id })}
+        >
+          <Pencil size={16} />
+          Edit this pillar
+        </B>
       </div>
     </Box>
   );
 }
 function MapYear() {
-  let { date, go } = use(),
-    [j, J] = useS(0);
-  let points = pillars.map((p, i) => [
-    50 + 34 * Math.sin((i * Math.PI) / 3),
-    50 - 34 * Math.cos((i * Math.PI) / 3),
+  let { date, go, open } = use(),
+    [at, J] = useS(0),
+    count = plan.pillars.length,
+    // A pillar removed while it was selected leaves the last one in view.
+    j = Math.min(at, count - 1);
+  let points = plan.pillars.map((p, i) => [
+    50 + 34 * Math.sin((i * 2 * Math.PI) / count),
+    50 - 34 * Math.cos((i * 2 * Math.PI) / count),
   ]);
   return (
     <>
@@ -4999,6 +5061,10 @@ function MapYear() {
                 Math.ceil(+date.slice(5, 7) / 3)}
           </small>
         </div>
+        <B onClick={() => open("Pillars", PillarList)}>
+          <Pencil size={16} />
+          Pillars
+        </B>
       </div>
       <div class="cosmos">
         <section class="universe">
@@ -5063,36 +5129,29 @@ function MapYear() {
               <small>Focus map</small>
             </div>
             {points.map(([x, y], i) => {
-              let I = picons[i];
+              let I = sceneIcon[plan.pillars[i].art] || Sunrise;
               return (
                 <Btn
                   cls="orb"
-                  title={pillars[i].title}
+                  title={plan.pillars[i].title}
                   aria-pressed={j === i}
                   style={{
                     left: x + "%",
                     top: y + "%",
-                    "--hue": [
-                      "#ffe1ae",
-                      "#cbebbc",
-                      "#9cdbdd",
-                      "#d1c9ef",
-                      "#f0b5a6",
-                      "#a9cdee",
-                    ][i],
+                    "--hue": sceneHue[plan.pillars[i].art],
                   }}
                   onClick={() => J(i)}
                 >
                   <span>
                     <I size={22} />
                   </span>
-                  <b>{shorts[i]}</b>
+                  <b>{plan.pillars[i].short}</b>
                 </Btn>
               );
             })}
           </div>
         </section>
-        <Pillar j={j} key={j} />
+        <Pillar j={j} key={plan.pillars[j].id} />
       </div>
       <Box>
         <Heading
@@ -5112,58 +5171,84 @@ function MapYear() {
     </>
   );
 }
-// The habit whose logged minutes feed each goal, where there is one.
-const goalTrack = [null, null, "german", "study", "study", "build"];
-function GoalDetail({ j }) {
+// How far a goal has come, in a few words, by the way it is measured.
+function goalStatus(s, g) {
+  return g.kind === "training"
+    ? s.sessions.filter((t) => t.date >= START).length + " sessions"
+    : g.kind === "reading"
+      ? sum(Object.entries(s.checks), ([d, x]) => +(d >= START && !!x.read)) +
+        " days read"
+      : g.kind === "aspiration"
+        ? "Ongoing aspiration"
+        : g.kind === "countries"
+          ? Math.min(3, visitedCount(s)) + " of 3 visited"
+          : goalLine(goalProgress(s, g, g.habit), s.goals[g.key] || 0);
+}
+function GoalDetail({ k }) {
   let { s, date, edit, open } = use(),
-    g = goals[j],
-    track = goalTrack[j],
-    made = goalProgress(s, g, track),
-    focus = s.focus.includes(j);
+    g = goalOf(k);
+  if (!g) return <p>This goal is no longer in your plan.</p>;
+  let track = applies(habitOf(g.habit), date) ? g.habit : null,
+    made = goalProgress(s, g, g.habit),
+    focus = s.focus.some((f) => String(f) === String(g.key));
   return (
     <>
-      <p>{g.data.note}</p>
-      {j === 0 ? (
+      <p>{g.note}</p>
+      {g.kind === "reading" ? (
         <Reading />
-      ) : j === 1 ? (
+      ) : g.kind === "training" ? (
         <>
           <p>
             {s.sessions.filter((t) => t.date >= START).length} sessions logged
           </p>
-          <Row
-            title="Cook breakfast"
-            sub="Monday to Friday"
-            end={weekSum(s, date, "breakfast") + " / 5"}
-          />
-          <Row
-            title="No added sugar"
-            sub="4 days minimum"
-            end={weekSum(s, date, "sugar") + " / 5"}
-          />
-          <Row
-            title="Meal prep"
-            sub="Sunday"
-            end={<Mark on={weekSum(s, date, "meal") > 0} />}
-          />
+          {["breakfast", "sugar", "meal"]
+            .map(habitOf)
+            .filter((h) => h && living(h, date))
+            .map((h) => (
+              <Row
+                title={
+                  // The day is said once, in the line beneath.
+                  h.days?.length === 1
+                    ? h.title
+                        .replace(new RegExp("^" + dayNames[h.days[0]] + " ", "i"), "")
+                        .replace(/^./, (c) => c.toUpperCase())
+                    : h.title
+                }
+                sub={
+                  h.floor
+                    ? h.floor + " days minimum"
+                    : h.days
+                      ? daysLabel(h.days, true)
+                      : ""
+                }
+                end={
+                  h.target || h.days?.length > 1 ? (
+                    weekSum(s, date, h.id) +
+                    " / " +
+                    (h.target || h.days.length)
+                  ) : (
+                    <Mark on={weekSum(s, date, h.id) > 0} />
+                  )
+                }
+              />
+            ))}
         </>
-      ) : j === 7 ? (
-        <p>
-          {Math.min(3, visitedCount(s))} of 3 visited
-        </p>
+      ) : g.kind === "countries" ? (
+        <p>{Math.min(3, visitedCount(s))} of 3 visited</p>
       ) : (
-        j !== 4 &&
+        g.kind !== "aspiration" &&
         (made.hand ? (
           <>
             <label>
-              Progress · {s.goals[j] || 0}%
+              Progress · {s.goals[g.key] || 0}%
               <input
                 type="range"
                 min="0"
                 max="100"
-                value={s.goals[j] || 0}
+                value={s.goals[g.key] || 0}
                 onChange={(e) => {
                   let v = +e.target.value;
-                  edit((x) => (x.goals[j] = v));
+                  edit((x) => (x.goals[g.key] = v));
                 }}
               />
             </label>
@@ -5181,8 +5266,8 @@ function GoalDetail({ j }) {
         ))
       )}
       {track && (
-        <Big onClick={() => open(habits[track], Focus, { k: track })}>
-          Log {habits[track]}
+        <Big onClick={() => open(hname(track), Focus, { k: track })}>
+          Log {hname(track)}
         </Big>
       )}
       <Row
@@ -5192,9 +5277,17 @@ function GoalDetail({ j }) {
           edit((x) => {
             if (!focus && s.focus.length >= 3)
               throw Error("Remove one of your three highlights first.");
-            x.focus = focus ? x.focus.filter((a) => a !== j) : [...x.focus, j];
+            x.focus = focus
+              ? x.focus.filter((a) => String(a) !== String(g.key))
+              : [...x.focus, g.key];
           })
         }
+      />
+      <Row
+        title="Edit this goal"
+        sub="Name, pillar and how it is measured"
+        icon={Pencil}
+        click={() => open("Edit goal", GoalForm, { k: g.key })}
       />
       <Tasks goal={g.id} />
     </>
@@ -5202,7 +5295,8 @@ function GoalDetail({ j }) {
 }
 function HabitGrid() {
   let { s, date, toggle, open } = use(),
-    [d, D] = useS(monday(date));
+    [d, D] = useS(monday(date)),
+    week = Array.from({ length: 7 }, (_, i) => shift(d, i));
   return (
     <Box>
       <div class="spread">
@@ -5230,21 +5324,21 @@ function HabitGrid() {
             <b>{+shift(d, i).slice(8)}</b>
           </small>
         ))}
-        {Object.keys(habits)
-          .filter((k) => !tracks[k])
-          .map((k) => (
+        {habitsIn(plan, week)
+          .filter((h) => !minutes(h))
+          .map((h) => (
             <>
-              <b>{habits[k]}</b>
-              {Array.from({ length: 7 }, (_, i) => shift(d, i)).map((day) =>
-                !allowed(day, k) || !inRange(day) ? (
+              <b>{h.title}</b>
+              {week.map((day) =>
+                !applies(h, day) || !inRange(day) ? (
                   <span>–</span>
                 ) : (
                   <Btn
-                    disabled={k === "work" && trained(s, day)}
-                    title={habits[k] + " " + day}
-                    onClick={() => toggle(k, day)}
+                    disabled={h.id === "work" && trained(s, day)}
+                    title={h.title + " " + day}
+                    onClick={() => toggle(h.id, day)}
                   >
-                    <Mark on={value(s, day, k)} />
+                    <Mark on={value(s, day, h.id)} />
                   </Btn>
                 ),
               )}
@@ -5254,6 +5348,10 @@ function HabitGrid() {
       <small>
         Tap a circle to update that day. A logged workout is managed in Train.
       </small>
+      <B cls="wide" onClick={() => open("Habits", HabitList)}>
+        <Pencil size={16} />
+        Edit habits
+      </B>
     </Box>
   );
 }
@@ -5262,35 +5360,39 @@ function Goals() {
   let study = (
     <Box>
       <Heading title="Learning this week" />
-      {Object.entries(tracks).map(([k, m]) => (
-        <>
-          <Row
-            icon={BookOpen}
-            title={habits[k]}
-            sub={weekSum(s, date, k) + " / " + m + " minutes"}
-            click={() => open(habits[k], Focus, { k })}
-          />
-          <Meter v={weekSum(s, date, k)} t={m} />
-        </>
-      ))}
+      {plan.habits
+        .filter((h) => minutes(h) && living(h, date))
+        .map((h) => (
+          <>
+            <Row
+              icon={BookOpen}
+              title={h.title}
+              sub={weekSum(s, date, h.id) + " / " + h.target + " minutes"}
+              click={() => open(h.title, Focus, { k: h.id })}
+            />
+            <Meter v={weekSum(s, date, h.id)} t={h.target} />
+          </>
+        ))}
     </Box>
   );
   let list = (
     <Box>
-      <Heading title="2027 goals" />
-      {goals.map((g, j) => (
+      <Heading
+        title="2027 goals"
+        label="Add goal"
+        action={() => open("New goal", GoalForm)}
+      />
+      {plan.goals.map((g) => (
         <Row
           title={g.title}
-          sub={
-            g.data.area +
-            " · " +
-            (j === 4 ? "Aspiration" : g.data.quarter) +
-            ([0, 1, 4, 7].includes(j)
-              ? ""
-              : " · " +
-                goalLine(goalProgress(s, g, goalTrack[j]), s.goals[j] || 0))
-          }
-          click={() => open(g.title, GoalDetail, { j })}
+          sub={[
+            g.area,
+            g.kind === "aspiration" ? "Aspiration" : g.quarter,
+            g.kind === "progress" ? goalStatus(s, g) : "",
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+          click={() => open(g.title, GoalDetail, { k: g.key })}
         />
       ))}
       <Row
@@ -5317,41 +5419,32 @@ function Goals() {
         action={() => go("Goals", "Projects")}
       />
       <div class="cards">
-        {s.focus.map((j) => (
-          <Btn
-            cls="story"
-            onClick={() => open(goals[j].title, GoalDetail, { j })}
-          >
-            <div class="art">
-              <Art
-                kind={["day", "peak", "pages", "steps", "city", "blue"][j % 6]}
-              />
-            </div>
-            <div class="legendary">
-              <div class="kicker">{goals[j].data.area}</div>
-              <h3>{goals[j].title}</h3>
-              <small>
-                {j === 1
-                  ? s.sessions.filter((t) => t.date >= START).length +
-                    " sessions"
-                  : j === 0
-                    ? sum(
-                        Object.entries(s.checks),
-                        ([d, x]) => +(d >= START && !!x.read),
-                      ) +
-                      " days read"
-                    : j === 4
-                      ? "Ongoing aspiration"
-                      : j === 7
-                        ? Math.min(3, visitedCount(s)) + " of 3 visited"
-                        : goalLine(
-                            goalProgress(s, goals[j], goalTrack[j]),
-                            s.goals[j] || 0,
-                          )}
-              </small>
-            </div>
-          </Btn>
-        ))}
+        {s.focus
+          .map(goalOf)
+          .filter(Boolean)
+          .map((g) => (
+            <Btn
+              cls="story"
+              onClick={() => open(g.title, GoalDetail, { k: g.key })}
+            >
+              <div class="art">
+                <Art
+                  kind={
+                    ["day", "peak", "pages", "steps", "city", "blue"][
+                      (typeof g.key === "number"
+                        ? g.key
+                        : plan.goals.indexOf(g)) % 6
+                    ]
+                  }
+                />
+              </div>
+              <div class="legendary">
+                <div class="kicker">{g.area}</div>
+                <h3>{g.title}</h3>
+                <small>{goalStatus(s, g)}</small>
+              </div>
+            </Btn>
+          ))}
       </div>
       {study}
     </>
@@ -5714,8 +5807,8 @@ function YearCalendar() {
       // the day's essentials.
       (holiday(d) ? "rgba(200,72,63," : "rgba(68,158,131,") +
       (0.1 +
-        (0.89 * sum(essentials(d), (k) => +!!value(s, d, k))) /
-          essentials(d).length) +
+        (0.89 * sum(essentialsOn(plan, d), (k) => +!!value(s, d, k))) /
+          (essentialsOn(plan, d).length || 1)) +
       ")",
     due = (d) => s.tasks.some((t) => !t.done && t.date === d),
     cell = (d, big) => (
@@ -5871,21 +5964,29 @@ function Life() {
         <p>
           {stamp(period[0])} – {stamp(date)}
         </p>
-        {Object.keys(habits).map((k) => {
+        {habitsIn(plan, period).map((h) => {
           // Each count is shown against what the period asked for: the days
-          // the habit applies to, or the weekly minutes scaled to its length.
-          const n = sum(period, (d) => +value(s, d, k)),
-            of = tracks[k]
-              ? Math.round((tracks[k] * period.length) / 7)
-              : k === "sugar"
-                ? Math.round((5 * period.length) / 7)
-                : period.filter((d) => allowed(d, k)).length;
+          // the habit applies to, or its weekly target scaled to the days it
+          // was part of the plan.
+          const k = h.id,
+            n = sum(period, (d) => +value(s, d, k)),
+            lived = period.filter((d) => living(h, d)).length,
+            of = h.target
+              ? Math.round((h.target * lived) / 7)
+              : period.filter((d) => applies(h, d)).length;
           return (
             <>
               <Row
-                title={habits[k]}
-                sub={k === "sugar" ? "Target 5 days a week · 4 minimum" : ""}
-                end={n + " of " + of + (tracks[k] ? " min" : of === 1 ? " day" : " days")}
+                title={h.title}
+                sub={
+                  h.target && !minutes(h)
+                    ? "Target " +
+                      h.target +
+                      " days a week" +
+                      (h.floor ? " · " + h.floor + " minimum" : "")
+                    : ""
+                }
+                end={n + " of " + of + (minutes(h) ? " min" : of === 1 ? " day" : " days")}
               />
               <Meter v={n} t={of || 1} />
             </>
@@ -5919,8 +6020,515 @@ function Life() {
 
 // Preferences, in the order they are reached for: who is signed in, how the
 // app looks, the daily settings, money set-up, backups, and the version.
+// ---- The plan's editors: habits, the daily rhythm, pillars and goals ----
+
+const everyDay = [0, 1, 2, 3, 4, 5, 6],
+  dayNames = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+// Weekdays to switch on and off, Monday first.
+function DayPick({ v, set }) {
+  return (
+    <div class="chips daypick" role="group" aria-label="Days">
+      {[1, 2, 3, 4, 5, 6, 0].map((d) => {
+        const on = v.includes(d);
+        return (
+          <Btn
+            aria-pressed={on}
+            title={dayNames[d]}
+            cls={on ? "solid" : ""}
+            onClick={() => set(on ? v.filter((x) => x !== d) : [...v, d])}
+          >
+            {days[d].slice(0, 2)}
+          </Btn>
+        );
+      })}
+    </div>
+  );
+}
+const howMany = (n, word) => n + " " + word + (n === 1 ? "" : "s"),
+  habitLine = (h) =>
+  [
+    // A weekly target with no set days says it all on its own.
+    h.days || !h.target || minutes(h) ? daysLabel(h.days) : "",
+    minutes(h)
+      ? h.target + " min a week"
+      : h.target
+        ? h.target + " days a week"
+        : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+function HabitList() {
+  let { open, edit } = use(),
+    today = realday(),
+    active = plan.habits.filter((h) => !h.until),
+    groups = [
+      ["Essentials", active.filter((h) => h.essential)],
+      ["Supporting", active.filter((h) => !h.essential && !minutes(h))],
+      ["Timed", active.filter(minutes)],
+    ];
+  return (
+    <div class="planlist">
+      <p>
+        Essentials make up each day’s score. A change applies from today, and
+        earlier days keep the rules they had.
+      </p>
+      {groups.map(
+        ([name, list]) =>
+          list.length > 0 && (
+            <>
+              <h4>{name}</h4>
+              {list.map((h) => (
+                <Row
+                  title={h.title}
+                  sub={habitLine(h)}
+                  click={() => open("Edit habit", HabitForm, { hid: h.id })}
+                />
+              ))}
+            </>
+          ),
+      )}
+      <B add cls="wide" onClick={() => open("New habit", HabitForm)}>
+        Add a habit
+      </B>
+      {plan.habits.some((h) => h.until) && (
+        <>
+          <h4>Retired</h4>
+          {plan.habits
+            .filter((h) => h.until)
+            .map((h) => (
+              <Row
+                title={h.title}
+                sub={"Retired " + stamp(h.until) + " · history kept"}
+                end={
+                  <B
+                    onClick={() =>
+                      edit(
+                        (x) => restoreHabit(ownPlan(x, bundle), h.id, today),
+                        "Habit restored",
+                      )
+                    }
+                  >
+                    Restore
+                  </B>
+                }
+              />
+            ))}
+        </>
+      )}
+    </div>
+  );
+}
+function HabitForm({ hid }) {
+  let { commit } = use(),
+    today = realday(),
+    old = habitOf(hid),
+    [title, T] = useS(old?.title || ""),
+    [kind, K] = useS(old?.kind || "check"),
+    [essential, E] = useS(!!old?.essential),
+    [on, D] = useS(old?.days || everyDay),
+    [target, G] = useS(old?.target ?? "");
+  const own = {
+    work: "Ticked for you when you log a workout in Train.",
+    read: "Opens your reading plan.",
+    sleep: "Asked the next morning.",
+    meal: "Shows this week’s meal-prep task.",
+  }[hid];
+  return (
+    <Form
+      submit={() =>
+        commit(
+          (x) => {
+            const f = { title, kind, essential, days: on, target },
+              pl = ownPlan(x, bundle);
+            if (old) changeHabit(pl, hid, f, today);
+            else addHabit(pl, f, today);
+          },
+          old ? "Habit saved" : "Habit added",
+        )
+      }
+    >
+      <Field label="Name" v={title} set={T} maxlength="40" required />
+      {!old && (
+        <>
+          <small>How you record it</small>
+          <Chips
+            v={kind}
+            set={K}
+            opts={[
+              ["check", "Tick it off"],
+              ["minutes", "Log minutes"],
+            ]}
+          />
+        </>
+      )}
+      {own && <small class="hint">{own}</small>}
+      <small>Days it applies</small>
+      <DayPick v={on} set={D} />
+      {kind === "minutes" ? (
+        <Amount
+          label="Minutes to aim for each week"
+          v={target}
+          set={G}
+          max="10080"
+        />
+      ) : (
+        <>
+          <Field
+            label="Days a week to aim for · optional"
+            type="number"
+            inputmode="numeric"
+            min="1"
+            max="7"
+            v={target}
+            set={G}
+          />
+          <Row
+            title="Essential"
+            sub="Counts toward the day’s score"
+            click={() => E(!essential)}
+            end={<Mark on={essential} />}
+          />
+        </>
+      )}
+      {old && !old.until && (
+        <Sure
+          label="Retire habit"
+          yes="Retire"
+          ask={
+            "Retire “" +
+            old.title +
+            "”? It leaves today and the days ahead. What you already recorded stays in your history."
+          }
+          act={() =>
+            commit(
+              (x) => retireHabit(x, ownPlan(x, bundle), hid, today),
+              (next) =>
+                planOf(next, bundle).habits.some((h) => h.id === hid)
+                  ? "Habit retired"
+                  : "Habit removed",
+            )
+          }
+        />
+      )}
+    </Form>
+  );
+}
+function RhythmList() {
+  let { open } = use();
+  return (
+    <div class="planlist">
+      <p>
+        The blocks of your day, in order. A block linked to a habit can be
+        ticked from Today.
+      </p>
+      {plan.rhythm.map((b) => (
+        <Row
+          lead={<span class="clock">{b.time}</span>}
+          title={b.title}
+          sub={[daysLabel(b.days), b.habit && habitOf(b.habit) && !habitOf(b.habit).until ? "Ticks " + hname(b.habit) : ""]
+            .filter(Boolean)
+            .join(" · ")}
+          click={() => open("Edit block", BlockForm, { bid: b.id })}
+        />
+      ))}
+      <B add cls="wide" onClick={() => open("New block", BlockForm)}>
+        Add a block
+      </B>
+    </div>
+  );
+}
+function BlockForm({ bid }) {
+  let { commit } = use(),
+    old = plan.rhythm.find((b) => b.id === bid),
+    [title, T] = useS(old?.title || ""),
+    [time, C] = useS(old?.time || "07:00"),
+    [on, D] = useS(old?.days || everyDay),
+    [habit, H] = useS(old?.habit || ""),
+    [note, N] = useS(old?.note || "");
+  return (
+    <Form
+      submit={() =>
+        commit(
+          (x) =>
+            saveBlock(ownPlan(x, bundle), {
+              id: bid,
+              title,
+              time,
+              days: on,
+              habit,
+              note,
+            }),
+          old ? "Block saved" : "Block added",
+        )
+      }
+    >
+      <div class="formpair">
+        <Field label="Name" v={title} set={T} maxlength="40" required />
+        <Field label="Starts" type="time" v={time} set={C} required />
+      </div>
+      <small>Days it applies</small>
+      <DayPick v={on} set={D} />
+      <label>
+        Habit it ticks
+        <select value={habit} onChange={(e) => H(e.target.value)}>
+          <option value="">None · just a time in the day</option>
+          {plan.habits
+            .filter((h) => !h.until)
+            .map((h) => (
+              <option value={h.id}>{h.title}</option>
+            ))}
+        </select>
+      </label>
+      <label>
+        Note · optional
+        <textarea
+          maxlength="140"
+          value={note}
+          onInput={(e) => N(e.target.value)}
+        />
+      </label>
+      {old && (
+        <Sure
+          label="Remove block"
+          ask={"Remove “" + old.title + "” from your day?"}
+          act={() =>
+            commit(
+              (x) => removeBlock(ownPlan(x, bundle), bid),
+              "Block removed",
+            )
+          }
+        />
+      )}
+    </Form>
+  );
+}
+function PillarList() {
+  let { open } = use();
+  return (
+    <div class="planlist">
+      <p>
+        The areas your year stands on. Each appears on the focus map with its
+        milestones and goals.
+      </p>
+      {plan.pillars.map((p) => (
+        <Row
+          icon={sceneIcon[p.art] || Sunrise}
+          title={p.title}
+          sub={
+            howMany(p.milestones.length, "milestone") +
+            " · " +
+            howMany(plan.goals.filter((g) => g.pillar === p.id).length, "goal")
+          }
+          click={() => open("Edit pillar", PillarForm, { pid: p.id })}
+        />
+      ))}
+      {plan.pillars.length < PILLARS_MAX && (
+        <B add cls="wide" onClick={() => open("New pillar", PillarForm)}>
+          Add a pillar
+        </B>
+      )}
+    </div>
+  );
+}
+function PillarForm({ pid }) {
+  let { commit } = use(),
+    old = plan.pillars.find((p) => p.id === pid),
+    [title, T] = useS(old?.title || ""),
+    [short, S] = useS(old?.short || ""),
+    [subtitle, U] = useS(old?.subtitle || ""),
+    [art, A] = useS(old?.art || SCENES[0][0]),
+    [link, L] = useS(old?.link || "goals"),
+    [lines, M] = useS((old?.milestones || []).map((m) => m.title).join("\n"));
+  // A line that still reads the same keeps its tick. When only the wording
+  // changed, the lines keep their places and so their ticks.
+  const milestones = () => {
+    const was = old?.milestones || [],
+      now = lines
+        .split("\n")
+        .map((l) => l.trim())
+        .filter(Boolean),
+      left = was.filter((m) => !now.includes(m.title));
+    return now.map((line) => {
+      const same = was.find((m) => m.title === line),
+        renamed = now.length === was.length ? left.shift() : null;
+      return same || { ...(renamed || {}), title: line };
+    });
+  };
+  return (
+    <Form
+      submit={() =>
+        commit(
+          (x) =>
+            savePillar(x, ownPlan(x, bundle), {
+              id: pid,
+              title,
+              short,
+              subtitle,
+              art,
+              link,
+              milestones: milestones(),
+            }),
+          old ? "Pillar saved" : "Pillar added",
+        )
+      }
+    >
+      <Field label="Name" v={title} set={T} maxlength="48" required />
+      <Field
+        label="Short label on the map"
+        v={short}
+        set={S}
+        maxlength="12"
+        placeholder={title.split(/\s+/)[0] || "One word"}
+      />
+      <label>
+        What it means to you
+        <textarea
+          maxlength="160"
+          value={subtitle}
+          onInput={(e) => U(e.target.value)}
+        />
+      </label>
+      <small>Scene</small>
+      <Chips v={art} set={A} opts={SCENES} />
+      <small>Its main button opens</small>
+      <Chips v={link} set={L} opts={LINKS} />
+      <label>
+        Milestones · one per line
+        <textarea
+          class="tall"
+          value={lines}
+          onInput={(e) => M(e.target.value)}
+        />
+      </label>
+      {old &&
+        (plan.pillars.length > PILLARS_MIN ? (
+          <Sure
+            label="Remove pillar"
+            ask={
+              "Remove “" +
+              old.title +
+              "” and its milestones? Its goals stay in your goals list."
+            }
+            act={() =>
+              commit(
+                (x) => removePillar(x, ownPlan(x, bundle), pid),
+                "Pillar removed",
+              )
+            }
+          />
+        ) : (
+          <small class="hint">
+            The focus map keeps at least {PILLARS_MIN} pillars, so this one can
+            be changed but not removed.
+          </small>
+        ))}
+    </Form>
+  );
+}
+function GoalForm({ k }) {
+  let { commit } = use(),
+    old = goalOf(k),
+    [title, T] = useS(old?.title || ""),
+    [pillar, P] = useS(old?.pillar || ""),
+    [area, A] = useS(old?.area || ""),
+    [quarter, Q] = useS(old?.quarter || ""),
+    [kind, K] = useS(old?.kind || "progress"),
+    [habit, H] = useS(old?.habit || ""),
+    [note, N] = useS(old?.note || "");
+  const timed = plan.habits.filter((h) => minutes(h) && !h.until);
+  return (
+    <Form
+      submit={() =>
+        commit(
+          (x) =>
+            saveGoal(ownPlan(x, bundle), {
+              key: k,
+              title,
+              pillar,
+              // An empty label takes the pillar's.
+              area:
+                area.trim() ||
+                plan.pillars.find((p) => p.id === pillar)?.short ||
+                "",
+              quarter,
+              kind,
+              habit: kind === "progress" ? habit : "",
+              note,
+            }),
+          old ? "Goal saved" : "Goal added",
+        )
+      }
+    >
+      <Field label="Goal" v={title} set={T} maxlength="60" required />
+      <small>Pillar</small>
+      <Chips
+        v={pillar}
+        set={P}
+        opts={[...plan.pillars.map((p) => [p.id, p.short]), ["", "None"]]}
+      />
+      <div class="formpair">
+        <Field
+          label="Label"
+          v={area}
+          set={A}
+          maxlength="24"
+          placeholder={
+            plan.pillars.find((p) => p.id === pillar)?.short || "Optional"
+          }
+        />
+        <Field
+          label="When"
+          v={quarter}
+          set={Q}
+          maxlength="16"
+          placeholder="Q2, 2027…"
+        />
+      </div>
+      <label>
+        Measured by
+        <select value={kind} onChange={(e) => K(e.target.value)}>
+          {MEASURES.map(([v, name]) => (
+            <option value={v}>{name}</option>
+          ))}
+        </select>
+      </label>
+      {kind === "progress" && timed.length > 0 && (
+        <label>
+          Counts the minutes logged on
+          <select value={habit} onChange={(e) => H(e.target.value)}>
+            <option value="">Nothing · actions only</option>
+            {timed.map((h) => (
+              <option value={h.id}>{h.title}</option>
+            ))}
+          </select>
+        </label>
+      )}
+      <label>
+        Why it matters · optional
+        <textarea value={note} onInput={(e) => N(e.target.value)} />
+      </label>
+      {old && (
+        <Sure
+          label="Remove goal"
+          ask={
+            "Remove “" +
+            old.title +
+            "”? Its next actions stay as ordinary tasks."
+          }
+          act={() =>
+            commit(
+              (x) => removeGoal(x, ownPlan(x, bundle), old.key),
+              "Goal removed",
+            )
+          }
+        />
+      )}
+    </Form>
+  );
+}
 function SettingsView() {
-  let { s, date, edit, commit, tell, open, status, keepMoney, setKeep } = use(),
+  let { s, date, edit, commit, tell, open, go, status, keepMoney, setKeep } =
+      use(),
     p = s.prefs,
     [backup, setBackup] = useS(null),
     change = (k, v) => edit((x) => (x.prefs[k] = v));
@@ -5983,7 +6591,40 @@ function SettingsView() {
         </>
       )}
 
+      <h4>Your plan</h4>
+      <Row
+        title="Habits & essentials"
+        sub={
+          plan.habits.filter((h) => !h.until && h.essential).length +
+          " essentials · " +
+          plan.habits.filter((h) => !h.until && !h.essential).length +
+          " more"
+        }
+        click={() => open("Habits", HabitList)}
+      />
+      <Row
+        title="Daily rhythm"
+        sub={howMany(plan.rhythm.length, "block") + " in your day"}
+        click={() => open("Daily rhythm", RhythmList)}
+      />
+      <Row
+        title="Pillars"
+        sub={plan.pillars.length + " on the focus map"}
+        click={() => open("Pillars", PillarList)}
+      />
+      <Row
+        title="Goals"
+        sub={howMany(plan.goals.length, "goal") + " · opens Goals"}
+        click={() => go("Goals", "Projects")}
+      />
+
       <h4>Daily</h4>
+      <small>Daily water goal</small>
+      <Chips
+        v={waterGoal(s)}
+        set={(v) => change("waterGoal", v)}
+        opts={[1500, 2000, 2500, 3000, 3500].map((v) => [v, litres(v)])}
+      />
       <small>Hydration serving</small>
       <Chips
         v={p.step}
@@ -6055,7 +6696,15 @@ function SettingsView() {
                 Object.keys(workspace.first).some(
                   (k) =>
                     !(k in b.state) &&
-                    !["active", "timer", "openSaved", "openTithe", "fx"].includes(k),
+                    ![
+                      "active",
+                      "timer",
+                      "openSaved",
+                      "openTithe",
+                      "fx",
+                      // A backup from before the plan was edited has none.
+                      "plan",
+                    ].includes(k),
                 )
               )
                 throw Error("Choose your unified Tessera backup.");

@@ -628,9 +628,6 @@ export function weekSum(s, d, k) {
   let first = monday(d);
   return sum(Array.from({ length: 7 }, (_, j) => value(s, shift(first, j), k)));
 }
-export function essentials(d) {
-  return ["am", ...(dayname(d) !== 1 ? ["work"] : []), "read", "pm", "sleep"];
-}
 // The day's plan is a list of rows in time order, each { time: "HH:MM", k }.
 // The row in progress is the last one that has started; -1 before the first.
 export function currentBlock(rows, hhmm) {
