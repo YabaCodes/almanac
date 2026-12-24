@@ -1861,3 +1861,56 @@
 #almanac27 main :is(.box, .parentRow, section, h2, h3) {
   scroll-margin-top: calc(var(--bar) + 10px);
 }
+
+/* ---------- Plan editors: habits, rhythm, pillars and goals ---------- */
+
+/* Seven weekdays in one row, each a full-size target. */
+#almanac27 .chips.daypick {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 5px;
+  margin: 9px 0 4px;
+  padding: 0;
+  overflow: visible;
+}
+#almanac27 .chips.daypick button {
+  min-width: 0;
+  padding: 0;
+  font-size: 13px;
+}
+#almanac27 .planlist > p {
+  margin: 0 0 6px;
+  color: var(--sub);
+  line-height: 1.45;
+}
+#almanac27 .planlist .pill.wide {
+  margin-top: 12px;
+}
+#almanac27 .item .clock {
+  flex-shrink: 0;
+  width: 48px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--sub);
+  font-variant-numeric: tabular-nums;
+}
+#almanac27 .sheet small.hint {
+  display: block;
+  margin-top: 10px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: var(--well);
+  color: var(--sub);
+  line-height: 1.4;
+}
+#almanac27 .sheet textarea.tall {
+  min-height: 136px;
+}
+#almanac27 .dayplan .headrow .pills {
+  flex-wrap: nowrap;
+  gap: 6px;
+}
+#almanac27 .selectedpillar .pill.wide,
+#almanac27 main .box > small + .pill.wide {
+  margin-top: 12px;
+}
