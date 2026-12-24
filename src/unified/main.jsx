@@ -7,6 +7,9 @@ import {
   events,
   planned,
   shares,
+  ruled,
+  own,
+  changeCategory,
 } from "./groups.js";
 import { annualSpent, annualBudget, suggest, surplus } from "./domain.js";
 import { Emblem } from "./emblems.jsx";
@@ -63,6 +66,7 @@ import {
   Layers,
   Trash2,
   Pencil,
+  ChevronDown,
   Pause,
   Play,
   Bookmark,
@@ -166,6 +170,15 @@ import {
   undoYear,
 } from "./handover.js";
 import { stored, awaited, READ_ONLY } from "./archive.js";
+import {
+  habitSeries,
+  essentialSeries,
+  bodySeries,
+  trendScale,
+  firstEntry,
+  since,
+} from "./trends.js";
+import { manual } from "./manual.js";
 import { PROJECT_CATEGORIES } from "./wealth/projects.js";
 import { INCOME_TYPES } from "./wealth/defaults.js";
 import { capPace } from "./wealth/pacing.js";
@@ -1514,7 +1527,28 @@ function CategorySettings() {
     [name, Nm] = useS(""),
     [type, T] = useS("cap"),
     [list, I] = useS(null),
-    [group, change] = useS("other");
+    [group, change] = useS("other"),
+    // The item being edited, and the edits not yet saved.
+    [sel, Sel] = useS(null),
+    [draft, Draft] = useS({});
+  const typeName = { cap: "Flexible", fixed: "Fixed bill", expense_only: "Expense only" };
+  const archive = (c) =>
+    edit((x) => {
+      if (
+        c.active &&
+        (Object.values(shares).includes(c.id) ||
+          c.id in events ||
+          c.id in annual ||
+          c.id in utility)
+      )
+        throw Error("This item supports a shared or scheduled budget.");
+      if (
+        c.active &&
+        x.rows.some((r) => r.cat === c.id || r.split?.cat === c.id)
+      )
+        throw Error("Keep categories used by existing entries.");
+      x.cats.find((a) => a.id === c.id).active = !c.active;
+    }, c.active ? c.name + " archived" : c.name + " restored");
   return (
     <>
       <Form
@@ -1599,7 +1633,8 @@ function CategorySettings() {
           )}
         </>
       )}
-      <h3>Item visibility</h3>
+      <h3 class="listhead">Items in {groups.find((g) => g.id === group).title}</h3>
+      <small>Tap an item to rename it, change its type or archive it.</small>
       {s.cats
         .filter((c) => parent(c).id === group)
         .filter(
@@ -1607,42 +1642,99 @@ function CategorySettings() {
             !c.hiddenFromManualEntry &&
             ["fixed", "cap", "expense_only"].includes(c.ruleType),
         )
-        .map((c, j) => (
-          <Row
-            title={c.name}
-            sub={
-              c.ruleType === "cap"
-                ? "Flexible"
-                : c.ruleType === "fixed"
-                  ? "Fixed"
-                  : "Expense only"
-            }
-            end={c.active ? "Archive" : "Restore"}
-            click={() =>
-              edit((x) => {
-                if (
-                  c.active &&
-                  (Object.values(shares).includes(c.id) ||
-                    c.id in events ||
-                    c.id in annual ||
-                    c.id in utility)
-                )
-                  throw Error(
-                    "This item supports a shared or scheduled budget.",
-                  );
-                if (
-                  c.active &&
-                  x.rows.some((r) => r.cat === c.id || r.split?.cat === c.id)
-                )
-                  throw Error("Keep categories used by existing entries.");
-                x.cats.find((a) => a.id === c.id).active = !c.active;
-              })
-            }
-          />
+        .map((c) => (
+          <>
+            <Row
+              cls={sel === c.id ? "chosen" : ""}
+              title={c.name}
+              sub={typeName[c.ruleType] + (c.active ? "" : " · Archived")}
+              end={
+                sel === c.id ? <ChevronDown size={16} /> : <Pencil size={15} />
+              }
+              click={() => {
+                Sel(sel === c.id ? null : c.id);
+                Draft({ name: c.name, ruleType: c.ruleType, parent: parent(c).id });
+              }}
+            />
+            {sel === c.id && (
+              <div class="catedit">
+                <Field
+                  label="Name"
+                  v={draft.name}
+                  set={(v) => Draft({ ...draft, name: v })}
+                />
+                {ruled(c.id) ? (
+                  <small>
+                    {typeName[c.ruleType]} · its type stays, because its
+                    budget follows a shared or scheduled rule.
+                  </small>
+                ) : (
+                  <>
+                    <small>Type</small>
+                    <Chips
+                      opts={Object.entries(typeName)}
+                      v={draft.ruleType}
+                      set={(v) => Draft({ ...draft, ruleType: v })}
+                    />
+                  </>
+                )}
+                {own(c.id) && (
+                  <label>
+                    Group
+                    <select
+                      value={draft.parent}
+                      onChange={(e) =>
+                        Draft({ ...draft, parent: e.target.value })
+                      }
+                    >
+                      {groups.map((g) => (
+                        <option value={g.id}>{g.title}</option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                <small>
+                  A change applies to this month and every month not yet
+                  closed. Amounts are set in Money → Budgets.
+                </small>
+                <div class="pills">
+                  <B
+                    cls="solid"
+                    disabled={
+                      draft.name?.trim() === c.name &&
+                      draft.ruleType === c.ruleType &&
+                      draft.parent === parent(c).id
+                    }
+                    onClick={() => {
+                      edit(
+                        (x) =>
+                          void changeCategory(x, c.id, {
+                            name: draft.name,
+                            ruleType: draft.ruleType,
+                            ...(own(c.id) ? { parent: draft.parent } : {}),
+                          }),
+                        "Item saved",
+                      );
+                      if (own(c.id) && draft.parent !== group) change(draft.parent);
+                    }}
+                  >
+                    Save changes
+                  </B>
+                  <B onClick={() => archive(c)}>
+                    {c.active ? "Archive" : "Restore"}
+                  </B>
+                </div>
+              </div>
+            )}
+          </>
         ))}
     </>
   );
 }
+// "Other income" is one choice with a switch. It is stored under the name it
+// always had, earned or not, so earlier entries and the tithe rule are
+// unchanged.
+const OTHER_INCOME = ["Other earned income", "Other Income"];
 function Income() {
   const { s, date, commit } = use(),
     m = calc(s, date);
@@ -1678,9 +1770,9 @@ function Income() {
       }
     >
       <Chips
-        v={cat}
+        v={OTHER_INCOME.includes(cat) ? "other" : cat}
         set={(v) => {
-          K(v);
+          K(v === "other" ? OTHER_INCOME[0] : v);
           A(
             v === "Salary"
               ? s.prefs.salary
@@ -1693,10 +1785,20 @@ function Income() {
         opts={[
           "Salary",
           "Bonus",
-          "Other earned income",
-          ...INCOME_TYPES.slice(2).map((p) => p[1]),
+          ...INCOME_TYPES.slice(2)
+            .map((p) => p[1])
+            .filter((n) => !OTHER_INCOME.includes(n)),
+          ["other", "Other income"],
         ]}
       />
+      {OTHER_INCOME.includes(cat) && (
+        <Row
+          title="Earned income"
+          sub="On for money you earned, which sets a tenth aside as tithe. Off for anything else."
+          click={() => K(OTHER_INCOME[earnType(cat) ? 1 : 0])}
+          end={<Mark on={earnType(cat)} />}
+        />
+      )}
       <Amount label="Received · NT$" v={a} set={A} />
       <Pay v={from} set={P} />
       <Row
@@ -3703,7 +3805,12 @@ function BodyCard() {
     }),
     [v, V] = useS(blank),
     [all, A] = useS(false),
+    [metric, Metric] = useS("kg"),
     [msg, M] = useS("");
+  const [, mname, munit] = bodyFields.find(([k]) => k === metric),
+    trend = bodySeries(list, metric),
+    unit = (n) => N(n) + (munit === "%" ? "%" : " " + munit),
+    moved = trend.length > 1 ? trend.at(-1).v - trend[0].v : 0;
   // Another day, or a check-in arriving from another device, shows its own.
   useEffect(() => {
     V(blank());
@@ -3784,8 +3891,51 @@ function BodyCard() {
           {mine ? (changed ? "Update check-in" : "Saved") : "Save check-in"}
         </Btn>
       </form>
+      {!shown.length && (
+        <small>
+          Save two check-ins and a trend line appears here for weight, waist
+          and body fat.
+        </small>
+      )}
       {shown.length > 0 && (
         <>
+          <Chips
+            v={metric}
+            set={Metric}
+            opts={bodyFields.map(([k, name]) => [k, name])}
+          />
+          {trend.length > 1 ? (
+            <>
+              <Trend
+                label={mname + " over time"}
+                scale={trendScale(trend.map((p) => p.v))}
+                points={trend.map((p) => ({
+                  v: p.v,
+                  t: Date.parse(p.date),
+                  x: stamp(p.date),
+                  text: unit(p.v),
+                  when: stamp(p.date, {
+                    month: "short",
+                    day: "numeric",
+                    year: "numeric",
+                  }),
+                }))}
+              />
+              <small>
+                {Math.abs(moved) < 0.05
+                  ? "Level"
+                  : (moved > 0 ? "Up " : "Down ") +
+                    unit(Math.round(Math.abs(moved) * 10) / 10)}{" "}
+                since {stamp(trend[0].date)} · {trend.length} check-ins
+              </small>
+            </>
+          ) : (
+            <small>
+              {trend.length
+                ? "One " + mname.toLowerCase() + " entry so far. The line appears with the second."
+                : "No " + mname.toLowerCase() + " entries yet."}
+            </small>
+          )}
           <small>History</small>
           {shown.slice(0, all ? undefined : 4).map((m) => (
             <Row
@@ -4039,6 +4189,152 @@ function Spark({ points, label }) {
     </svg>
   );
 }
+// A trend over time: a line through its points on a value axis of round
+// numbers. The line of text above names one point, the latest until a
+// finger, the pointer or the arrow keys pick another.
+function Trend({ points, scale, tick = (v) => N(v), label }) {
+  const [at, At] = useS(null),
+    W = 320,
+    H = 150,
+    L = 38,
+    R = 12,
+    T = 12,
+    B = 26,
+    n = points.length,
+    k = at == null || at >= n ? n - 1 : at,
+    // Points sit by their own time when they carry one, so uneven gaps
+    // between check-ins show as uneven; otherwise they are evenly spaced.
+    timed = n > 1 && points.every((p) => p.t != null) && points[n - 1].t > points[0].t,
+    f = (j) =>
+      timed
+        ? (points[j].t - points[0].t) / (points[n - 1].t - points[0].t)
+        : j / (n - 1),
+    x = (j) => (n === 1 ? (L + W - R) / 2 : L + f(j) * (W - L - R)),
+    y = (v) =>
+      H - B - ((v - scale.lo) * (H - T - B)) / (scale.hi - scale.lo || 1),
+    pick = (e) => {
+      const box = e.currentTarget.getBoundingClientRect(),
+        px = ((e.clientX - box.left) / box.width) * W;
+      let near = 0;
+      points.forEach((_, j) => {
+        if (Math.abs(x(j) - px) < Math.abs(x(near) - px)) near = j;
+      });
+      At(near);
+    },
+    ends = n >= 5 ? [0, Math.floor((n - 1) / 2), n - 1] : n > 1 ? [0, n - 1] : [0],
+    path = points.map((p, j) => x(j) + "," + y(p.v)).join(" ");
+  return (
+    <div class="trend">
+      <p class="trendread" aria-live="polite">
+        <b>{points[k].text}</b>
+        <small>{points[k].when}</small>
+      </p>
+      <svg
+        viewBox={"0 0 " + W + " " + H}
+        role="img"
+        tabindex={n > 1 ? 0 : undefined}
+        aria-label={label + ". " + points[k].when + ": " + points[k].text}
+        onPointerDown={pick}
+        onPointerMove={pick}
+        onPointerLeave={(e) => e.pointerType === "mouse" && At(null)}
+        onKeyDown={(e) => {
+          const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+          if (!step) return;
+          e.preventDefault();
+          At(Math.max(0, Math.min(n - 1, k + step)));
+        }}
+      >
+        {scale.ticks.map((v) => (
+          <>
+            <line class="grid" x1={L} x2={W - R} y1={y(v)} y2={y(v)} />
+            <text class="axis" x={L - 7} y={y(v) + 3.5} text-anchor="end">
+              {tick(v)}
+            </text>
+          </>
+        ))}
+        {ends.map((j) => (
+          <text
+            class="axis"
+            x={x(j)}
+            y={H - 7}
+            text-anchor={n === 1 || (j && j < n - 1) ? "middle" : j ? "end" : "start"}
+          >
+            {points[j].x}
+          </text>
+        ))}
+        {n > 1 && (
+          <>
+            <polygon
+              class="area"
+              points={
+                x(0) + "," + y(scale.lo) + " " + path + " " + x(n - 1) + "," + y(scale.lo)
+              }
+            />
+            <line class="cross" x1={x(k)} x2={x(k)} y1={T} y2={H - B} />
+            <polyline class="line" points={path} />
+          </>
+        )}
+        {n <= 16 &&
+          points.map((p, j) => <circle class="dot" cx={x(j)} cy={y(p.v)} r="2.6" />)}
+        <circle class="mark" cx={x(k)} cy={y(points[k].v)} r="5" />
+      </svg>
+    </div>
+  );
+}
+const PCT = { lo: 0, hi: 100, ticks: [0, 50, 100] };
+// A weekly series (done against asked) as a percentage line.
+function RateTrend({ series, unit, label }) {
+  return (
+    <Trend
+      label={label}
+      scale={PCT}
+      tick={(v) => v + "%"}
+      points={series.map((w) => ({
+        v: Math.round(w.rate * 100),
+        x: stamp(w.from),
+        text:
+          Math.round(w.rate * 100) + "% · " + N(w.n) + " of " + N(w.of) + " " + unit,
+        when:
+          (w.partial && w.to < shift(w.from, 6)
+            ? stamp(w.from) + " – " + stamp(w.to) + " · week so far"
+            : "Week of " + stamp(w.from)),
+      }))}
+    />
+  );
+}
+// Training week by week: sessions done out of the training days the plan
+// set. A new account has one point, and the line starts in its second week.
+function TrainTrend() {
+  const { s, date } = use(),
+    h = plan.habits.find((x) => x.id === "work"),
+    series = h ? since(habitSeries(s, h, date, 12), firstEntry(s)) : [],
+    done = sum(series, (w) => w.n);
+  return (
+    <Box cls="trendbox">
+      <Heading title="Consistency" />
+      {series.length && done ? (
+        <>
+          <small>
+            Training days kept out of the days your plan set, week by week.
+          </small>
+          <RateTrend
+            series={series}
+            unit="training days"
+            label="Training days kept each week, as a share of the days planned"
+          />
+          {series.length === 1 && (
+            <small>The line starts once a second week is recorded.</small>
+          )}
+        </>
+      ) : (
+        <p>
+          Finish your first workout and this chart starts: one point a week,
+          showing the share of your planned training days you kept.
+        </p>
+      )}
+    </Box>
+  );
+}
 function MainLifts() {
   const { s, open } = use(),
     [all, A] = useS(false),
@@ -4210,7 +4506,10 @@ function Train() {
           />
         ))
       ) : (
-        <p>Your first recorded session will establish your baseline.</p>
+        <p>
+          No sessions yet. Each finished workout is listed here with its date,
+          sets, total weight lifted and length. Tap one to see every set.
+        </p>
       )}
       {hist.length > 6 && (
         <B cls="wide more" onClick={() => X(!more)}>
@@ -4228,7 +4527,10 @@ function Train() {
             <MainLifts />
             <BodyCard />
           </div>
-          <div class="stack">{history}</div>
+          <div class="stack">
+            <TrainTrend />
+            {history}
+          </div>
         </div>
       </>
     );
@@ -5598,6 +5900,59 @@ function HabitGrid() {
     </Box>
   );
 }
+// Habits week by week: every essential together, or one habit on its own.
+function HabitTrend() {
+  const { s, date } = use(),
+    [k, K] = useS(""),
+    days = Array.from({ length: 84 }, (_, j) => shift(date, -j)),
+    list = habitsIn(plan, days),
+    h = list.find((x) => x.id === k),
+    series = since(
+      h ? habitSeries(s, h, date, 12) : essentialSeries(s, plan, date, 12),
+      firstEntry(s),
+    );
+  return (
+    <Box cls="trendbox">
+      <Heading title="Consistency" />
+      <label>
+        Show
+        <select value={h ? k : ""} onChange={(e) => K(e.target.value)}>
+          <option value="">All essentials</option>
+          {list.map((x) => (
+            <option value={x.id}>{x.title}</option>
+          ))}
+        </select>
+      </label>
+      {series.length ? (
+        <>
+          <RateTrend
+            series={series}
+            unit={h ? (minutes(h) ? "min" : "days") : "essentials"}
+            label={
+              (h ? h.title : "All essentials") +
+              ", week by week, as a share of what the week asked for"
+            }
+          />
+          <small>
+            {series.length === 1
+              ? "The line starts once a second week is recorded."
+              : h?.target
+                ? "Each week is measured against the weekly target of " +
+                  h.target +
+                  (minutes(h) ? " minutes." : " days.")
+                : "Each week is measured against the days it applied."}
+          </small>
+        </>
+      ) : (
+        <p>
+          {firstEntry(s)
+            ? "Nothing was due in these weeks."
+            : "Tick your first habit and this chart starts: one point a week, showing the share of what the week asked for that you kept."}
+        </p>
+      )}
+    </Box>
+  );
+}
 function Goals() {
   let { s, sub, open, go, date } = use();
   let study = (
@@ -5646,7 +6001,13 @@ function Goals() {
       />
     </Box>
   );
-  if (sub === "Habits") return <HabitGrid />;
+  if (sub === "Habits")
+    return (
+      <>
+        <HabitGrid />
+        <HabitTrend />
+      </>
+    );
   if (sub === "Projects")
     return (
       <div class="cols">
@@ -7228,6 +7589,100 @@ function Years() {
     </div>
   );
 }
+// The usage guide, read inside the app. One section at a time, with buttons
+// that open the page a step is about.
+function GuideView() {
+  const { go } = use(),
+    all = manual(YEAR),
+    top = useRef(null);
+  let [at, At] = useS(all[0].id);
+  const i = all.findIndex((x) => x.id === at),
+    sec = all[i],
+    turn = (id) => {
+      At(id);
+      // Back to the top of the sheet, whichever element scrolls it.
+      for (let e = top.current; e; e = e.parentElement)
+        if (e.scrollTop > 0) e.scrollTop = 0;
+    },
+    // Page buttons that follow one another share a row.
+    blocks = sec.blocks.reduce((out, b) => {
+      const last = out.at(-1);
+      if (b.go && last?.gos) last.gos.push(b.go);
+      else out.push(b.go ? { gos: [b.go] } : b);
+      return out;
+    }, []),
+    named = ([name, text]) => (
+      <li>
+        <b>{name}</b> {text}
+      </li>
+    );
+  return (
+    <div class="guide" ref={top}>
+      <Chips v={at} set={turn} opts={all.map((x) => [x.id, x.chip])} />
+      <h3>{sec.title}</h3>
+      <p class="lead">{sec.lead}</p>
+      {blocks.map((b) =>
+        b.h ? (
+          <h4>{b.h}</h4>
+        ) : b.p ? (
+          <p>{b.p}</p>
+        ) : b.steps ? (
+          <ol>{b.steps.map(named)}</ol>
+        ) : b.points ? (
+          <ul>{b.points.map(named)}</ul>
+        ) : b.rows ? (
+          <dl>
+            {b.rows.map(([title, text, note]) => (
+              <div>
+                <dt>{title}</dt>
+                <dd>
+                  {text}
+                  {note && <small>{note}</small>}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        ) : b.cases ? (
+          <dl class="cases">
+            {b.cases.map(([title, where, what, effect]) => (
+              <div>
+                <dt>{title}</dt>
+                <dd>
+                  <small>{where}</small>
+                  {what}
+                  <i>{effect}</i>
+                </dd>
+              </div>
+            ))}
+          </dl>
+        ) : (
+          <div class="pills">
+            {b.gos.map(([page, section, label]) => (
+              <B onClick={() => go(page, section || undefined)}>
+                {label}
+                <ChevronRight size={15} />
+              </B>
+            ))}
+          </div>
+        ),
+      )}
+      <div class="pills turn">
+        {i > 0 && (
+          <B onClick={() => turn(all[i - 1].id)}>
+            <ChevronLeft size={15} />
+            {all[i - 1].chip}
+          </B>
+        )}
+        {i < all.length - 1 && (
+          <B cls="solid" onClick={() => turn(all[i + 1].id)}>
+            Next: {all[i + 1].title}
+            <ChevronRight size={15} />
+          </B>
+        )}
+      </div>
+    </div>
+  );
+}
 function SettingsView() {
   let {
       s,
@@ -7251,6 +7706,13 @@ function SettingsView() {
     change = (k, v) => edit((x) => (x.prefs[k] = v));
   return (
     <div class="prefs">
+      <Row
+        cls="guiderow"
+        icon={BookOpen}
+        title="How to use Tessera"
+        sub="A day, a week, a month and a year, step by step"
+        click={() => open("How to use Tessera", GuideView)}
+      />
       <h4>Account</h4>
       <Row
         cls="signedin"

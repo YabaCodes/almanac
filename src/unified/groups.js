@@ -61,3 +61,44 @@ export function spendingKey(s, r) {
   const trip = r.trip && s.trips.find((t) => t.id === r.trip);
   return trip?.purpose || shares[r.cat] || r.cat;
 }
+// Items whose budget is worked out by a rule of its own: a shared limit, a
+// utility bill, an annual limit or a year's commitment. Their type is part
+// of that rule, so it stays as it is.
+export const ruled = (id) =>
+  Object.values(shares).includes(id) ||
+  id in shares ||
+  id in events ||
+  id in annual ||
+  id in utility;
+// Whether an item was added by the account. Only those can move between
+// groups: a built-in item's group is part of how spending is laid out.
+export const own = (id) => !groups.some((g) => g.keys.includes(id));
+const TYPES = ["cap", "fixed", "expense_only"];
+// Change an existing budget item in place: its name, whether it is a
+// spending limit, a fixed bill or expense-only, and (for an item the account
+// added) its group. Entries point at the item by id, so they follow it.
+export function changeCategory(x, id, { name, ruleType, parent: to }) {
+  const c = x.cats.find((a) => a.id === id);
+  if (!c || c.hiddenFromManualEntry || !TYPES.includes(c.ruleType))
+    throw Error("This item cannot be edited.");
+  const n = String(name ?? c.name).trim();
+  if (!n) throw Error("Give the item a name.");
+  if (
+    x.cats.some((a) => a.id !== id && a.name.toLowerCase() === n.toLowerCase())
+  )
+    throw Error("Choose a unique name.");
+  const type = ruleType ?? c.ruleType;
+  if (!TYPES.includes(type)) throw Error("Choose a type.");
+  if (type !== c.ruleType && ruled(id))
+    throw Error(
+      "This item supports a shared or scheduled budget, so its type stays.",
+    );
+  if (to != null && to !== parent(c).id) {
+    if (!own(id)) throw Error("Built-in items stay in their group.");
+    if (!groups.some((g) => g.id === to)) throw Error("Choose a group.");
+    c.parent = to;
+  }
+  c.name = n;
+  c.ruleType = type;
+  return c;
+}
