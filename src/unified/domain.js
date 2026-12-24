@@ -48,12 +48,26 @@ export let YEAR = FIRST_YEAR,
   START = "2027-01-01",
   END = "2027-12-31",
   LEAD = "2026-12-01";
-export function setYear(y) {
+// `lead` is whether the year has a run-in. Only an account's first year
+// does: a later year follows straight on from the one before it, whose
+// December is its own.
+export function setYear(y, lead = true) {
   YEAR = y;
   START = y + "-01-01";
   END = y + "-12-31";
-  LEAD = y - 1 + "-12-01";
+  LEAD = lead ? y - 1 + "-12-01" : START;
   return y;
+}
+export const runIn = (s, y = yearOf(s)) =>
+  !Object.keys(s?.past || {}).some((k) => +k < y);
+// Put a year of an account in force: the one it is on, or a finished one.
+export const enterYear = (s, y = yearOf(s)) => setYear(y, runIn(s, y));
+// The year in force, as something to return to after a check made under
+// another one.
+export function holdYear() {
+  const y = YEAR,
+    lead = LEAD !== START;
+  return () => setYear(y, lead);
 }
 // The year an account is on. One saved before years were recorded is on the
 // first.
@@ -74,8 +88,8 @@ export const daysInYear = (y = YEAR) =>
   new Date(y, 1, 29).getMonth() === 1 ? 366 : 365;
 // The day to open a year on: today while the year is running, otherwise the
 // nearer end of it.
-export const homeDay = (y, today) =>
-  today < y - 1 + "-12-01"
+export const homeDay = (y, today, lead = true) =>
+  today < (lead ? y - 1 + "-12-01" : y + "-01-01")
     ? y + "-01-01"
     : today > y + "-12-31"
       ? y + "-12-31"
@@ -104,15 +118,26 @@ export function categories(s, period) {
 export const monthId = (y, j) => y + "-" + pad(j);
 export const earnType = (t) =>
   ["Salary", "Bonus", "Other earned income"].includes(t);
+// What a year starts with besides its account balances, carried over from
+// the year before: money already spoken for, and what is still owed either
+// way. An account in its first year has none of it.
+//   kept    savings from earlier years: set aside, but not part of this
+//           year's savings goal
+//   unpaid  owed on the card on January 1
+//   claims  reimbursements and deposits still to come back
+export const openingOf = (s) => s.opening || {};
+export const carriedClaims = (s) => openingOf(s).claims || [];
 export function balances(s, until = "9999-12") {
+  const o = openingOf(s);
   let a = Object.fromEntries(s.accounts.map((x) => [x.id, x.value])),
     tithe = s.openTithe || 0,
-    reserve = 0,
+    reserve = o.reserve || 0,
     saving = s.openSaved || 0,
-    held = 0,
-    unpaid = 0,
-    claim = 0,
-    buckets = { travel: 0, equipment: 0 };
+    kept = o.kept || 0,
+    held = o.held || 0,
+    unpaid = o.unpaid || 0,
+    claim = sum(carriedClaims(s), (c) => c.amount),
+    buckets = { travel: 0, equipment: 0, ...(o.buckets || {}) };
   for (let r of s.rows.filter((r) => month(r.date) <= until)) {
     let v = r.amount,
       from = r.from;
@@ -160,6 +185,7 @@ export function balances(s, until = "9999-12") {
       reserve -
       tithe -
       saving -
+      kept -
       sum(Object.values(buckets)) -
       held;
   return {
@@ -170,6 +196,8 @@ export function balances(s, until = "9999-12") {
     tithe,
     reserve,
     saving,
+    kept,
+    held,
     claim,
     buckets,
     net: cash - unpaid + claim + s.asset - tithe,
@@ -182,7 +210,7 @@ export const expBudget = (r) =>
 // as tithe not yet given. Both are part of the account balances, not money
 // on top of them. Closing a month fixes the balances that follow from these,
 // so they are locked from then on.
-export function setOpening(x, { values, saved, tithe }) {
+export function setOpening(x, { values, saved, tithe, kept }) {
   if (Object.keys(x.closed).length)
     throw Error("Opening amounts are locked after closing a month.");
   const whole = (v) => {
@@ -191,20 +219,29 @@ export function setOpening(x, { values, saved, tithe }) {
       throw Error("Enter whole amounts of zero or more.");
     return n;
   };
+  // An account can be carried over overdrawn. It may stay as it is, but a
+  // changed amount follows the rule.
   const next = Object.fromEntries(
-    x.accounts.map((a) => [a.id, whole(values[a.id] ?? a.value)]),
+    x.accounts.map((a) => [
+      a.id,
+      Number(values[a.id] ?? a.value) === a.value
+        ? a.value
+        : whole(values[a.id]),
+    ]),
   );
   saved = whole(saved);
   tithe = whole(tithe);
+  kept = whole(kept ?? openingOf(x).kept);
   if ("saving" in next && saved > next.saving)
     throw Error("Reserved savings cannot exceed opening cash.");
-  if (saved + tithe > sum(Object.values(next)))
+  if (saved + tithe + kept > sum(Object.values(next)))
     throw Error(
       "Savings and held tithe together cannot exceed your starting balances.",
     );
   for (const a of x.accounts) a.value = next[a.id];
   x.openSaved = saved;
   x.openTithe = tithe;
+  if (kept || x.opening) x.opening = { ...openingOf(x), kept };
 }
 export function calc(s, d) {
   let p = month(d),
@@ -610,7 +647,8 @@ export function post(s, r) {
     throw Error("Insufficient unrestricted or reserved funds.");
 }
 export function pending(s, k) {
-  let src = s.rows.find((r) => r.id === k);
+  let src =
+    s.rows.find((r) => r.id === k) || carriedClaims(s).find((c) => c.id === k);
   return (
     (src?.amount || 0) -
     sum(
@@ -947,7 +985,8 @@ export function openDay(s, d) {
 export function auditLedger(s) {
   const ids = new Set(),
     keys = s.accounts.map((a) => a.id),
-    seen = new Set();
+    // A claim carried over from last year can be settled like this year's.
+    seen = new Set(carriedClaims(s).map((c) => c.id));
   for (const r of [...s.rows].sort((a, b) => a.date.localeCompare(b.date))) {
     if (
       typeof r.id !== "string" ||

@@ -77,7 +77,13 @@ import { UpdateToast, useUpdate } from "../ui/common/UpdateToast";
 import { checkForUpdate } from "../pwa/register";
 import { APP_VERSION, BUILD } from "../version";
 import { land } from "./land.ts";
-import { holiday, holidaysIn, holidaysListed } from "./holidays.js";
+import {
+  holiday,
+  holidaysIn,
+  holidaysListed,
+  addDayOff,
+  removeDayOff,
+} from "./holidays.js";
 import {
   auditLedger,
   paidSummary,
@@ -97,7 +103,9 @@ import {
   START,
   END,
   LEAD,
-  setYear,
+  enterYear,
+  holdYear,
+  runIn,
   yearOf,
   pastYears,
   daysInYear,
@@ -120,6 +128,8 @@ import {
   outlook,
   post,
   pending,
+  carriedClaims,
+  openingOf,
   definitions,
   trained,
   value,
@@ -146,6 +156,15 @@ import {
   businessTripCategoryRules,
   elapsedAllowanceDays,
 } from "./wealth/special-budgets.js";
+import {
+  pastState,
+  yearOver,
+  yearSummary,
+  handoverPlan,
+  startYear,
+  canUndo,
+  undoYear,
+} from "./handover.js";
 import { PROJECT_CATEGORIES } from "./wealth/projects.js";
 import { INCOME_TYPES } from "./wealth/defaults.js";
 import { capPace } from "./wealth/pacing.js";
@@ -199,7 +218,7 @@ export function mount(connection, root) {
   if (!guide?.reading?.days?.length || plans("pillar").length !== 6)
     throw Error("Plan unavailable");
   plan = planOf(connection.first, bundle);
-  setYear(yearOf(connection.first));
+  enterYear(connection.first);
   auditLedger(connection.first);
   calc(connection.first, START);
   render(
@@ -607,7 +626,7 @@ function Dialog({ dialog, msg }) {
   );
 }
 function selectedDay() {
-  return homeDay(YEAR, realday());
+  return homeDay(YEAR, realday(), LEAD !== START);
 }
 // Sheets that belong to Money, and the ones among them that record a dated
 // entry. Function declarations are hoisted, so they can be listed here.
@@ -641,12 +660,10 @@ function App({ first }) {
     _s =
       viewing &&
       (s = {
-        ...live.past[viewing],
+        ...pastState(live, viewing),
         prefs: { ...live.past[viewing].prefs, theme: live.prefs.theme },
-        active: null,
-        timer: null,
       }),
-    _y = setYear(viewing || yearOf(live)),
+    _y = enterYear(live, viewing || yearOf(live)),
     _ = (plan = planOf(s, bundle)),
     reading = useRef(null),
     latest = useRef(first),
@@ -675,7 +692,7 @@ function App({ first }) {
         // Another device may have moved the account on to a new year.
         if (yearOf(remote) !== yearOf(latest.current)) {
           see(null);
-          dateTo(homeDay(yearOf(remote), realday()));
+          dateTo(homeDay(yearOf(remote), realday(), runIn(remote)));
         }
         latest.current = remote;
         setS(remote);
@@ -766,7 +783,7 @@ function App({ first }) {
   const lookAt = (y) => {
     const to = y || yearOf(latest.current);
     see(y || null);
-    dateTo(homeDay(to, realday()));
+    dateTo(homeDay(to, realday(), runIn(latest.current, to)));
     shut();
     T("Today");
     U("");
@@ -785,19 +802,19 @@ function App({ first }) {
           next = clone(base);
         fn(next);
         // A restored backup can be of another year: check it as that year.
-        const was = YEAR,
+        const back = holdYear(),
           moved = yearOf(next) !== yearOf(base);
         try {
-          setYear(yearOf(next));
+          enterYear(next);
           if (next.rows.length !== base.rows.length || leave || moved)
             auditLedger(next);
         } finally {
-          setYear(was);
+          back();
         }
         next.rev = base.rev + 1;
         await workspace.edit(next);
         latest.current = next;
-        if (moved) dateTo(homeDay(yearOf(next), realday()));
+        if (moved) dateTo(homeDay(yearOf(next), realday(), runIn(next)));
         setS(next);
         if (leave) close();
         if (m) tell(typeof m === "function" ? m(next) : m);
@@ -837,6 +854,7 @@ function App({ first }) {
     commit,
     open,
     close,
+    shut,
     tell,
     showMoney,
     keepMoney,
@@ -849,6 +867,8 @@ function App({ first }) {
     viewing,
     lookAt,
     whole: live,
+    // The year has ended and the next one has not been started.
+    over: !viewing && yearOver(live, realday()),
     thisYear: yearOf(live),
     years: pastYears(live),
   };
@@ -979,6 +999,21 @@ function App({ first }) {
                         {subName(n)}
                       </Btn>
                     ))}
+                  </div>
+                )}
+                {env.over && (
+                  <div class="daybanner yearbanner" role="status">
+                    <span>
+                      <Sunrise size={17} />
+                      {yearOf(live)} has ended
+                    </span>
+                    <B
+                      onClick={() =>
+                        open("Start " + (yearOf(live) + 1), Handover)
+                      }
+                    >
+                      Start {yearOf(live) + 1}
+                    </B>
                   </div>
                 )}
                 {viewing && (
@@ -1923,7 +1958,7 @@ function nested(lines) {
 // left": tap a group for its items and to record an expense. With `plan` it
 // is the Budgets page: what each group is planned at, tap to change it.
 function Budget({ plan = false }) {
-  const { s, date, open, showMoney } = use(),
+  const { s, date, open, edit, showMoney } = use(),
     m = calc(s, date),
     [active, to] = useS(""),
     locked = s.closed[m.p];
@@ -2087,7 +2122,7 @@ function Budget({ plan = false }) {
                     "itemBudget " +
                     (pool ? "under " : "") +
                     (over ? "over" : "");
-                  return (
+                  const row = (
                     <Tap
                       key={c.id}
                       {...(manual && !locked
@@ -2108,6 +2143,37 @@ function Budget({ plan = false }) {
                       <span>{amt}</span>
                       {manual && !locked && <Plus size={15} />}
                     </Tap>
+                  );
+                  // A bill paid for less than planned would otherwise keep
+                  // the difference waiting all month.
+                  const under =
+                    !locked &&
+                    c.ruleType === "fixed" &&
+                    c.actual > 0 &&
+                    c.remaining > 0;
+                  return under ? (
+                    <>
+                      {row}
+                      <div class="groupFoot settle">
+                        <small>
+                          {nt(c.remaining)} of this bill is still planned.
+                        </small>
+                        <B
+                          onClick={() =>
+                            edit(
+                              (x) =>
+                                void ((x.budgets[m.p] ??= {})[c.id] = c.actual),
+                              itemTitle(c) + " settled at " + nt(c.actual),
+                            )
+                          }
+                        >
+                          <Check size={14} />
+                          Paid in full
+                        </B>
+                      </div>
+                    </>
+                  ) : (
+                    row
                   );
                 })}
               </div>
@@ -2273,9 +2339,19 @@ function Opening() {
     locked = Object.keys(s.closed).length > 0,
     [v, V] = useS(Object.fromEntries(s.accounts.map((a) => [a.id, a.value]))),
     [saved, S] = useS(s.openSaved || 0),
-    [tithe, T] = useS(s.openTithe || 0);
+    [tithe, T] = useS(s.openTithe || 0),
+    o = openingOf(s),
+    // A year that follows another starts from that year's closing amounts.
+    carried = !runIn(s),
+    [kept, K] = useS(o.kept || 0),
+    // Carried over and not edited here: owed on the card, and money in pots.
+    other =
+      (o.unpaid || 0) +
+      (o.reserve || 0) +
+      (o.held || 0) +
+      sum(Object.values(o.buckets || {}));
   const total = sum(Object.values(v), (n) => +n || 0),
-    free = total - (+saved || 0) - (+tithe || 0);
+    free = total - (+saved || 0) - (+tithe || 0) - (+kept || 0) - other;
   const line = (label, value, set) => (
     <label class="spread">
       {label}
@@ -2297,7 +2373,7 @@ function Opening() {
       disabled={locked}
       submit={() =>
         commit(
-          (x) => setOpening(x, { values: v, saved, tithe }),
+          (x) => setOpening(x, { values: v, saved, tithe, kept }),
           "Starting balances saved",
         )
       }
@@ -2305,14 +2381,34 @@ function Opening() {
       <p>
         What you hold on January 1, {YEAR}, before any {YEAR} income or
         spending.
+        {carried
+          ? " These were carried over from where " +
+            (YEAR - 1) +
+            " ended; change them only to correct a mistake."
+          : ""}
       </p>
       <h3>In each account · NT$</h3>
       {s.accounts.map((a) =>
         line(a.name, v[a.id], (n) => V({ ...v, [a.id]: n })),
       )}
       <h3>Already set aside</h3>
-      {line("Annual savings carried over", saved, S)}
+      {line(
+        carried
+          ? "Savings counted toward the " + YEAR + " goal"
+          : "Annual savings carried over",
+        saved,
+        S,
+      )}
+      {(carried || o.kept > 0) &&
+        line("Savings from earlier years", kept, K)}
       {line("Tithe still to give", tithe, T)}
+      {other !== 0 && (
+        <Row
+          title="Also carried over"
+          sub="Owed on the card and money in pots"
+          end={nt(other)}
+        />
+      )}
       <Row title="Free to spend or assign" end={nt(free)} />
       <small>
         Savings and tithe are part of the balances above, not money on top of
@@ -2835,6 +2931,13 @@ function Accounts() {
       {b.reserve !== 0 && (
         <Row title="Past utility balance" end={mask(b.reserve)} />
       )}
+      {b.kept > 0 && (
+        <Row
+          title="Savings from earlier years"
+          sub={"Set aside · not part of the " + YEAR + " goal"}
+          end={mask(b.kept)}
+        />
+      )}
       {pots.map(([k, t]) => (
         <Row title={t} end={mask(b[k] ?? b.buckets[k])} />
       ))}
@@ -2863,7 +2966,11 @@ function Money() {
     m = calc(s, date),
     a = m.plan,
     c = m.closed || s.closed[m.p],
-    pendingRows = s.rows.filter(
+    pendingRows = [
+      // Claims still open when last year ended come first.
+      ...carriedClaims(s).map((c) => ({ ...c, detail: c.title, carried: true })),
+      ...s.rows,
+    ].filter(
       (r) =>
         ["Reimbursable", "Deposit"].includes(r.fund) && pending(s, r.id) > 0,
     ),
@@ -2996,7 +3103,11 @@ function Money() {
                 {pendingRows.map((r) => (
                   <Row
                     title={r.detail || r.fund}
-                    sub={stamp(r.date)}
+                    sub={
+                      r.carried
+                        ? "Carried over · " + stamp(r.date, longDay)
+                        : stamp(r.date)
+                    }
                     end={nt(pending(s, r.id))}
                     click={() => open("Settle", Move, { parent: r.id })}
                   />
@@ -4851,6 +4962,7 @@ function Today() {
       </div>
       <div class="cols today">
         <div class="stack">
+          <NewYear />
           {(a || missed.length > 0) && (
             <Box cls="up">
               {a && (
@@ -4991,10 +5103,7 @@ function Today() {
                       h.id === "meal"
                         ? s.tasks.find((t) => t.meal)?.title
                         : h.target
-                          ? weekSum(s, date, h.id) +
-                            " of " +
-                            h.target +
-                            " days" +
+                          ? ofTarget(weekSum(s, date, h.id), h.target) +
                             (h.floor ? " · " + h.floor + " minimum" : "")
                           : h.days
                             ? daysLabel(h.days)
@@ -5275,7 +5384,8 @@ function MapYear() {
 // How far a goal has come, in a few words, by the way it is measured.
 function goalStatus(s, g) {
   return g.kind === "training"
-    ? s.sessions.filter((t) => t.date >= START).length + " sessions"
+    ? s.sessions.filter((t) => t.date >= START && t.date <= END).length +
+      " sessions"
     : g.kind === "reading"
       ? sum(Object.entries(s.checks), ([d, x]) => +(d >= START && !!x.read)) +
         " days read"
@@ -5300,7 +5410,8 @@ function GoalDetail({ k }) {
       ) : g.kind === "training" ? (
         <>
           <p>
-            {s.sessions.filter((t) => t.date >= START).length} sessions logged
+            {s.sessions.filter((t) => t.date >= START && t.date <= END).length}{" "}
+            sessions logged
           </p>
           {["breakfast", "sugar", "meal"]
             .map(habitOf)
@@ -5898,7 +6009,8 @@ function Atlas() {
 // The year as a calendar. It opens on the month in view, laid out Monday to
 // Sunday, with a switch to the whole year for comparing months.
 function YearCalendar() {
-  let { s, date, jump, go } = use(),
+  let { s, date, jump, go, open, viewing } = use(),
+    own = s.daysOff,
     [view, V] = useS("Month"),
     [mon, M] = useS(month(date)),
     lo = month(LEAD),
@@ -5906,7 +6018,7 @@ function YearCalendar() {
   const fill = (d) =>
       // A public holiday is drawn in red; how full the colour is still shows
       // the day's essentials.
-      (holiday(d) ? "rgba(200,72,63," : "rgba(68,158,131,") +
+      (holiday(d, own) ? "rgba(200,72,63," : "rgba(68,158,131,") +
       (0.1 +
         (0.89 * sum(essentialsOn(plan, d), (k) => +!!value(s, d, k))) /
           (essentialsOn(plan, d).length || 1)) +
@@ -5916,13 +6028,13 @@ function YearCalendar() {
       <Btn
         cls={
           (date === d ? "highlight " : "") +
-          (holiday(d) ? "holiday " : "") +
+          (holiday(d, own) ? "holiday " : "") +
           (d === realday() ? "today" : "")
         }
         disabled={!inRange(d)}
         title={
           stamp(d) +
-          (holiday(d) ? " · " + holiday(d) : "") +
+          (holiday(d, own) ? " · " + holiday(d, own) : "") +
           (due(d) ? " · task due" : "")
         }
         style={{ background: fill(d) }}
@@ -5943,8 +6055,8 @@ function YearCalendar() {
       let d = new Date(+mon.slice(0, 4), +mon.slice(5) - 1 + n, 1, 12);
       M(month(iso(d)));
     },
-    here = holidaysIn(mon + "-01", mon + "-31"),
-    list = view === "Month" ? here : holidaysIn(LEAD, END);
+    here = holidaysIn(mon + "-01", mon + "-31", own),
+    list = view === "Month" ? here : holidaysIn(LEAD, END, own);
   return (
     <>
       <Box cls="calendar">
@@ -6011,17 +6123,24 @@ function YearCalendar() {
       </Box>
       <Box>
         <Heading
-          title={view === "Month" ? "Holidays this month" : "Public holidays"}
+          title={view === "Month" ? "Holidays this month" : "Holidays"}
+          {...(viewing
+            ? {}
+            : { label: "Edit", action: () => open("Holidays", Holidays) })}
         />
-        <small>Taiwan · including days off in lieu</small>
-        {!holidaysListed(YEAR) && (
+        <small>
+          {holidaysListed(YEAR)
+            ? "Taiwan · including days off in lieu"
+            : "Days off you have added"}
+        </small>
+        {!holidaysListed(YEAR) && !own?.length && (
           <p>
-            The {YEAR} holiday calendar has not been added yet, so its days
-            off are not marked.
+            The {YEAR} public holiday calendar is not built in yet, so its
+            days off are not marked. Add your own with Edit.
           </p>
         )}
-        {holidaysListed(YEAR) && !list.length && (
-          <p>No public holidays this month.</p>
+        {(holidaysListed(YEAR) || own?.length > 0) && !list.length && (
+          <p>No holidays this month.</p>
         )}
         {list.map(([from, to, name]) => (
           <Row
@@ -6093,7 +6212,13 @@ function Life() {
                       (h.floor ? " · " + h.floor + " minimum" : "")
                     : ""
                 }
-                end={n + " of " + of + (minutes(h) ? " min" : of === 1 ? " day" : " days")}
+                end={
+                  minutes(h)
+                    ? n + " of " + of + " min"
+                    : h.target
+                      ? ofTarget(n, of)
+                      : n + " of " + of + (of === 1 ? " day" : " days")
+                }
               />
               <Meter v={n} t={of || 1} />
             </>
@@ -6151,6 +6276,12 @@ function DayPick({ v, set }) {
     </div>
   );
 }
+// A count against a weekly target. Past the target it stops reading as a
+// fraction: "7 days · target 5", never "7 of 5 days".
+const ofTarget = (n, t) =>
+  n > t
+    ? n + " days · target " + t
+    : n + " of " + t + (t === 1 ? " day" : " days");
 const howMany = (n, word) => n + " " + word + (n === 1 ? "" : "s"),
   habitLine = (h) =>
   [
@@ -6634,8 +6765,378 @@ function GoalForm({ k }) {
   );
 }
 // The account's years: the current one, and the finished ones kept to read.
+// ---- Starting a new year ----
+
+// A goal that has nothing left to do, so it is not carried over unasked.
+function finishedGoal(s, g) {
+  if (g.kind === "countries") return visitedCount(s) >= 3;
+  if (g.kind !== "progress") return false;
+  const p = goalProgress(s, g, g.habit);
+  return p.hand ? (s.goals[g.key] || 0) >= 100 : p.pct === 100;
+}
+// The year behind and the year ahead on one sheet: a look back, the few
+// choices only the person can make, and what carries over untouched. Before
+// the year has ended it is a preview with nothing to confirm.
+function Handover() {
+  const { s, commit, go, shut, over } = use(),
+    y = YEAR,
+    ny = y + 1,
+    wanted = Object.keys(events).filter((k) =>
+      s.cats.some((c) => c.id === k),
+    ),
+    [keep, K] = useS(() =>
+      plan.goals.filter((g) => !finishedGoal(s, g)).map((g) => String(g.key)),
+    ),
+    [salary, A] = useS(s.prefs.salary),
+    [target, T] = useS(s.prefs.target),
+    [count, C] = useS(0),
+    [special, P] = useS(() =>
+      Object.fromEntries(wanted.map((k) => [k, planned(s, k)])),
+    ),
+    [sure, S] = useS(false),
+    h = handoverPlan(s, bundle, keep),
+    c = h.closing,
+    back = yearSummary(s, plan, realday()),
+    pots = Object.entries(c.buckets).filter(([, v]) => v),
+    start = () =>
+      commit(
+        (x) =>
+          startYear(
+            x,
+            bundle,
+            { goals: keep, count, salary, target, special },
+            realday(),
+          ),
+        ny + " has started",
+      ).then((ok) => {
+        if (!ok) return S(false);
+        shut();
+        go("Today");
+      });
+  return (
+    <div class="handover">
+      <p>
+        {over
+          ? y +
+            " is finished. Starting " +
+            ny +
+            " puts it away as it ended, to read whenever you like, and opens a new year with everything that continues."
+          : ny +
+            " can be started from January 1. This is what starting it will do."}
+      </p>
+      <h3>{y} in review</h3>
+      <Row
+        title="Days with every essential done"
+        end={back.kept + " of " + back.days}
+      />
+      <Row title="Workouts finished" end={String(back.sessions)} />
+      <Row
+        title="Saved toward the goal"
+        end={nt(back.saved) + " of " + nt(back.target)}
+      />
+      <Row title="Tithe given" end={nt(back.given)} />
+      <Row title="Tasks completed" end={String(back.tasks)} />
+      <div class="pills">
+        <B
+          onClick={() => {
+            shut();
+            go("Life", "Reviews");
+          }}
+        >
+          Full review
+          <ChevronRight size={14} />
+        </B>
+      </div>
+
+      <h3>Goals to carry into {ny}</h3>
+      {plan.goals.length === 0 && <small>No goals in the plan.</small>}
+      {plan.goals.map((g) => {
+        const k = String(g.key),
+          on = keep.includes(k);
+        return (
+          <Row
+            title={g.title}
+            sub={
+              goalStatus(s, g) + (finishedGoal(s, g) ? " · finished" : "")
+            }
+            end={<Mark on={on} />}
+            click={() => K(on ? keep.filter((v) => v !== k) : [...keep, k])}
+          />
+        );
+      })}
+      <small class="hint">
+        A goal you leave stays in {y}, with its open next actions. New goals
+        can be added at any time.
+      </small>
+
+      <h3>Money carried over</h3>
+      {s.accounts.map((a) => (
+        <Row title={a.name} end={nt(c.accounts[a.id])} />
+      ))}
+      {c.tithe > 0 && <Row title="Tithe still to give" end={nt(c.tithe)} />}
+      {c.unpaid > 0 && <Row title="Owed on the card" end={nt(c.unpaid)} />}
+      {c.claims.length > 0 && (
+        <Row
+          title="Awaiting settlement"
+          sub={howMany(c.claims.length, "claim")}
+          end={nt(sum(c.claims, (v) => v.amount))}
+        />
+      )}
+      {c.reserve !== 0 && (
+        <Row title="Past utility balance" end={nt(c.reserve)} />
+      )}
+      {pots.map(([k, v]) => (
+        <Row
+          title={"Set aside · " + k.replace(/^./, (l) => l.toUpperCase())}
+          end={nt(v)}
+        />
+      ))}
+      <Row
+        title="Savings set aside so far"
+        sub="Stays set aside"
+        end={nt(c.saving + c.kept)}
+      />
+      <small class="hint">
+        Every balance starts {ny} exactly where {y} ends.
+      </small>
+
+      <h3>Plan for {ny}</h3>
+      <Amount label="Monthly take-home salary" v={salary} set={A} min="0" />
+      <Amount label={"Savings goal for " + ny} v={target} set={T} min="0" />
+      <Amount
+        label={"Savings to count toward the " + ny + " goal"}
+        v={count}
+        set={C}
+        min="0"
+        max={c.saving}
+      />
+      <small class="hint">
+        Leave at 0 to start the goal fresh; up to {nt(c.saving)} can count.
+        Your savings stay set aside either way.
+      </small>
+      {wanted.length > 0 && (
+        <>
+          <h3>Annual commitments</h3>
+          <small>
+            Planned totals for {ny}. Set to 0 anything that is not happening.
+          </small>
+          {wanted.map((k) => (
+            <label class="spread">
+              {itemTitle(s.cats.find((v) => v.id === k))}
+              <input
+                type="number"
+                inputMode="numeric"
+                min="0"
+                step="1"
+                value={special[k]}
+                onInput={(e) => P({ ...special, [k]: e.target.value })}
+              />
+            </label>
+          ))}
+        </>
+      )}
+
+      <h3>Also continues</h3>
+      <p>
+        {howMany(h.habits.length, "habit")}, your daily rhythm and{" "}
+        {howMany(plan.pillars.length, "pillar")} ·{" "}
+        {howMany(h.tasks.length, "open task")} ·{" "}
+        {howMany(h.trips.length, "trip")} not yet taken · all training
+        history and body progress.
+      </p>
+      <h3>Starts empty</h3>
+      <p>
+        Daily ticks, water and reading days, the money entries, budget amounts
+        changed for single months, and closed months.
+      </p>
+      {!over ? (
+        <small class="hint">
+          Nothing changes until you start {ny} yourself, on or after January
+          1.
+        </small>
+      ) : sure ? (
+        <div
+          class="sure go"
+          role="alertdialog"
+          aria-label={"Start " + ny + "?"}
+        >
+          <b>
+            Start {ny}? {y} can then only be read.
+          </b>
+          <div class="pills">
+            <B onClick={() => S(false)}>Not yet</B>
+            <B onClick={start}>Start {ny}</B>
+          </div>
+        </div>
+      ) : (
+        <>
+          <small class="hint">
+            A backup first is worth a moment: Preferences → Backup.
+          </small>
+          <Big onClick={() => S(true)}>
+            Start {ny}
+            <ArrowRight size={15} />
+          </Big>
+        </>
+      )}
+    </div>
+  );
+}
+// After a new year starts: the parts of the plan worth a look, each ticked
+// off once opened. It stays on Today until dismissed.
+function NewYear() {
+  const { s, open, go, edit, viewing } = use(),
+    st = s.setup;
+  if (viewing || !st || st.year !== YEAR || st.done) return null;
+  const seen = st.seen || [],
+    items = [
+      [
+        "habits",
+        "Habits & essentials",
+        "Add, change or retire",
+        () => open("Habits", HabitList),
+      ],
+      [
+        "rhythm",
+        "Daily rhythm",
+        "The times and blocks of your day",
+        () => open("Daily rhythm", RhythmList),
+      ],
+      [
+        "pillars",
+        "Pillars & milestones",
+        "What each pillar aims at this year",
+        () => open("Pillars", PillarList),
+      ],
+      [
+        "goals",
+        "Goals",
+        howMany(plan.goals.length, "goal") + " so far · add new ones",
+        () => go("Goals", "Projects"),
+      ],
+      [
+        "money",
+        "Income, savings goal & bonuses",
+        "What you expect in " + YEAR,
+        () => open("Savings & income", Rules),
+      ],
+      [
+        "budget",
+        "Budget amounts",
+        "Monthly limits and bills",
+        () => go("Money", "Budgets"),
+      ],
+      [
+        "days",
+        "Holidays",
+        "Days off in " + YEAR,
+        () => open("Holidays", Holidays),
+      ],
+    ];
+  return (
+    <Box cls="newyear">
+      <Heading title={"Set up " + YEAR}>
+        <B onClick={() => edit((x) => void (x.setup.done = true))}>Done</B>
+      </Heading>
+      <small>
+        {YEAR - 1} is put away; it can be read in Preferences → Years. These
+        are worth a look now.
+      </small>
+      {items.map(([k, title, sub, act]) => (
+        <Row
+          title={title}
+          sub={sub}
+          end={<Mark on={seen.includes(k)} />}
+          click={() => {
+            if (!seen.includes(k))
+              edit((x) => void (x.setup.seen = [...(x.setup.seen || []), k]));
+            act();
+          }}
+        />
+      ))}
+    </Box>
+  );
+}
+// Days off a person adds for the year, beside the public holidays.
+function Holidays() {
+  const { s, edit } = use(),
+    own = (s.daysOff || [])
+      .slice()
+      .sort((a, b) => a[0].localeCompare(b[0])),
+    [name, N] = useS(""),
+    [from, F] = useS(""),
+    [to, T] = useS("");
+  return (
+    <div class="planlist">
+      <p>
+        {holidaysListed(YEAR)
+          ? "Taiwan’s public holidays for " +
+            YEAR +
+            " are already marked. Add any other days off of your own."
+          : "The public holiday calendar for " +
+            YEAR +
+            " is not built in yet. Add your days off here and they are marked in the calendar."}
+      </p>
+      {own.length === 0 && <small>None added yet.</small>}
+      {own.map((e) => (
+        <Row
+          title={e[2]}
+          sub={
+            e[0] === e[1]
+              ? stamp(e[0], { weekday: "short", month: "short", day: "numeric" })
+              : stamp(e[0]) + " – " + stamp(e[1])
+          }
+          end={
+            <B
+              danger
+              aria-label={"Remove " + e[2]}
+              onClick={() => edit((x) => removeDayOff(x, e), "Removed")}
+            >
+              Remove
+            </B>
+          }
+        />
+      ))}
+      <Form
+        label="Add day off"
+        submit={async () => {
+          const ok = await edit(
+            (x) => addDayOff(x, { name, from, to }, START, END),
+            "Added",
+          );
+          if (ok) {
+            N("");
+            F("");
+            T("");
+          }
+        }}
+      >
+        <Field label="Name" v={name} set={N} required maxLength={60} />
+        <div class="formpair">
+          <Field
+            label="First day"
+            type="date"
+            v={from}
+            set={F}
+            required
+            min={START}
+            max={END}
+          />
+          <Field
+            label="Last day · optional"
+            type="date"
+            v={to}
+            set={T}
+            min={from || START}
+            max={END}
+          />
+        </div>
+      </Form>
+    </div>
+  );
+}
 function Years() {
-  let { years, thisYear, viewing, lookAt } = use();
+  let { years, thisYear, viewing, lookAt, whole, edit, shut } = use();
   return (
     <div class="planlist">
       <p>
@@ -6656,6 +7157,32 @@ function Years() {
           click={() => lookAt(y)}
         />
       ))}
+      {!viewing && canUndo(whole) && (
+        <>
+          <small class="hint">
+            {thisYear} was started by mistake? You can go back while nothing
+            is recorded in it yet.
+          </small>
+          <Sure
+            icon={History}
+            label={"Go back to " + (thisYear - 1)}
+            ask={
+              "Reopen " +
+              (thisYear - 1) +
+              "? Changes made to the " +
+              thisYear +
+              " plan are discarded."
+            }
+            yes="Go back"
+            act={() =>
+              edit(
+                (x) => void undoYear(x),
+                thisYear - 1 + " is open again",
+              ).then((ok) => ok && shut())
+            }
+          />
+        </>
+      )}
     </div>
   );
 }
@@ -6674,6 +7201,8 @@ function SettingsView() {
       years,
       thisYear,
       whole,
+      over,
+      viewing,
     } = use(),
     p = s.prefs,
     [backup, setBackup] = useS(null),
@@ -6755,6 +7284,19 @@ function SettingsView() {
           title="Planning year"
           sub="The year this plan, its budget and goals cover"
           end={String(YEAR)}
+        />
+      )}
+      {!viewing && (
+        <Row
+          title={over ? "Start " + (thisYear + 1) : "Next year"}
+          sub={
+            over
+              ? thisYear + " has ended · review it and carry on"
+              : "What starting " + (thisYear + 1) + " will carry over"
+          }
+          click={() =>
+            open(over ? "Start " + (thisYear + 1) : "Next year", Handover)
+          }
         />
       )}
       <Row
@@ -6871,6 +7413,10 @@ function SettingsView() {
                       // Older backups record neither the year nor past ones.
                       "year",
                       "past",
+                      // Set by starting a new year.
+                      "opening",
+                      "setup",
+                      "daysOff",
                       // A backup from before the plan was edited has none.
                       "plan",
                     ].includes(k),
@@ -6879,13 +7425,13 @@ function SettingsView() {
                 throw Error("Choose your unified Tessera backup.");
               // Checked as the year the backup is of, which may not be the
               // one on screen.
-              const was = YEAR;
+              const back = holdYear();
               try {
-                setYear(yearOf(b.state));
+                enterYear(b.state);
                 auditLedger(b.state);
                 calc(b.state, START);
               } finally {
-                setYear(was);
+                back();
               }
               setBackup(b.state);
             } catch {
