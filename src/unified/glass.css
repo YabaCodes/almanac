@@ -1965,3 +1965,19 @@
 #almanac27 main .box > small + .pill.wide {
   margin-top: 12px;
 }
+
+/* Chip rows. The original screens' rule for .chips makes a row bleed 20px past
+   its column and scroll sideways. Here the rows wrap, so that bleed only made
+   a sheet a little wider than itself, and a phone let the whole sheet be
+   dragged sideways. */
+#almanac27 .chips {
+  margin-left: 0;
+  margin-right: 0;
+  padding-left: 0;
+  padding-right: 0;
+  overflow: visible;
+}
+/* A sheet scrolls up and down only. */
+#almanac27 dialog.sheet {
+  overflow-x: hidden;
+}
