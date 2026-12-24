@@ -238,6 +238,8 @@ export function startYear(x, bundle, choice = {}, today) {
 // money entry and no day recorded. Changes made to the new plan are lost.
 export const canUndo = (s) =>
   !!s.past?.[yearOf(s) - 1] &&
+  // A year stored on its own, and not on this device, cannot be reopened.
+  !s.past[yearOf(s) - 1].archived &&
   s.rows.length === 0 &&
   Object.keys(s.checks || {}).length === 0;
 export function undoYear(x) {

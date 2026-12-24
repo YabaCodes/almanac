@@ -165,6 +165,7 @@ import {
   canUndo,
   undoYear,
 } from "./handover.js";
+import { stored, awaited, READ_ONLY } from "./archive.js";
 import { PROJECT_CATEGORIES } from "./wealth/projects.js";
 import { INCOME_TYPES } from "./wealth/defaults.js";
 import { capPace } from "./wealth/pacing.js";
@@ -654,7 +655,10 @@ function App({ first }) {
     // A finished year being looked at; null while on the current one.
     [seen, see] = useS(null),
     live = s,
-    viewing = seen && pastYears(live).includes(seen) ? seen : null,
+    viewing =
+      seen && pastYears(live).includes(seen) && !stored(live.past[seen])
+        ? seen
+        : null,
     // A finished year is shown as it ended, in the look chosen now, with
     // nothing left running.
     _s =
@@ -688,7 +692,7 @@ function App({ first }) {
     posting = useRef(false);
   useEffect(
     () =>
-      workspace.listen(setStatus, (remote) => {
+      workspace.listen(setStatus, (remote, own) => {
         // Another device may have moved the account on to a new year.
         if (yearOf(remote) !== yearOf(latest.current)) {
           see(null);
@@ -696,6 +700,9 @@ function App({ first }) {
         }
         latest.current = remote;
         setS(remote);
+        // This device's own housekeeping (a finished year put away or
+        // brought back on) changes nothing the person can see being edited.
+        if (own) return;
         show(null);
         tell("Updated from another device");
       }),
@@ -781,6 +788,15 @@ function App({ first }) {
   reading.current = viewing;
   // Open a finished year to read, or return to the current one.
   const lookAt = (y) => {
+    if (y && stored(latest.current.past?.[y])) {
+      // Its records are kept in the account and not yet on this device.
+      workspace.sync();
+      return tell(
+        navigator.onLine
+          ? "Loading " + y + "…"
+          : y + " will load when you are back online.",
+      );
+    }
     const to = y || yearOf(latest.current);
     see(y || null);
     dateTo(homeDay(to, realday(), runIn(latest.current, to)));
@@ -799,7 +815,7 @@ function App({ first }) {
     return (queue.current = queue.current.then(async () => {
       try {
         let base = latest.current,
-          next = clone(base);
+          next = workspace.fork(base);
         fn(next);
         // A restored backup can be of another year: check it as that year.
         const back = holdYear(),
@@ -812,7 +828,8 @@ function App({ first }) {
           back();
         }
         next.rev = base.rev + 1;
-        await workspace.edit(next);
+        // What comes back is the account as saved, with its stored years.
+        next = (await workspace.edit(next)) || next;
         latest.current = next;
         if (moved) dateTo(homeDay(yearOf(next), realday(), runIn(next)));
         setS(next);
@@ -820,7 +837,13 @@ function App({ first }) {
         if (m) tell(typeof m === "function" ? m(next) : m);
         return true;
       } catch (e) {
-        tell(e.message);
+        // The records of a stored year are frozen; an attempt to change
+        // one surfaces here.
+        tell(
+          e instanceof TypeError && /read.?only|not extensible/i.test(e.message)
+            ? READ_ONLY
+            : e.message,
+        );
         return false;
       } finally {
         if (leave) posting.current = false;
@@ -3264,7 +3287,9 @@ function historySummary(a) {
   );
 }
 function WorkoutDetail({ item }) {
-  let { commit } = use();
+  let { commit } = use(),
+    // A workout from a year that has been stored can only be read.
+    locked = Object.isFrozen(item);
   return (
     <>
       {recentProgress(use().s, item).map((label) => (
@@ -3290,16 +3315,22 @@ function WorkoutDetail({ item }) {
           }
         />
       ))}
-      <Sure
-        label="Delete session"
-        ask="Remove this session and recalculate progress?"
-        yes="Delete"
-        act={() =>
-          commit((x) => {
-            x.sessions = x.sessions.filter((v) => v.id !== item.id);
-          }, "Session removed")
-        }
-      />
+      {locked ? (
+        <small class="hint">
+          This workout belongs to a finished year and can only be read.
+        </small>
+      ) : (
+        <Sure
+          label="Delete session"
+          ask="Remove this session and recalculate progress?"
+          yes="Delete"
+          act={() =>
+            commit((x) => {
+              x.sessions = x.sessions.filter((v) => v.id !== item.id);
+            }, "Session removed")
+          }
+        />
+      )}
     </>
   );
 }
@@ -7152,11 +7183,22 @@ function Years() {
       {years.map((y) => (
         <Row
           title={String(y)}
-          sub="Finished · read only"
+          sub={
+            stored(whole.past[y])
+              ? "Finished · loads when you are online"
+              : "Finished · read only"
+          }
           end={<Mark on={viewing === y} />}
           click={() => lookAt(y)}
         />
       ))}
+      {years.some((y) => Object.isFrozen(whole.past[y])) && (
+        <small class="hint">
+          Finished years are stored apart from the current one, so everyday
+          saving stays quick. Workouts and check-ins from those years can be
+          read but not changed.
+        </small>
+      )}
       {!viewing && canUndo(whole) && (
         <>
           <small class="hint">
@@ -7373,7 +7415,16 @@ function SettingsView() {
       <h4>Backup</h4>
       <B
         cls="wide"
-        onClick={() =>
+        onClick={() => {
+          // A finished year stored on its own must be on this device, or
+          // the file would not hold the whole account.
+          if (awaited(whole).length) {
+            workspace.sync();
+            return tell(
+              awaited(whole).join(" and ") +
+                " is not on this device yet. Go online, then back up again.",
+            );
+          }
           savefile(
             "Tessera-" + date + ".json",
             JSON.stringify({
@@ -7383,8 +7434,8 @@ function SettingsView() {
               // The whole account, also while a finished year is on screen.
               state: whole,
             }),
-          )
-        }
+          );
+        }}
       >
         <FileDown size={16} />
         Export private backup
@@ -7401,6 +7452,8 @@ function SettingsView() {
                 b.format !== "almanac-unified-1" ||
                 b.owner !== workspace.owner ||
                 b.state?.version !== 1 ||
+                // Every finished year must be in the file itself.
+                awaited(b.state).length ||
                 Object.keys(workspace.first).some(
                   (k) =>
                     !(k in b.state) &&
