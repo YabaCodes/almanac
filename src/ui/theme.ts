@@ -1,5 +1,6 @@
+import { liveQuery } from 'dexie';
 import { useEffect, useState } from 'preact/hooks';
-import { useSetting } from './hooks';
+import { getSetting, setSetting } from '../data/repo';
 
 export type Theme = 'horizon-light' | 'obsidian-dark' | 'solarized';
 export const THEMES: { value: Theme; label: string }[] = [
@@ -25,32 +26,59 @@ export function storedTheme(): Theme {
   try { return asTheme(localStorage.getItem(THEME_KEY)); } catch { return 'horizon-light'; }
 }
 
-// A choice just made, held until the local database answers with it. Shared by every place that reads the theme,
-// so none of them can put the previous one back in that gap.
-let picked: Theme | null = null;
-const watchers = new Set<() => void>();
-function pick(t: Theme | null): void {
-  if (picked === t) return;
-  picked = t;
-  watchers.forEach((w) => w());
+// One theme for the whole app, held here and not in each component that reads it. The app shell and the Settings
+// picker both read it; when each kept its own copy of the database's answer, one could hear of a new choice before
+// the other, and for a moment the picker was drawn with the theme before, which took the tap back.
+let shown: Theme | null = null;
+/** Choices still on their way into the database. */
+let saving = 0;
+/** Moves on with every choice and every finished save, so an answer asked for before one of them can be told apart. */
+let epoch = 0;
+const readers = new Set<() => void>();
+let source: { unsubscribe(): void } | null = null;
+
+function show(theme: Theme): void {
+  if (theme === shown) return;
+  shown = theme;
+  applyTheme(theme);
+  try { localStorage.setItem(THEME_KEY, theme); } catch { /* storage unavailable */ }
+  readers.forEach((redraw) => redraw());
+}
+
+const read = () => { const asked = epoch; return getSetting<unknown>('theme', null).then((stored) => ({ asked, stored })); };
+
+/** Takes the database's theme (another tab, an earlier visit), unless it was read before a choice made here was saved. */
+function take({ asked, stored }: { asked: number; stored: unknown }): void {
+  if (stored !== null && saving === 0 && asked === epoch) show(asTheme(stored));
+}
+
+/** The choice is the theme from the tap on; the database is told, and is not waited for. */
+function choose(theme: Theme): void {
+  show(theme);
+  saving++;
+  epoch++;
+  void setSetting('theme', theme).finally(() => {
+    saving--;
+    epoch++;
+    // Answers that arrived while saving were set aside, so ask once more: this also puts back what is stored if the save failed.
+    if (saving === 0) void read().then(take, () => { /* database unavailable: the choice stands */ });
+  });
 }
 
 /** The chosen theme and its setter. The setting lives in the local database; localStorage mirrors it for the first paint. */
 export function useTheme(): [Theme, (t: Theme) => void] {
-  const [raw, set] = useSetting<unknown>('theme', null);
-  // The database answers a moment after a choice is made. Until it does, the choice itself is the theme:
-  // otherwise a render in that gap draws the picker with the old value and takes the tap back.
+  const theme = shown ?? storedTheme();
   const [, redraw] = useState(0);
   useEffect(() => {
-    const w = () => redraw((n) => n + 1);
-    watchers.add(w);
-    return () => { watchers.delete(w); };
+    const reader = () => redraw((n) => n + 1);
+    readers.add(reader);
+    if (shown === null) show(theme);
+    else if (shown !== theme) reader(); // it changed between this component's first draw and now
+    source ??= liveQuery(read).subscribe({ next: take, error: () => { /* database unavailable: localStorage's theme stays */ } });
+    return () => {
+      readers.delete(reader);
+      if (readers.size === 0) { source?.unsubscribe(); source = null; }
+    };
   }, []);
-  useEffect(() => { if (picked !== null && raw === picked) pick(null); });
-  const theme = picked ?? (raw === null ? storedTheme() : asTheme(raw));
-  useEffect(() => {
-    applyTheme(theme);
-    try { localStorage.setItem(THEME_KEY, theme); } catch { /* storage unavailable */ }
-  }, [theme]);
-  return [theme, (t) => { pick(t); set(t); }];
+  return [theme, choose];
 }
