@@ -1,0 +1,81 @@
+import { expect, test } from '@playwright/test';
+import { TODAY } from './workspace/account';
+import { APP, go, notice, openWorkspace, saved, sheet } from './workspace/open';
+
+// The app's offline worker would carry the page's requests past the test's
+// stand-in server on WebKit, where requests it handles cannot be answered
+// by a test. With it off, every request is answered here or refused.
+test.use({ serviceWorkers: 'block' });
+
+// A day in the workspace: the things recorded most often, each checked on
+// the screen and in what reaches the server.
+
+test('ticking an essential counts it, saves it, and it is still ticked after a reload', async ({ page, context }) => {
+  const ws = await openWorkspace(page, context);
+  const tally = page.locator(`${APP} .dayplan .tally`);
+  await expect(tally).toContainText('0 of 5');
+  await page.locator(`${APP} .dayplan .trow`).filter({ hasText: 'Morning prayer' }).locator('button').last().click();
+  await expect(tally).toContainText('1 of 5');
+  await saved(ws, 1);
+  expect(ws.server.row.payload.checks[TODAY].am).toBeTruthy();
+  await page.reload();
+  await expect(page.locator(`${APP} .dayplan .tally`)).toContainText('1 of 5');
+  expect(ws.errors).toEqual([]);
+});
+
+test('water goes up and down by one serving and cannot go below nothing', async ({ page, context }) => {
+  const ws = await openWorkspace(page, context);
+  const card = page.locator(`${APP} .metric.aqua`);
+  const less = card.getByRole('button', { name: 'Take off 250 ml' });
+  await expect(card).toContainText(/0 L\s*of 2\.5 L/);
+  await expect(less).toBeDisabled();
+  await card.getByRole('button', { name: 'Add 250 ml' }).click();
+  await card.getByRole('button', { name: 'Add 250 ml' }).click();
+  await expect(card).toContainText(/0\.5 L\s*of 2\.5 L/);
+  await less.click();
+  await expect(card).toContainText(/0\.25 L\s*of 2\.5 L/);
+  // Quick taps may share a save, so look at what the server ends up holding.
+  await expect.poll(() => ws.server.row.payload.checks[TODAY]?.water, { timeout: 10000 }).toBe(250);
+  expect(ws.errors).toEqual([]);
+});
+
+test('an expense is recorded, shown as spent, and the notice says what is left', async ({ page, context }) => {
+  const ws = await openWorkspace(page, context);
+  await go(page, 'Money', 'Overview');
+  await page.locator(`${APP} main`).getByRole('button', { name: 'Expense' }).first().click();
+  await sheet(page).getByRole('button', { name: 'Food & social' }).click();
+  await sheet(page).getByRole('button', { name: /^Food/ }).first().click();
+  await sheet(page).locator('input[inputmode=decimal]').first().fill('120');
+  await sheet(page).getByRole('button', { name: 'Save expense' }).click();
+  await expect(notice(page)).toContainText(/NT\$120 recorded · Food · NT\$[\d,]+ left/);
+  await expect(page.locator(`${APP} main`)).toContainText('Spent NT$120');
+  await saved(ws, 1);
+  expect(ws.server.row.payload.rows).toHaveLength(1);
+  expect(ws.errors).toEqual([]);
+});
+
+test('recording the salary sets a tenth aside and the month stops waiting for income', async ({ page, context }) => {
+  const ws = await openWorkspace(page, context);
+  await go(page, 'Money', 'Overview');
+  await expect(page.locator(`${APP} main`)).toContainText('Income not recorded yet');
+  await page.locator(`${APP} main`).getByRole('button', { name: 'Income' }).first().click();
+  await expect(sheet(page)).toContainText('Tithe · 10%');
+  await expect(sheet(page)).toContainText('NT$5,000');
+  await sheet(page).getByRole('button', { name: 'Confirm receipt & allocation' }).click();
+  await expect(sheet(page)).toHaveCount(0);
+  await expect(page.locator(`${APP} main`)).not.toContainText('Income not recorded yet');
+  await expect.poll(() => ws.server.row.payload.rows.length).toBeGreaterThan(0);
+  expect(ws.server.row.payload.rows[0]).toMatchObject({ type: 'income', cat: 'Salary', amount: 50000, tithe: 5000 });
+  expect(ws.errors).toEqual([]);
+});
+
+test('a body check-in is saved from the Progress page', async ({ page, context }) => {
+  const ws = await openWorkspace(page, context);
+  await go(page, 'Train', 'Progress');
+  await page.getByLabel('Weight in kg').fill('72.5');
+  await page.getByRole('button', { name: 'Save check-in' }).click();
+  await saved(ws, 1);
+  expect(ws.server.row.payload.measures).toHaveLength(1);
+  expect(ws.server.row.payload.measures[0]).toMatchObject({ date: TODAY });
+  expect(ws.errors).toEqual([]);
+});
