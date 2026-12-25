@@ -543,6 +543,12 @@ export const manual = (year) => [
             "Restore your backup brings the whole account back from that file.",
           ],
           [
+            "A mistake to undo",
+            "Preferences → Backup → Automatic copies",
+            "Pick a copy by its date and choose Restore this copy.",
+            "Tessera keeps a copy about once a week on its own. Restoring one replaces the account on all devices; what you had is copied first.",
+          ],
+          [
             "An update",
             "The Update ready notice, or Preferences → About",
             "Tap to refresh. About shows the version and when it was built.",

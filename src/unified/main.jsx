@@ -7902,6 +7902,11 @@ function SettingsView() {
         <FileDown size={16} />
         Export private backup
       </B>
+      <Row
+        title="Automatic copies"
+        sub="One a week, kept in your account"
+        click={() => open("Automatic copies", Copies)}
+      />
       <label>
         Restore your backup
         <input
@@ -7910,44 +7915,9 @@ function SettingsView() {
           onChange={async (evt) => {
             try {
               let b = JSON.parse(await evt.target.files[0].text());
-              if (
-                b.format !== "almanac-unified-1" ||
-                b.owner !== workspace.owner ||
-                b.state?.version !== 1 ||
-                // Every finished year must be in the file itself.
-                awaited(b.state).length ||
-                Object.keys(workspace.first).some(
-                  (k) =>
-                    !(k in b.state) &&
-                    ![
-                      "active",
-                      "timer",
-                      "openSaved",
-                      "openTithe",
-                      "fx",
-                      // Older backups record neither the year nor past ones.
-                      "year",
-                      "past",
-                      // Set by starting a new year.
-                      "opening",
-                      "setup",
-                      "daysOff",
-                      // A backup from before the plan was edited has none.
-                      "plan",
-                    ].includes(k),
-                )
-              )
+              if (b.format !== "almanac-unified-1" || b.owner !== workspace.owner)
                 throw Error("Choose your unified Tessera backup.");
-              // Checked as the year the backup is of, which may not be the
-              // one on screen.
-              const back = holdYear();
-              try {
-                enterYear(b.state);
-                auditLedger(b.state);
-                calc(b.state, START);
-              } finally {
-                back();
-              }
+              vetBackup(b.state);
               setBackup(b.state);
             } catch {
               setBackup(null);
@@ -7986,6 +7956,172 @@ function SettingsView() {
       >
         Sign out
       </B>
+    </div>
+  );
+}
+// Whether an account from a backup file or a kept copy can replace the one
+// in use: complete, with every finished year in it, and its ledger sound.
+function vetBackup(state) {
+  if (
+    state?.version !== 1 ||
+    // Every finished year must be in the backup itself.
+    awaited(state).length ||
+    Object.keys(workspace.first).some(
+      (k) =>
+        !(k in state) &&
+        ![
+          "active",
+          "timer",
+          "openSaved",
+          "openTithe",
+          "fx",
+          // Older backups record neither the year nor past ones.
+          "year",
+          "past",
+          // Set by starting a new year.
+          "opening",
+          "setup",
+          "daysOff",
+          // A backup from before the plan was edited has none.
+          "plan",
+        ].includes(k),
+    )
+  )
+    throw Error("Choose your unified Tessera backup.");
+  // Checked as the year the backup is of, which may not be the one on
+  // screen.
+  const back = holdYear();
+  try {
+    enterYear(state);
+    auditLedger(state);
+    calc(state, START);
+  } finally {
+    back();
+  }
+}
+// Copies of the account the server keeps: one a week, made on its own once
+// everything is saved. Any of them can be put back.
+const COPY_REASON = {
+  weekly: "Weekly copy",
+  manual: "Copy you made",
+  "before-restore": "Before a restore",
+};
+function copyLine(c) {
+  const n = c.summary || {},
+    count = (v, one) => v + " " + one + (v === 1 ? "" : "s");
+  return [
+    COPY_REASON[c.reason] || "Copy",
+    n.year,
+    count(n.workouts || 0, "workout"),
+    count(n.entries || 0, "money entry").replace("entrys", "entries"),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+const copyTime = (at) =>
+  new Date(at).toLocaleString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+function Copies() {
+  const { commit, tell, viewing } = use(),
+    [list, setList] = useS(undefined),
+    [busy, setBusy] = useS(""),
+    load = () =>
+      workspace.copies
+        .list()
+        .then(setList)
+        .catch(() => setList(false));
+  useEffect(() => {
+    load();
+  }, []);
+  const take = async () => {
+    setBusy("take");
+    try {
+      await workspace.copies.take("manual");
+      await load();
+      tell("Copy saved");
+    } catch (e) {
+      tell(e.message || "The copy could not be saved.");
+    }
+    setBusy("");
+  };
+  const restore = async (c) => {
+    setBusy(c.id);
+    try {
+      const state = await workspace.copies.read(c.id);
+      vetBackup(state);
+      // What is in use now is kept too, so a restore can itself be undone.
+      await workspace.copies.take("before-restore");
+      const done = await commit((x) => {
+        for (const key of Object.keys(x)) delete x[key];
+        Object.assign(x, state);
+      }, "Restored the copy from " + copyTime(c.taken_at));
+      if (!done) setBusy("");
+    } catch (e) {
+      tell(
+        navigator.onLine
+          ? e.message || "That copy could not be restored."
+          : "Go online to restore a copy.",
+      );
+      setBusy("");
+    }
+  };
+  return (
+    <div class="planlist copies">
+      <p>
+        Tessera keeps a copy of your whole account about once a week, on its
+        own, after everything is saved. The newest eight are kept. Putting
+        one back replaces what is on all your devices; what you have now is
+        copied first, so you can return to it.
+      </p>
+      {list === undefined && <small class="hint">Loading…</small>}
+      {list === false && (
+        <small class="hint">
+          The copies could not be loaded. Check your connection and open this
+          again.
+        </small>
+      )}
+      {list === null && (
+        <small class="hint">
+          Automatic copies are not switched on for this account yet. Until
+          they are, use “Export private backup” in Preferences.
+        </small>
+      )}
+      {list && !list.length && (
+        <small class="hint">
+          No copies yet. The first is taken on its own the next time
+          everything is saved.
+        </small>
+      )}
+      {list &&
+        list.map((c) => (
+          <div class="copy" key={c.id}>
+            <Row title={copyTime(c.taken_at)} sub={copyLine(c)} />
+            {!viewing && (
+              <Sure
+                icon={History}
+                label={busy === c.id ? "Restoring…" : "Restore this copy"}
+                ask={
+                  "Replace your account on all synced devices with the copy from " +
+                  copyTime(c.taken_at) +
+                  "?"
+                }
+                yes="Restore"
+                act={() => restore(c)}
+              />
+            )}
+          </div>
+        ))}
+      {list && !viewing && (
+        <B cls="wide" disabled={!!busy} onClick={take}>
+          <Plus size={16} />
+          {busy === "take" ? "Saving a copy…" : "Make a copy now"}
+        </B>
+      )}
     </div>
   );
 }
