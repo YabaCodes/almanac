@@ -5,6 +5,10 @@
 // reaches a real server: requests to any host but the test's own are
 // answered here or refused.
 //
+// This holds only while the app's offline worker is off: a spec that uses
+// this must set `test.use({ serviceWorkers: 'block' })`. On WebKit a page
+// under that worker sends its requests where a test cannot answer them.
+//
 // It answers the way the real one does where the app depends on it: a save
 // needs the current revision; a workout row is written once and can be
 // stored again; a table can be switched off, to test an account whose

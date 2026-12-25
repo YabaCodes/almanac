@@ -2,6 +2,11 @@ import { expect, test } from '@playwright/test';
 import { TODAY } from './workspace/account';
 import { APP, go, notice, openWorkspace, saved, sheet } from './workspace/open';
 
+// The app's offline worker would carry the page's requests past the test's
+// stand-in server on WebKit, where requests it handles cannot be answered
+// by a test. With it off, every request is answered here or refused.
+test.use({ serviceWorkers: 'block' });
+
 // A day in the workspace: the things recorded most often, each checked on
 // the screen and in what reaches the server.
 
@@ -29,7 +34,8 @@ test('water goes up and down by one serving and cannot go below nothing', async 
   await expect(card).toContainText(/0\.5 L\s*of 2\.5 L/);
   await less.click();
   await expect(card).toContainText(/0\.25 L\s*of 2\.5 L/);
-  await saved(ws, 3);
+  // Quick taps may share a save, so look at what the server ends up holding.
+  await expect.poll(() => ws.server.row.payload.checks[TODAY]?.water, { timeout: 10000 }).toBe(250);
   expect(ws.errors).toEqual([]);
 });
 

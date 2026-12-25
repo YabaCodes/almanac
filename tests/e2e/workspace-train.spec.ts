@@ -3,6 +3,11 @@ import { TODAY } from './workspace/account';
 import { APP, go, openWorkspace, sheet, type Workspace } from './workspace/open';
 import { wholeAccount } from './workspace/server';
 
+// The app's offline worker would carry the page's requests past the test's
+// stand-in server on WebKit, where requests it handles cannot be answered
+// by a test. With it off, every request is answered here or refused.
+test.use({ serviceWorkers: 'block' });
+
 // Training: a workout from start to finish, and where it is kept afterwards.
 
 // Log the three sets of the day's first exercise and finish the session.

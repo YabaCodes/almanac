@@ -1,6 +1,11 @@
 import { expect, test } from '@playwright/test';
 import { APP, go, notice, openWorkspace, saved, sheet } from './workspace/open';
 
+// The app's offline worker would carry the page's requests past the test's
+// stand-in server on WebKit, where requests it handles cannot be answered
+// by a test. With it off, every request is answered here or refused.
+test.use({ serviceWorkers: 'block' });
+
 // Preferences: the guide, and the copies of the account kept on the server.
 
 const openPreferences = (page: import('@playwright/test').Page) => page.locator(`${APP} button[aria-label='Preferences']`).first().click();

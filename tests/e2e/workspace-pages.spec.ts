@@ -1,6 +1,11 @@
 import { expect, test } from '@playwright/test';
 import { APP, go, openWorkspace } from './workspace/open';
 
+// The app's offline worker would carry the page's requests past the test's
+// stand-in server on WebKit, where requests it handles cannot be answered
+// by a test. With it off, every request is answered here or refused.
+test.use({ serviceWorkers: 'block' });
+
 // The Tessera workspace, opened as an invented account against a server that
 // lives in the test. These run on the phone profile; nothing here reaches a
 // real account.
