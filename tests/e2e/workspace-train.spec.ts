@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { TODAY } from './workspace/account';
+import { makeState, TODAY } from './workspace/account';
 import { APP, go, openWorkspace, sheet, type Workspace } from './workspace/open';
 import { wholeAccount } from './workspace/server';
 
@@ -25,6 +25,8 @@ async function trainToday(page: Page) {
 const settled = (ws: Workspace) => expect.poll(() => wholeAccount(ws.server).sessions.filter((t: any) => t?.status !== 'Active').length, { timeout: 10000 });
 
 test('a finished workout ticks the essential, appears in history and reaches the server whole', async ({ page, context }) => {
+  // Many taps in one test, and each waits for its press animation: allow three times the usual time.
+  test.slow();
   const ws = await openWorkspace(page, context);
   await trainToday(page);
   await settled(ws).toBe(1);
@@ -78,5 +80,61 @@ test('@desktop an account whose server has no workout rows yet saves the workout
   expect(ws.server.parts.size).toBe(0);
   await go(page, 'Train', 'Progress');
   await expect(page.locator(`${APP} main`)).toContainText('Full body B');
+  expect(ws.errors).toEqual([]);
+});
+
+// The program editor: what a training day holds, and in what order.
+const dayB = (page: Page) => sheet(page).locator('.planday').filter({ hasText: 'Full body B' });
+// The day's exercises in order. An assertion on this waits for the sheet to show them.
+const listed = (page: Page) => dayB(page).locator('.planitem b');
+const stored = (ws: Workspace, day: number) => ws.server.row.payload.programs[0].days[day].items.map((i: any) => i.exerciseId);
+
+test('the program editor adds, removes and reorders a day, and the next workout follows it', async ({ page, context }) => {
+  // Many taps in one test, and each waits for its press animation: allow three times the usual time.
+  test.slow();
+  const ws = await openWorkspace(page, context);
+  await go(page, 'Train', 'Workout');
+  await page.locator(`${APP} main`).getByRole('button', { name: 'Edit program' }).click();
+  await expect(listed(page)).toHaveText(['Trap-Bar Deadlift', 'Overhead Press', 'Lat Pulldown', 'Hanging Knee Raise']);
+  await dayB(page).getByRole('button', { name: 'Move Overhead Press up' }).click();
+  await dayB(page).getByRole('button', { name: /^Remove Lat Pulldown/ }).click();
+  await dayB(page).getByRole('button', { name: 'Exercise', exact: true }).click();
+  // The chooser leaves out what the day already has.
+  await expect(sheet(page).locator('button').filter({ hasText: 'Overhead Press' })).toHaveCount(0);
+  await sheet(page).getByLabel(/^Add to Wed/).fill('curl');
+  await sheet(page).locator('button').filter({ hasText: 'Dumbbell Curl' }).click();
+  await expect(listed(page)).toHaveText(['Overhead Press', 'Trap-Bar Deadlift', 'Hanging Knee Raise', 'Dumbbell Curl']);
+  // Nothing is saved until the program is.
+  expect(ws.server.saves).toBe(0);
+  await sheet(page).getByRole('button', { name: 'Save program' }).click();
+  await expect.poll(() => stored(ws, 1), { timeout: 10000 }).toEqual(['press', 'deadlift', 'legraise', 'curl']);
+  // The new exercise carries its own defaults; the other days are as they were.
+  expect(ws.server.row.payload.programs[0].days[1].items[3]).toMatchObject({ sets: 3, min: 10, max: 15, rest: 75 });
+  expect(stored(ws, 0)).toEqual(['squat', 'bench', 'row', 'plank']);
+  expect(stored(ws, 2)).toEqual(['lunge', 'bench', 'row', 'curl']);
+  // Today's workout starts on the exercise now first, and has the new one.
+  await page.locator(`${APP} main button`).filter({ hasText: 'Start workout' }).first().click();
+  await expect(sheet(page)).toContainText('Overhead Press');
+  await expect(sheet(page)).toContainText('Dumbbell Curl');
+  await expect(sheet(page)).not.toContainText('Lat Pulldown');
+  expect(ws.errors).toEqual([]);
+});
+
+test('a training day cannot be saved with no exercises', async ({ page, context }) => {
+  // A day with one exercise, so one removal empties it.
+  const state = makeState();
+  state.programs[0].days[1].items.length = 1;
+  const ws = await openWorkspace(page, context, { state });
+  await go(page, 'Train', 'Workout');
+  await page.locator(`${APP} main`).getByRole('button', { name: 'Edit program' }).click();
+  await dayB(page).getByRole('button', { name: /^Remove Trap-Bar Deadlift/ }).click();
+  await expect(dayB(page)).toContainText('No exercises in this day.');
+  await sheet(page).getByRole('button', { name: 'Save program' }).click();
+  await expect(sheet(page).getByRole('alert')).toContainText('Wed has no exercises');
+  expect(ws.server.saves).toBe(0);
+  // Backing out of the chooser changes nothing either.
+  await dayB(page).getByRole('button', { name: 'Exercise', exact: true }).click();
+  await sheet(page).getByRole('button', { name: 'Back to program' }).click();
+  await expect(dayB(page)).toContainText('No exercises in this day.');
   expect(ws.errors).toEqual([]);
 });
