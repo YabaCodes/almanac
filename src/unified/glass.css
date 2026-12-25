@@ -2159,3 +2159,44 @@
 #almanac27 .copies .copy:last-of-type {
   border-bottom: 0;
 }
+
+/* Program editor: each exercise carries its own move and remove buttons. */
+#almanac27 .planday {
+  display: grid;
+  gap: 12px;
+  margin-top: 18px;
+}
+#almanac27 .planday h4 {
+  margin: 0;
+}
+#almanac27 .planitem {
+  display: grid;
+  gap: 8px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--edge);
+}
+#almanac27 .planitem .spread {
+  gap: 10px;
+  align-items: center;
+}
+#almanac27 .planitem .spread > b {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#almanac27 .exacts {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+#almanac27 .exacts .circle {
+  width: 40px;
+  height: 40px;
+  margin: 0;
+  padding: 0;
+}
+#almanac27 .exacts .circle:disabled {
+  opacity: 0.35;
+}
+#almanac27 .exacts .circle.danger {
+  color: var(--over);
+}

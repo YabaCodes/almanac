@@ -382,7 +382,7 @@ export const manual = (year) => [
           ],
           [
             "Training plan.",
-            "In Train → Workout, tick the plan to follow. Edit program changes its days and exercises.",
+            "In Train → Workout, tick the plan to follow. Edit program changes each day: add an exercise, remove one, move it up or down, and set its sets, reps and rest. A workout already started keeps the exercises it began with.",
           ],
           [
             "Trips and holidays.",

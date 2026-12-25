@@ -67,6 +67,7 @@ import {
   Trash2,
   Pencil,
   ChevronDown,
+  ChevronUp,
   Pause,
   Play,
   Bookmark,
@@ -3571,7 +3572,7 @@ function Session() {
           .map((z) => (
             <Row
               title={z.name}
-              sub={z.primaryMuscle + " · " + z.equipment}
+              sub={muscleName(z.primaryMuscle) + " · " + z.equipment}
               click={() => {
                 // An extra for this session only; the program is unchanged.
                 apply((a, i, x) => {
@@ -4000,24 +4001,106 @@ function Exercise({ item }) {
   );
 }
 // k: which program to edit. Train passes the one it is showing, which during
-// a trip can differ from the default.
+// a trip can differ from the default. Exercises can be added to a day, taken
+// off it and reordered; nothing is saved until "Save program". A workout
+// already started keeps the exercises it began with.
 function PlanEdit({ k }) {
   let { s, commit } = use(),
     at = k ?? s.program,
     [p, P] = useS(clone(s.programs[at])),
-    [copy, K] = useS(false);
+    [copy, K] = useS(false),
+    [adding, A] = useS(-1),
+    [q, Q] = useS(""),
+    seek = useRef(null);
+  // Back from the chooser: show the day that was being edited, and the new
+  // exercise if one was added, not the top of the program.
+  useEffect(() => {
+    if (adding > -1 || !seek.current) return;
+    document
+      .querySelector('#almanac27 dialog[open] [data-at="' + seek.current + '"]')
+      ?.scrollIntoView({ block: "center" });
+    seek.current = null;
+  }, [adding]);
+  const nameOf = (i) =>
+      s.ex.find((e) => e.id === i.exerciseId)?.name || "Exercise",
+    change = (fn) => {
+      fn();
+      P({ ...p });
+    },
+    back = (to) => {
+      seek.current = to || "day" + adding;
+      A(-1);
+      Q("");
+    };
+  if (adding > -1) {
+    let d = p.days[adding],
+      found = s.ex.filter(
+        (z) =>
+          !d.items.some((i) => i.exerciseId === z.id) &&
+          [z.name, z.primaryMuscle, z.equipment]
+            .join(" ")
+            .toLowerCase()
+            .includes(q.toLowerCase()),
+      );
+    return (
+      <>
+        <span ref={toTop} />
+        <Field
+          label={"Add to " + days[d.weekday] + " · " + d.name}
+          v={q}
+          set={Q}
+        />
+        <B onClick={() => back()}>Back to program</B>
+        {found.map((z) => (
+          <Row
+            title={z.name}
+            sub={muscleName(z.primaryMuscle) + " · " + z.equipment}
+            click={() => {
+              let made = id();
+              change(() =>
+                d.items.push({
+                  id: made,
+                  exerciseId: z.id,
+                  sets: 3,
+                  min: z.defaultMin,
+                  max: z.defaultMax,
+                  rest: z.defaultRest,
+                  notes: "",
+                  supersetGroup: "",
+                }),
+              );
+              back(made);
+            }}
+          />
+        ))}
+        {!found.length && (
+          <p class="quiet">
+            {q
+              ? "No exercise matches. Add your own in Train → Library."
+              : "Every exercise is already in this day."}
+          </p>
+        )}
+      </>
+    );
+  }
   return (
     <Form
       label="Save program"
-      submit={() =>
-        commit((x) => {
+      submit={() => {
+        let empty = p.days.find((d) => !d.items.length);
+        if (empty)
+          throw Error(
+            days[empty.weekday] +
+              " has no exercises. Add at least one before saving.",
+          );
+        return commit((x) => {
           if (copy) {
             p.id = id();
             x.programs.push(p);
             x.program = x.programs.length - 1;
           } else x.programs[at] = p;
-        })
-      }
+        });
+      }}
     >
       <Field
         label="Name"
@@ -4030,14 +4113,48 @@ function PlanEdit({ k }) {
         end={<Mark on={copy} />}
         click={() => K(!copy)}
       />
-      {p.days.map((d) => (
-        <div>
+      {p.days.map((d, n) => (
+        <div class="planday" data-at={"day" + n}>
           <h4>
             {days[d.weekday]} · {d.name}
           </h4>
-          {d.items.map((i) => (
-            <div>
-              <b>{s.ex.find((e) => e.id === i.exerciseId)?.name}</b>
+          {d.items.map((i, j) => (
+            <div
+              class="planitem"
+              key={i.id ?? i.exerciseId + ":" + j}
+              data-at={i.id}
+            >
+              <div class="spread">
+                <b>{nameOf(i)}</b>
+                <div class="exacts">
+                  <Circle
+                    icon={ChevronUp}
+                    title={"Move " + nameOf(i) + " up"}
+                    disabled={!j}
+                    onClick={() =>
+                      change(() =>
+                        d.items.splice(j - 1, 2, d.items[j], d.items[j - 1]),
+                      )
+                    }
+                  />
+                  <Circle
+                    icon={ChevronDown}
+                    title={"Move " + nameOf(i) + " down"}
+                    disabled={j === d.items.length - 1}
+                    onClick={() =>
+                      change(() =>
+                        d.items.splice(j, 2, d.items[j + 1], d.items[j]),
+                      )
+                    }
+                  />
+                  <Circle
+                    icon={Trash2}
+                    cls="circle danger"
+                    title={"Remove " + nameOf(i) + " from " + days[d.weekday]}
+                    onClick={() => change(() => d.items.splice(j, 1))}
+                  />
+                </div>
+              </div>
               <div class="fields4">
                 {["sets", "min", "max", "rest"].map((k) => (
                   <Amount
@@ -4053,6 +4170,10 @@ function PlanEdit({ k }) {
               </div>
             </div>
           ))}
+          {!d.items.length && <p class="quiet">No exercises in this day.</p>}
+          <B add onClick={() => A(n)}>
+            Exercise
+          </B>
         </div>
       ))}
     </Form>
