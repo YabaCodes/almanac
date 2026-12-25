@@ -29,10 +29,16 @@ export async function openWorkspace(
   return { page, server: fake, errors };
 }
 
-// Go to one of the five pages, and to one of its sections.
+// Go to one of the five pages, and to one of its sections. A page that is
+// already open is not tapped again: every tap plays the press animation, and
+// a click waits for it to finish, which adds up over a sweep of every section.
 export async function go(page: Page, name: string, section?: string) {
-  await page.locator(`${APP} .product > nav button:visible, ${APP} aside .snav button:visible`).filter({ hasText: name }).first().click();
-  if (section) await page.locator(`${APP} .switches button`).filter({ hasText: section }).first().click();
+  const tab = page.locator(`${APP} .product > nav button:visible, ${APP} aside .snav button:visible`).filter({ hasText: name }).first();
+  if ((await tab.getAttribute('aria-current')) !== 'page') await tab.click();
+  if (section) {
+    const part = page.locator(`${APP} .switches button`).filter({ hasText: section }).first();
+    if (!(await part.evaluate((el) => el.classList.contains('chosen')))) await part.click();
+  }
 }
 
 export const sheet = (page: Page) => page.locator(`${APP} dialog[open]`);

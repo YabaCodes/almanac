@@ -23,6 +23,8 @@ test('the workspace opens on today for the signed-in account', async ({ page, co
 });
 
 test('every page and section opens without an error and fits the phone', async ({ page, context }) => {
+  // Fifteen screens in one test: three times the usual time, for a slow engine.
+  test.slow();
   const ws = await openWorkspace(page, context);
   let seen = 0;
   for (const name of PAGES) {
