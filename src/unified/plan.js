@@ -26,6 +26,7 @@ export const LINKS = [
 // How a goal is measured. The last three read what the app already records.
 export const MEASURES = [
   ["progress", "Actions and logged time"],
+  ["count", "A number to reach"],
   ["aspiration", "Ongoing, not measured"],
   ["reading", "Days read"],
   ["training", "Workouts logged"],
@@ -33,6 +34,42 @@ export const MEASURES = [
 ];
 export const PILLARS_MIN = 3,
   PILLARS_MAX = 8;
+
+// A goal that names a number, such as "Read six books", can be counted
+// toward it. This reads the number and what is being counted from the
+// title: { target: 6, unit: "books" }, or null when the title names none.
+const WORDS = [
+  "two",
+  "three",
+  "four",
+  "five",
+  "six",
+  "seven",
+  "eight",
+  "nine",
+  "ten",
+  "eleven",
+  "twelve",
+];
+export function numberIn(title) {
+  // Word by word, so "150,000", "Q2" and a year are not taken for a count.
+  const words = String(title || "")
+      .split(/\s+/)
+      .map((w) => w.replace(/^[^\p{L}\d]+|[^\p{L}\d]+$/gu, "")),
+    at = words.findIndex(
+      (w) => /^\d{1,3}$/.test(w) || WORDS.includes(w.toLowerCase()),
+    );
+  if (at < 0) return null;
+  const w = words[at],
+    target = /\d/.test(w) ? Number(w) : WORDS.indexOf(w.toLowerCase()) + 2;
+  const unit = words
+    .slice(at + 1)
+    .filter((v) => /^[\p{L}'-]+$/u.test(v))
+    .pop();
+  // A number with nothing after it ("Phase 2") is a label, not a count.
+  if (target < 2 || !unit) return null;
+  return { target, unit: unit.toLowerCase().slice(0, 24) };
+}
 
 const HABITS = [
   ["am", "Morning prayer", { essential: true }],
@@ -123,7 +160,12 @@ export function builtIn(bundle) {
       note: g.data?.note || "",
       pillar: pillars[PILLAR_GOALS.findIndex((l) => l.includes(j))]?.id ?? null,
       habit: GOAL_HABIT[j] ?? null,
-      kind: GOAL_KIND[j] || "progress",
+      // A goal whose title names a number is counted toward it.
+      ...(GOAL_KIND[j]
+        ? { kind: GOAL_KIND[j] }
+        : numberIn(g.title)
+          ? { kind: "count", ...numberIn(g.title) }
+          : { kind: "progress" }),
     })),
   };
 }
@@ -412,6 +454,18 @@ export function saveGoal(plan, f) {
       habit,
       kind: MEASURES.some(([k]) => k === f.kind) ? f.kind : "progress",
     };
+  // Only an emblem chosen by hand is kept; otherwise it follows the title.
+  if (GOAL_ICONS.some(([k]) => k === f.icon)) next.icon = f.icon;
+  else delete next.icon;
+  if (next.kind === "count") {
+    const n = Number(f.target);
+    if (!Number.isInteger(n) || n < 1 || n > 9999)
+      throw Error("Enter the number to reach, from 1 to 9999.");
+    next.target = n;
+    next.unit = String(f.unit ?? "")
+      .trim()
+      .slice(0, 24);
+  }
   if (old) plan.goals[plan.goals.indexOf(old)] = next;
   else plan.goals.push(next);
   return next;
@@ -423,5 +477,110 @@ export function removeGoal(x, plan, key) {
   plan.goals = plan.goals.filter((v) => v !== g);
   x.focus = (x.focus || []).filter((k) => String(k) !== String(key));
   if (x.goals) delete x.goals[key];
+  if (x.tally) delete x.tally[key];
   for (const t of x.tasks || []) if (t.goal === g.id) delete t.goal;
+}
+
+// ---- A goal's emblem ----
+
+// The emblems a goal can carry, by the name the plan stores.
+export const GOAL_ICONS = [
+  ["scripture", "Scripture"],
+  ["books", "Books"],
+  ["strength", "Strength"],
+  ["run", "Running"],
+  ["language", "Language"],
+  ["certificate", "Certificate"],
+  ["summit", "Summit"],
+  ["rocket", "Launch"],
+  ["globe", "World"],
+  ["family", "Family"],
+  ["shop", "Shop"],
+  ["savings", "Savings"],
+  ["sprout", "Growth"],
+  ["target", "Target"],
+];
+// What a goal's own words suggest, first match first.
+const SUGGEST = [
+  ["scripture", /bible|scripture|pray|devotion|faith|church|psalm/],
+  ["books", /book|novel|\bread/],
+  [
+    "strength",
+    /strong|strength|\bcore\b|\blift|muscle|\bgym|lean|deadlift|squat|press\b/,
+  ],
+  ["run", /\brun|marathon|\brace|\bkm\b|\bwalk|steps\b|cycle|swim/],
+  [
+    "language",
+    /german|spanish|french|chinese|mandarin|japanese|english|amharic|language|\bspeak|conversation/,
+  ],
+  ["certificate", /certif|course|degree|exam|diploma|\bstudy|licen[cs]e/],
+  ["summit", /\blead|promot|career|manager|senior|mentor/],
+  [
+    "rocket",
+    /launch|\bapp\b|\bship\b|publish|product|startup|release|\btool\b/,
+  ],
+  ["globe", /countr|travel|\bvisit|\btrip|abroad|world/],
+  [
+    "family",
+    /parent|family|mother|father|\bmom\b|\bdad\b|kids|children|wife|husband|\bhost\b|wedding|friend/,
+  ],
+  ["shop", /shop|store|business|stall|caf[eé]|restaurant|market/],
+  ["savings", /\bsav(e|ing)|fund|invest|debt|money|income|budget|reserve/],
+  ["sprout", /garden|plant|\bgrow|habit/],
+];
+const MEASURED = {
+  reading: "scripture",
+  training: "strength",
+  countries: "globe",
+};
+// The emblem a goal shows: the one chosen for it, or else the one its
+// words and its measure suggest.
+export function goalIcon(goal) {
+  if (GOAL_ICONS.some(([k]) => k === goal?.icon)) return goal.icon;
+  const title = String(goal?.title || "").toLowerCase();
+  return (
+    SUGGEST.find(([, re]) => re.test(title))?.[0] ||
+    MEASURED[goal?.kind] ||
+    "target"
+  );
+}
+
+// ---- What was done toward a goal ----
+
+// Kept per goal, for the year: `log` holds what was counted toward a
+// number, each entry dated and optionally named; `done` is the day a goal
+// was marked achieved. It is written the first time anything is recorded.
+const slot = (x, key) => ((x.tally ??= {})[key] ??= { log: [] });
+const day = (v) => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(v))) throw Error("Choose a date.");
+  return v;
+};
+// Count one toward a goal, or change an entry already there (f.id).
+export function logCount(x, goal, f) {
+  if (goal?.kind !== "count") throw Error("This goal is not counted.");
+  const s = slot(x, goal.key),
+    old = f.id && s.log.find((e) => e.id === f.id),
+    entry = {
+      id: old?.id || fresh("did_"),
+      date: day(f.date),
+      title: String(f.title ?? "")
+        .trim()
+        .slice(0, 80),
+    };
+  if (old) s.log[s.log.indexOf(old)] = entry;
+  else {
+    if (s.log.length >= 9999) throw Error("This goal's log is full.");
+    s.log.push(entry);
+  }
+  return entry;
+}
+export function unlogCount(x, goal, eid) {
+  const s = x.tally?.[goal.key];
+  if (s) s.log = s.log.filter((e) => e.id !== eid);
+}
+// Mark a goal achieved on a day, or reopen it (no day).
+export function markAchieved(x, goal, date) {
+  const s = slot(x, goal.key);
+  if (date) s.done = day(date);
+  else delete s.done;
 }

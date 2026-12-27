@@ -3,8 +3,16 @@ import { test, expect, afterEach } from "vitest";
 import * as domain from "../../src/unified/domain.js";
 // @ts-expect-error As above.
 import * as handover from "../../src/unified/handover.js";
-// @ts-expect-error As above.
-import { planOf, addHabit, retireHabit } from "../../src/unified/plan.js";
+import {
+  planOf,
+  ownPlan,
+  addHabit,
+  retireHabit,
+  saveGoal,
+  logCount,
+  markAchieved,
+  // @ts-expect-error As above.
+} from "../../src/unified/plan.js";
 
 const d = domain as any,
   h = handover as any;
@@ -579,6 +587,37 @@ test("going back is possible until something is recorded in the new year", () =>
     amount: 100,
   });
   expect(h.canUndo(spent)).toBe(false);
+});
+
+test("a goal carried over starts its count afresh, and the old year keeps its own", () => {
+  const s: any = account();
+  saveGoal(ownPlan(s, bundle), {
+    title: "Read four books",
+    kind: "count",
+    target: 4,
+    unit: "books",
+  });
+  const plan = planOf(s, bundle),
+    books = plan.goals.find((g: any) => g.kind === "count"),
+    strong = plan.goals.find((g: any) => g.title === "Get strong");
+  logCount(s, books, { title: "Emma", date: "2027-05-02" });
+  markAchieved(s, strong, "2027-10-01");
+  const x = h.startYear(s, bundle, {}, "2028-01-01");
+  expect(x.tally).toEqual({});
+  expect(d.goalLog(x, books)).toEqual([]);
+  expect(d.reachedOn(x, strong)).toBeNull();
+  // The goal itself, with its number, is still in the plan.
+  expect(
+    planOf(x, bundle).goals.find((g: any) => g.kind === "count"),
+  ).toMatchObject({ title: "Read four books", target: 4, unit: "books" });
+  // The finished year reads as it ended.
+  const past = x.past[2027];
+  expect(d.goalLog(past, books).map((e: any) => e.title)).toEqual(["Emma"]);
+  expect(d.reachedOn(past, strong)).toBe("2027-10-01");
+  // Counting in the new year is a record of that year: no going back.
+  expect(h.canUndo(x)).toBe(true);
+  logCount(x, books, { date: "2028-01-03" });
+  expect(h.canUndo(x)).toBe(false);
 });
 
 test("the year in a few numbers", () => {
