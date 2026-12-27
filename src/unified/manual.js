@@ -482,7 +482,7 @@ export const manual = (year) => [
             "The trip is over",
             "The trip",
             "Tick Visited and Save trip.",
-            "The country counts toward Visit three countries.",
+            "The country counts toward your countries goal, whose number you can change under Edit this goal. No task or tally is needed for it.",
           ],
           [
             "A trip is cancelled",

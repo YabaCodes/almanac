@@ -11,6 +11,7 @@ import {
   numberIn,
   GOAL_ICONS,
   goalIcon,
+  placesTarget,
   logCount,
   unlogCount,
   markAchieved,
@@ -250,4 +251,47 @@ test("an emblem chosen by hand is kept, and clearing it follows the name again",
     expect(goalIcon(goal(x, "Read more"))).toBe("books");
   }
   expect(validPlan(planOf(x, bundle))).toBe(true);
+});
+
+test("the countries goal is after the number given to it, or the one in its name, or three", () => {
+  const g = (title: string, target?: any) => ({
+    kind: "countries",
+    title,
+    ...(target == null ? {} : { target }),
+  });
+  expect(placesTarget(g("Visit three countries"))).toBe(3);
+  expect(placesTarget(g("Visit four countries"))).toBe(4);
+  expect(placesTarget(g("See the world"))).toBe(3);
+  expect(placesTarget(g("Visit four countries", 6))).toBe(6);
+  // A number left over from another measure is not taken for it.
+  expect(
+    placesTarget({ kind: "progress", title: "Travel more", target: 9 }),
+  ).toBe(3);
+});
+
+test("the countries goal keeps a number only when one is entered", () => {
+  const x = account();
+  saveGoal(ownPlan(x, bundle), {
+    title: "Visit four countries",
+    kind: "countries",
+  });
+  expect(goal(x, "Visit four countries").target).toBeUndefined();
+  saveGoal(ownPlan(x, bundle), {
+    ...goal(x, "Visit four countries"),
+    target: "5",
+  });
+  expect(placesTarget(goal(x, "Visit four countries"))).toBe(5);
+  // Cleared, it follows the name again.
+  saveGoal(ownPlan(x, bundle), {
+    ...goal(x, "Visit four countries"),
+    target: "",
+  });
+  expect(placesTarget(goal(x, "Visit four countries"))).toBe(4);
+  for (const target of [0, 1.5, 251, "lots"])
+    expect(() =>
+      saveGoal(ownPlan(x, bundle), {
+        ...goal(x, "Visit four countries"),
+        target,
+      }),
+    ).toThrow("Enter how many countries");
 });
