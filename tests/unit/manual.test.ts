@@ -7,7 +7,7 @@ const pages: Record<string, string[]> = {
   Today: [""],
   Train: ["Workout", "Progress", "Library"],
   Money: ["Overview", "Budgets", "Activity", "Wealth"],
-  Goals: ["Focus", "Habits", "Projects"],
+  Goals: ["Focus", "Habits", "Goals"],
   Life: ["Year", "Atlas", "Calendar", "Reviews"],
 };
 type Block = Record<string, unknown>;

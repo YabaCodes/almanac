@@ -37,7 +37,7 @@ export const manual = (year) => [
           [
             "Goals",
             "What you are working toward and the habits behind it.",
-            "Focus · Habits · Projects",
+            "Focus · Habits · Goals",
           ],
           [
             "Life",
@@ -226,7 +226,7 @@ export const manual = (year) => [
           ],
           [
             "Clear the task list.",
-            "Open Goals → Projects and scroll to Tasks. Give Inbox tasks a date, and re-date or delete anything overdue.",
+            "Open Goals → Goals and scroll to Tasks. Give Inbox tasks a date, and re-date or delete anything overdue.",
           ],
           [
             "Glance at money.",
@@ -602,7 +602,7 @@ export const manual = (year) => [
           ],
           [
             "Count one toward a goal",
-            "The goal's number and its list of what was counted · Counting in Goals → Focus · the goal's line in Projects and in the year review",
+            "The goal's number and its list of what was counted · Counting in Goals → Focus · the goal's line in Goals → Goals and in the year review",
           ],
           [
             "Mark a goal achieved",

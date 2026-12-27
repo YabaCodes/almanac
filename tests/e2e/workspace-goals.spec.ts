@@ -63,7 +63,7 @@ test('an entry counted by mistake can be removed', async ({ page, context }) => 
 test('a project goal moves by logging what was done and ends when it is marked achieved', async ({ page, context }) => {
   test.slow();
   const ws = await openWorkspace(page, context);
-  await go(page, 'Goals', 'Projects');
+  await go(page, 'Goals', 'Goals');
   const line = page.locator(`${APP} main button.item`).filter({ hasText: 'Plant a balcony garden' });
   await expect(line).toContainText('No actions yet');
   await line.click();
@@ -86,7 +86,7 @@ test('a project goal moves by logging what was done and ends when it is marked a
 
 test('a goal shows an emblem picked from its name, and another can be chosen', async ({ page, context }) => {
   const ws = await openWorkspace(page, context);
-  await go(page, 'Goals', 'Projects');
+  await go(page, 'Goals', 'Goals');
   const line = page.locator(`${APP} main button.item`).filter({ hasText: 'Plant a balcony garden' });
   await expect(line.locator('svg.medal')).toBeVisible();
   await line.click();
@@ -103,7 +103,7 @@ test('a goal shows an emblem picked from its name, and another can be chosen', a
 test('the countries goal counts trips marked visited in the Atlas, and its number can be changed', async ({ page, context }) => {
   test.slow();
   const ws = await openWorkspace(page, context);
-  await go(page, 'Goals', 'Projects');
+  await go(page, 'Goals', 'Goals');
   const line = page.locator(`${APP} main button.item`).filter({ hasText: 'Visit three countries' });
   // Goals the app measures by itself show their figure in the list too.
   await expect(line).toContainText('0 of 3 visited');
@@ -116,7 +116,7 @@ test('the countries goal counts trips marked visited in the Atlas, and its numbe
   await sheet(page).locator('button.item').filter({ hasText: 'Visited' }).click();
   await sheet(page).getByRole('button', { name: 'Save trip' }).click();
   await expect(page.locator(`${APP} .atlaskey`)).toContainText('1 of 3 countries visited');
-  await go(page, 'Goals', 'Projects');
+  await go(page, 'Goals', 'Goals');
   await expect(line).toContainText('1 of 3 visited');
 
   // Three becomes two.
