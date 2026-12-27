@@ -99,3 +99,33 @@ test('a goal shows an emblem picked from its name, and another can be chosen', a
   await expect.poll(() => ws.server.row.payload.plan?.goals.find((g: any) => g.title === 'Plant a balcony garden')?.icon).toBe('shop');
   expect(ws.errors).toEqual([]);
 });
+
+test('the countries goal counts trips marked visited in the Atlas, and its number can be changed', async ({ page, context }) => {
+  test.slow();
+  const ws = await openWorkspace(page, context);
+  await go(page, 'Goals', 'Projects');
+  const line = page.locator(`${APP} main button.item`).filter({ hasText: 'Visit three countries' });
+  // Goals the app measures by itself show their figure in the list too.
+  await expect(line).toContainText('0 of 3 visited');
+  await expect(page.locator(`${APP} main button.item`).filter({ hasText: 'Finish the reading plan' })).toContainText('days read');
+  await expect(page.locator(`${APP} main button.item`).filter({ hasText: 'Deadlift my bodyweight' })).toContainText('sessions');
+
+  // Nothing is entered on the goal: the trip is marked visited where it lives.
+  await go(page, 'Life', 'Atlas');
+  await page.locator(`${APP} main button.story`).filter({ hasText: 'Lisbon' }).click();
+  await sheet(page).locator('button.item').filter({ hasText: 'Visited' }).click();
+  await sheet(page).getByRole('button', { name: 'Save trip' }).click();
+  await expect(page.locator(`${APP} .atlaskey`)).toContainText('1 of 3 countries visited');
+  await go(page, 'Goals', 'Projects');
+  await expect(line).toContainText('1 of 3 visited');
+
+  // Three becomes two.
+  await line.click();
+  await expect(sheet(page).locator('.tallynum')).toHaveText(/^1\s*of 3 countries visited$/);
+  await sheet(page).locator('button.item').filter({ hasText: 'Edit this goal' }).click();
+  await sheet(page).getByRole('spinbutton', { name: 'Countries to visit' }).fill('2');
+  await sheet(page).getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(line).toContainText('1 of 2 visited');
+  await expect.poll(() => ws.server.row.payload.plan?.goals.find((g: any) => g.kind === 'countries')?.target).toBe(2);
+  expect(ws.errors).toEqual([]);
+});

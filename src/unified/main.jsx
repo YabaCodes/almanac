@@ -215,6 +215,7 @@ import {
   numberIn,
   GOAL_ICONS,
   goalIcon,
+  placesTarget,
   logCount,
   unlogCount,
   markAchieved,
@@ -5870,7 +5871,10 @@ function goalStatus(s, g) {
       : g.kind === "aspiration"
         ? "Ongoing aspiration"
         : g.kind === "countries"
-          ? Math.min(3, visitedCount(s)) + " of 3 visited"
+          ? Math.min(placesTarget(g), visitedCount(s)) +
+            " of " +
+            placesTarget(g) +
+            " visited"
           : goalLine(goalProgress(s, g, g.habit), s.goals[g.key] || 0);
 }
 // Recording something done toward a goal. For a counted goal it is one more
@@ -5978,7 +5982,7 @@ function GoalPick() {
 }
 // add: open straight on the form that records something done.
 function GoalDetail({ k, add = false }) {
-  let { s, date, edit, commit, open } = use(),
+  let { s, date, edit, commit, open, go } = use(),
     g = goalOf(k),
     [form, F] = useS(add ? {} : null);
   if (!g) return <p>This goal is no longer in your plan.</p>;
@@ -6049,7 +6053,29 @@ function GoalDetail({ k, add = false }) {
             ))}
         </>
       ) : g.kind === "countries" ? (
-        <p>{Math.min(3, visitedCount(s))} of 3 visited</p>
+        <div
+          class={
+            "tallycard " +
+            (visitedCount(s) >= placesTarget(g) ? "reached" : "")
+          }
+        >
+          <div class="tallynum">
+            <b>{Math.min(placesTarget(g), visitedCount(s))}</b>
+            <span>of {placesTarget(g)} countries visited</span>
+          </div>
+          <Meter
+            v={Math.min(placesTarget(g), visitedCount(s))}
+            t={placesTarget(g)}
+          />
+          <small>
+            Counted from the Atlas: a trip abroad counts once you switch on
+            Visited in its sheet. Each country counts once.
+          </small>
+          <B onClick={() => go("Life", "Atlas")}>
+            <MapIcon size={15} />
+            Open the Atlas
+          </B>
+        </div>
       ) : g.kind === "count" ? (
         <>
           <div class={"tallycard " + (reached ? "reached" : "")}>
@@ -6413,9 +6439,8 @@ function Goals() {
           sub={[
             g.area,
             g.kind === "aspiration" ? "Aspiration" : g.quarter,
-            g.kind === "progress" || g.kind === "count"
-              ? goalStatus(s, g)
-              : "",
+            // An aspiration has no figure; its label already says so.
+            g.kind === "aspiration" ? "" : goalStatus(s, g),
           ]
             .filter(Boolean)
             .join(" · ")}
@@ -6798,7 +6823,17 @@ function Atlas() {
           <i style="background:#b96235" />
           Planned
           <span>
-            {Math.min(3, visitedCount(s))} of 3 countries visited
+            {(() => {
+              // Measured against the countries goal, where the plan has one.
+              const g = plan.goals.find((v) => v.kind === "countries"),
+                n = visitedCount(s);
+              return g
+                ? Math.min(placesTarget(g), n) +
+                    " of " +
+                    placesTarget(g) +
+                    " countries visited"
+                : n + (n === 1 ? " country" : " countries") + " visited";
+            })()}
           </span>
         </small>
       </Box>
@@ -7600,6 +7635,22 @@ function GoalForm({ k }) {
             )}
         </>
       )}
+      {kind === "countries" && (
+        <>
+          <Amount
+            label="Countries to visit"
+            v={target}
+            set={G}
+            max="250"
+            required={false}
+            placeholder={placesTarget({ title })}
+          />
+          <small>
+            Counted from trips marked Visited in the Atlas. Left empty, the
+            number is read from the goal's name.
+          </small>
+        </>
+      )}
       {kind === "progress" && (
         <small>
           Progress is the next actions you complete. The goal is done when
@@ -7617,7 +7668,7 @@ function GoalForm({ k }) {
           </select>
         </label>
       )}
-      <small>Emblem</small>
+      <small class="picklabel">Emblem</small>
       <div class="emblempick">
         {GOAL_ICONS.map(([v, name]) => (
           <Btn
@@ -7663,7 +7714,7 @@ function GoalForm({ k }) {
 
 // A goal that has nothing left to do, so it is not carried over unasked.
 function finishedGoal(s, g) {
-  if (g.kind === "countries") return visitedCount(s) >= 3;
+  if (g.kind === "countries") return visitedCount(s) >= placesTarget(g);
   if (g.kind === "count") return goalLog(s, g).length >= g.target;
   if (g.kind !== "progress") return false;
   if (reachedOn(s, g)) return true;

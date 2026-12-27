@@ -457,6 +457,17 @@ export function saveGoal(plan, f) {
   // Only an emblem chosen by hand is kept; otherwise it follows the title.
   if (GOAL_ICONS.some(([k]) => k === f.icon)) next.icon = f.icon;
   else delete next.icon;
+  // The countries goal reads its number from its name unless one is given.
+  if (next.kind === "countries") {
+    if (f.target === "" || f.target == null) delete next.target;
+    else {
+      const n = Number(f.target);
+      if (!Number.isInteger(n) || n < 1 || n > 250)
+        throw Error("Enter how many countries, from 1 to 250.");
+      next.target = n;
+    }
+    delete next.unit;
+  }
   if (next.kind === "count") {
     const n = Number(f.target);
     if (!Number.isInteger(n) || n < 1 || n > 9999)
@@ -480,6 +491,15 @@ export function removeGoal(x, plan, key) {
   if (x.tally) delete x.tally[key];
   for (const t of x.tasks || []) if (t.goal === g.id) delete t.goal;
 }
+
+// How many countries the countries goal is after: the number given to it,
+// or the one its name states ("Visit four countries"), or three.
+export const placesTarget = (goal) =>
+  (goal?.kind === "countries" &&
+  Number.isInteger(goal.target) &&
+  goal.target > 0
+    ? goal.target
+    : numberIn(goal?.title)?.target) || 3;
 
 // ---- A goal's emblem ----
 
