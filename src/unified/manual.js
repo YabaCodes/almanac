@@ -217,6 +217,14 @@ export const manual = (year) => [
             "Open Goals → Focus. Current focus holds up to three goals. Open a goal and add its next actions as tasks with dates, so they appear on Today on the right day.",
           ],
           [
+            "Count what you finished.",
+            "A goal with a number to reach, such as six books, sits under Counting on Goals → Focus. Tap its plus when you finish one, name it if you like, and it is added to the goal's list with its date. Quick add → Goal progress does the same from any page.",
+          ],
+          [
+            "Log a step on any other goal.",
+            "Open the goal and tap Log what I did for something already done, or add a task for what comes next. When the goal itself is reached, tap Mark achieved.",
+          ],
+          [
             "Clear the task list.",
             "Open Goals → Projects and scroll to Tasks. Give Inbox tasks a date, and re-date or delete anything overdue.",
           ],
@@ -374,7 +382,7 @@ export const manual = (year) => [
           ],
           [
             "Pillars and Goals",
-            "(Your plan). Name the year's pillars and the goals under them.",
+            "(Your plan). Name the year's pillars and the goals under them. Each goal says how it is measured: next actions, a number to reach, or what the app already records. It carries an emblem picked from its name, which you can change.",
           ],
           [
             "Water goal and serving",
@@ -591,6 +599,14 @@ export const manual = (year) => [
           [
             "Tick a goal's next action",
             "The goal's progress, which is counted from its next actions and logged time",
+          ],
+          [
+            "Count one toward a goal",
+            "The goal's number and its list of what was counted · Counting in Goals → Focus · the goal's line in Projects and in the year review",
+          ],
+          [
+            "Mark a goal achieved",
+            "The goal's line everywhere it is listed · the year review, where it is not carried over unasked",
           ],
           [
             "Add an expense",

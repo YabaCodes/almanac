@@ -2200,3 +2200,124 @@
 #almanac27 .exacts .circle.danger {
   color: var(--over);
 }
+
+/* Goals: a number to reach, counted one tap at a time. */
+#almanac27 .tallycard {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+  border-radius: 18px;
+  background: var(--raised);
+  border: 1px solid var(--pane-edge);
+  box-shadow: var(--raised-shadow);
+}
+#almanac27 .tallynum {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+#almanac27 .tallynum b {
+  font-family: var(--ser);
+  font-size: 44px;
+  line-height: 1;
+  font-weight: 500;
+}
+#almanac27 .tallynum span {
+  font-size: 16px;
+  opacity: 0.75;
+}
+#almanac27 .tallycard.reached .tallynum b,
+#almanac27 .made.reached b {
+  color: var(--sea);
+}
+#almanac27 .made.reached b {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+/* The one tap that counts: the page's accent, so it reads as the action. */
+#almanac27 .circle.countone {
+  width: 44px;
+  height: 44px;
+  margin: 0;
+  padding: 0;
+  flex-shrink: 0;
+  background: var(--acc);
+  border-color: transparent;
+  color: #fff;
+}
+#almanac27 .night .circle.countone {
+  color: #10201f;
+}
+#almanac27 .tallyrow > .item {
+  min-width: 0;
+  flex: 1;
+}
+#almanac27 .tallylog h4 {
+  margin: 14px 0 2px;
+}
+#almanac27 .tallylog .spread > .item {
+  min-width: 0;
+  flex: 1;
+}
+#almanac27 .goalacts {
+  margin: 12px 0 4px;
+}
+#almanac27 .hintcard {
+  display: grid;
+  gap: 8px;
+}
+
+/* A goal's emblem: beside it wherever it is listed, and a grid to choose
+   from in its editor. */
+#almanac27 .item > .medal {
+  width: 40px;
+  height: 40px;
+}
+#almanac27 .goalhead {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+#almanac27 .goalhead .medal {
+  width: 56px;
+  height: 56px;
+}
+#almanac27 .goalhead p {
+  margin: 0;
+  min-width: 0;
+}
+#almanac27 .goalhead p small {
+  display: block;
+  margin-bottom: 3px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-size: 11px;
+  color: var(--acc-ink);
+}
+#almanac27 .emblempick {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(52px, 1fr));
+  gap: 8px;
+  margin: 6px 0 4px;
+}
+#almanac27 .emblempick button {
+  display: grid;
+  place-items: center;
+  width: auto;
+  min-height: 56px;
+  padding: 4px;
+  border-radius: 16px;
+  border: 1px solid transparent;
+  background: transparent;
+}
+#almanac27 .emblempick button[aria-pressed="true"] {
+  background: var(--raised);
+  border-color: var(--acc);
+  box-shadow: var(--raised-shadow);
+}
+#almanac27 .emblempick .medal {
+  width: 44px;
+  height: 44px;
+}

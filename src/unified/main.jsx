@@ -12,7 +12,7 @@ import {
   changeCategory,
 } from "./groups.js";
 import { annualSpent, annualBudget, suggest, surplus } from "./domain.js";
-import { Emblem } from "./emblems.jsx";
+import { Emblem, GoalEmblem } from "./emblems.jsx";
 import { render, createContext } from "preact";
 import {
   useState as useS,
@@ -149,6 +149,10 @@ import {
   liftTrends,
   goalProgress,
   goalLine,
+  goalLog,
+  reachedOn,
+  countLine,
+  countPace,
   muscleVolume,
   liftedKg,
   heatLevel,
@@ -208,6 +212,12 @@ import {
   removePillar,
   saveGoal,
   removeGoal,
+  numberIn,
+  GOAL_ICONS,
+  goalIcon,
+  logCount,
+  unlogCount,
+  markAchieved,
 } from "./plan.js";
 import "./font.css";
 import "./base.css";
@@ -1210,6 +1220,12 @@ function Quick() {
           () => go("Train", "Progress"),
         ],
         [ArrowDownLeft, "Income", "", () => open("Record income", Income)],
+        [
+          Target,
+          "Goal progress",
+          "Count one, or log what you did",
+          () => open("Goal progress", GoalPick),
+        ],
         [Calendar, "Change day", "", () => open("Choose day", ChooseDay)],
       ].map(([icon, title, sub, click]) => (
         <Row {...{ icon, title, sub, click }} />
@@ -5679,7 +5695,9 @@ function Pillar({ j }) {
           .filter((g) => g.pillar === p.id)
           .map((g) => (
             <Row
+              lead={<GoalEmblem kind={goalIcon(g)} />}
               title={g.title}
+              sub={goalStatus(s, g)}
               click={() => open(g.title, GoalDetail, { k: g.key })}
             />
           ))}
@@ -5837,9 +5855,15 @@ function MapYear() {
 }
 // How far a goal has come, in a few words, by the way it is measured.
 function goalStatus(s, g) {
+  if (g.kind === "count") {
+    const n = goalLog(s, g).length;
+    return countLine(n, g) + (n >= g.target ? " · reached" : "");
+  }
+  if (g.kind === "progress" && reachedOn(s, g))
+    return "Achieved · " + stamp(reachedOn(s, g));
   return g.kind === "training"
     ? s.sessions.filter((t) => t.date >= START && t.date <= END).length +
-      " sessions"
+        " sessions"
     : g.kind === "reading"
       ? sum(Object.entries(s.checks), ([d, x]) => +(d >= START && !!x.read)) +
         " days read"
@@ -5849,16 +5873,141 @@ function goalStatus(s, g) {
           ? Math.min(3, visitedCount(s)) + " of 3 visited"
           : goalLine(goalProgress(s, g, g.habit), s.goals[g.key] || 0);
 }
-function GoalDetail({ k }) {
-  let { s, date, edit, open } = use(),
-    g = goalOf(k);
-  if (!g) return <p>This goal is no longer in your plan.</p>;
-  let track = applies(habitOf(g.habit), date) ? g.habit : null,
-    made = goalProgress(s, g, g.habit),
-    focus = s.focus.some((f) => String(f) === String(g.key));
+// Recording something done toward a goal. For a counted goal it is one more
+// toward the number, named if you like ("which book"). For any other it is
+// an action already done, kept with the goal's next actions.
+function Did({ goal: g, old, back }) {
+  let { s, edit, date } = use(),
+    count = g.kind === "count",
+    [title, T] = useS(old?.title || ""),
+    [when, W] = useS(
+      old?.date || (date < START ? START : date > END ? END : date),
+    );
   return (
     <>
-      <p>{g.note}</p>
+      <Form
+        label={old ? "Save" : count ? "Count it" : "Log it"}
+        submit={() =>
+          edit(
+            (x) => {
+              if (count)
+                return void logCount(x, g, { id: old?.id, title, date: when });
+              if (!title.trim()) throw Error("Say what you did.");
+              x.tasks.push({
+                id: id(),
+                goal: g.id,
+                date: when,
+                title: title.trim().slice(0, 120),
+                repeat: "Once",
+                lines: [],
+                done: true,
+              });
+            },
+            count
+              ? (x) => countLine(goalLog(x, g).length, g)
+              : "Logged · counted toward this goal",
+          ).then((ok) => ok && back())
+        }
+      >
+        <Field
+          label={
+            count
+              ? "What was it? · optional"
+              : "What did you do toward this goal?"
+          }
+          v={title}
+          set={T}
+          maxlength={count ? 80 : 120}
+          required={!count}
+          placeholder={count ? "A title or a short note" : ""}
+          autoFocus
+        />
+        <Field
+          label="When"
+          type="date"
+          v={when}
+          set={W}
+          min={START}
+          max={END}
+          required
+        />
+      </Form>
+      <B cls="wide" onClick={back}>
+        Back to the goal
+      </B>
+      {old && (
+        <Sure
+          label="Remove this entry"
+          ask={"Remove “" + (old.title || "this entry") + "” from the count?"}
+          act={() =>
+            edit((x) => unlogCount(x, g, old.id), "Entry removed").then(
+              (ok) => ok && back(),
+            )
+          }
+        />
+      )}
+    </>
+  );
+}
+// Quick add: which goal did you move forward? Counted goals lead.
+function GoalPick() {
+  let { s, open } = use(),
+    goals = plan.goals
+      .filter(
+        (g) =>
+          (g.kind === "count" || g.kind === "progress") && !reachedOn(s, g),
+      )
+      .sort((a, b) => (b.kind === "count") - (a.kind === "count"));
+  return (
+    <>
+      {goals.map((g) => (
+        <Row
+          lead={<GoalEmblem kind={goalIcon(g)} />}
+          title={g.title}
+          sub={goalStatus(s, g)}
+          click={() => open(g.title, GoalDetail, { k: g.key, add: true })}
+        />
+      ))}
+      {!goals.length && (
+        <p class="quiet">
+          No goal is waiting for an entry. Add one in Goals → Projects.
+        </p>
+      )}
+    </>
+  );
+}
+// add: open straight on the form that records something done.
+function GoalDetail({ k, add = false }) {
+  let { s, date, edit, commit, open } = use(),
+    g = goalOf(k),
+    [form, F] = useS(add ? {} : null);
+  if (!g) return <p>This goal is no longer in your plan.</p>;
+  if (form && (g.kind === "count" || g.kind === "progress"))
+    return <Did goal={g} old={form.id ? form : null} back={() => F(null)} />;
+  let track = applies(habitOf(g.habit), date) ? g.habit : null,
+    made = goalProgress(s, g, g.habit),
+    focus = s.focus.some((f) => String(f) === String(g.key)),
+    log = g.kind === "count" ? goalLog(s, g) : [],
+    reached = reachedOn(s, g),
+    stored = s.goals[g.key] || 0,
+    // A goal that names a number and has nothing else measuring it.
+    hint =
+      g.kind === "progress" && !reached && made.hand
+        ? numberIn(g.title)
+        : null;
+  return (
+    <>
+      <div class="goalhead">
+        <GoalEmblem kind={goalIcon(g)} />
+        <p>
+          <small>
+            {[g.area, g.kind === "aspiration" ? "Aspiration" : g.quarter]
+              .filter(Boolean)
+              .join(" · ")}
+          </small>
+          {g.note}
+        </p>
+      </div>
       {g.kind === "reading" ? (
         <Reading />
       ) : g.kind === "training" ? (
@@ -5901,35 +6050,161 @@ function GoalDetail({ k }) {
         </>
       ) : g.kind === "countries" ? (
         <p>{Math.min(3, visitedCount(s))} of 3 visited</p>
-      ) : (
-        g.kind !== "aspiration" &&
-        (made.hand ? (
-          <>
-            <label>
-              Progress · {s.goals[g.key] || 0}%
-              <input
-                type="range"
-                min="0"
-                max="100"
-                value={s.goals[g.key] || 0}
-                onChange={(e) => {
-                  let v = +e.target.value;
-                  edit((x) => (x.goals[g.key] = v));
-                }}
+      ) : g.kind === "count" ? (
+        <>
+          <div class={"tallycard " + (reached ? "reached" : "")}>
+            <div class="spread">
+              <div class="tallynum">
+                <b>{log.length}</b>
+                <span>
+                  of {g.target}
+                  {g.unit ? " " + g.unit : ""}
+                </span>
+              </div>
+              <Circle
+                cls="circle countone"
+                title={"Count one toward " + g.title}
+                onClick={() => F({})}
               />
-            </label>
+            </div>
+            <Meter v={Math.min(log.length, g.target)} t={g.target} />
             <small>
-              Set by hand for now. Add a next action below and progress is
-              counted from what you complete.
+              {reached
+                ? "Reached on " + stamp(reached) + "."
+                : countPace(log.length, g, date) +
+                  " to finish in " +
+                  YEAR +
+                  "."}
             </small>
-          </>
-        ) : (
-          <div class="made">
-            <b>{goalLine(made)}</b>
-            {made.pct != null && <Meter v={made.pct} />}
-            <small>Counted from your next actions and logged time.</small>
+            {made.minutes > 0 && (
+              <small>
+                {Math.round(made.minutes / 6) / 10} h logged on{" "}
+                {hname(g.habit)}.
+              </small>
+            )}
           </div>
-        ))
+          {log.length > 0 && (
+            <div class="tallylog">
+              <h4>Counted so far</h4>
+              {log.map((e, j) => (
+                <div class="spread">
+                  <Row
+                    title={j + 1 + ". " + (e.title || "Not named")}
+                    sub={stamp(e.date)}
+                  />
+                  <Circle
+                    title={"Edit entry " + (j + 1)}
+                    icon={Pencil}
+                    onClick={() => F(e)}
+                  />
+                </div>
+              ))}
+            </div>
+          )}
+        </>
+      ) : (
+        g.kind !== "aspiration" && (
+          <>
+            {reached ? (
+              <div class="made reached">
+                <b>
+                  <Check size={17} />
+                  Achieved · {stamp(reached)}
+                </b>
+                {!made.hand && <small>{goalLine(made)}</small>}
+              </div>
+            ) : made.hand && stored ? (
+              <>
+                <label>
+                  Progress · {stored}%
+                  <input
+                    type="range"
+                    min="0"
+                    max="100"
+                    value={stored}
+                    onChange={(e) => {
+                      let v = +e.target.value;
+                      edit((x) => (x.goals[g.key] = v));
+                    }}
+                  />
+                </label>
+                <small>
+                  Set by hand for now. Log what you do below and progress is
+                  counted from that.
+                </small>
+              </>
+            ) : made.hand ? (
+              <div class="made">
+                <b>No actions yet</b>
+                <small>
+                  Add the next action that moves this forward, or log
+                  something you have already done. Progress is counted from
+                  those, and the goal is done when you mark it achieved.
+                </small>
+              </div>
+            ) : (
+              <div class="made">
+                <b>{goalLine(made)}</b>
+                {made.pct != null && <Meter v={made.pct} />}
+                <small>
+                  {made.pct === 100
+                    ? "Every next action is done. If that completes the goal, mark it achieved."
+                    : "Counted from your next actions and logged time. The goal is done when you mark it achieved."}
+                </small>
+              </div>
+            )}
+            {hint && (
+              <div class="made hintcard">
+                <small>
+                  This goal names a number. Count toward it, one tap at a
+                  time?
+                </small>
+                <B
+                  cls="wide"
+                  onClick={() =>
+                    edit(
+                      (x) =>
+                        void saveGoal(ownPlan(x, bundle), {
+                          ...g,
+                          kind: "count",
+                          target: hint.target,
+                          unit: hint.unit,
+                        }),
+                      "Now counted toward " + hint.target,
+                    )
+                  }
+                >
+                  Count toward {hint.target}
+                  {hint.unit ? " " + hint.unit : ""}
+                </B>
+              </div>
+            )}
+            <div class="pills goalacts">
+              {reached ? (
+                <B onClick={() => edit((x) => markAchieved(x, g, null))}>
+                  Reopen
+                </B>
+              ) : (
+                <>
+                  <B add onClick={() => F({})}>
+                    Log what I did
+                  </B>
+                  <B
+                    onClick={() =>
+                      edit(
+                        (x) => markAchieved(x, g, date),
+                        "Goal achieved",
+                      )
+                    }
+                  >
+                    <Check size={15} />
+                    Mark achieved
+                  </B>
+                </>
+              )}
+            </div>
+          </>
+        )
       )}
       {track && (
         <Big onClick={() => open(hname(track), Focus, { k: track })}>
@@ -6094,6 +6369,36 @@ function Goals() {
         ))}
     </Box>
   );
+  // Goals counted toward a number: tap the plus, name it, done.
+  let countable = plan.goals.filter((g) => g.kind === "count"),
+    counting = countable.length > 0 && (
+      <Box>
+        <Heading title={"Counting in " + YEAR} />
+        {countable.map((g) => {
+          let n = goalLog(s, g).length;
+          return (
+            <>
+              <div class="spread tallyrow">
+                <Row
+                  lead={<GoalEmblem kind={goalIcon(g)} />}
+                  title={g.title}
+                  sub={goalStatus(s, g)}
+                  click={() => open(g.title, GoalDetail, { k: g.key })}
+                />
+                <Circle
+                  cls="circle countone"
+                  title={"Count one toward " + g.title}
+                  onClick={() =>
+                    open(g.title, GoalDetail, { k: g.key, add: true })
+                  }
+                />
+              </div>
+              <Meter v={Math.min(n, g.target)} t={g.target} />
+            </>
+          );
+        })}
+      </Box>
+    );
   let list = (
     <Box>
       <Heading
@@ -6103,11 +6408,14 @@ function Goals() {
       />
       {plan.goals.map((g) => (
         <Row
+          lead={<GoalEmblem kind={goalIcon(g)} />}
           title={g.title}
           sub={[
             g.area,
             g.kind === "aspiration" ? "Aspiration" : g.quarter,
-            g.kind === "progress" ? goalStatus(s, g) : "",
+            g.kind === "progress" || g.kind === "count"
+              ? goalStatus(s, g)
+              : "",
           ]
             .filter(Boolean)
             .join(" · ")}
@@ -6171,6 +6479,7 @@ function Goals() {
             </Btn>
           ))}
       </div>
+      {counting}
       {study}
     </>
   );
@@ -7185,8 +7494,22 @@ function GoalForm({ k }) {
     [quarter, Q] = useS(old?.quarter || ""),
     [kind, K] = useS(old?.kind || "progress"),
     [habit, H] = useS(old?.habit || ""),
+    [target, G] = useS(old?.target || ""),
+    [unit, U] = useS(old?.unit || ""),
+    // Empty until one is chosen: the emblem then follows the goal's words.
+    [icon, I] = useS(old?.icon || ""),
     [note, N] = useS(old?.note || "");
-  const timed = plan.habits.filter((h) => minutes(h) && !h.until);
+  const timed = plan.habits.filter((h) => minutes(h) && !h.until),
+    counted = kind === "count" || kind === "progress",
+    // Choosing "a number to reach" fills in the number the title names.
+    measure = (v) => {
+      K(v);
+      let n = v === "count" && !target && numberIn(title);
+      if (n) {
+        G(n.target);
+        if (!unit) U(n.unit);
+      }
+    };
   return (
     <Form
       submit={() =>
@@ -7203,7 +7526,10 @@ function GoalForm({ k }) {
                 "",
               quarter,
               kind,
-              habit: kind === "progress" ? habit : "",
+              habit: counted ? habit : "",
+              target,
+              unit,
+              icon,
               note,
             }),
           old ? "Goal saved" : "Goal added",
@@ -7237,15 +7563,52 @@ function GoalForm({ k }) {
       </div>
       <label>
         Measured by
-        <select value={kind} onChange={(e) => K(e.target.value)}>
+        <select value={kind} onChange={(e) => measure(e.target.value)}>
           {MEASURES.map(([v, name]) => (
             <option value={v}>{name}</option>
           ))}
         </select>
       </label>
-      {kind === "progress" && timed.length > 0 && (
+      {kind === "count" && (
+        <>
+          <div class="formpair">
+            <Amount
+              label="Number to reach"
+              v={target}
+              set={G}
+              max="9999"
+            />
+            <Field
+              label="Counting"
+              v={unit}
+              set={U}
+              maxlength="24"
+              placeholder="books, trips…"
+            />
+          </div>
+          <small>
+            Each tap counts one, with a name and a date if you want them.
+            What is already counted stays when you change the number.
+          </small>
+          {numberIn(title) &&
+            +target > 0 &&
+            numberIn(title).target !== +target && (
+              <small>
+                The goal's name still says {numberIn(title).target}. Change it
+                above if you want the two to match.
+              </small>
+            )}
+        </>
+      )}
+      {kind === "progress" && (
+        <small>
+          Progress is the next actions you complete. The goal is done when
+          you mark it achieved.
+        </small>
+      )}
+      {counted && timed.length > 0 && (
         <label>
-          Counts the minutes logged on
+          {kind === "count" ? "Also shows" : "Counts"} the minutes logged on
           <select value={habit} onChange={(e) => H(e.target.value)}>
             <option value="">Nothing · actions only</option>
             {timed.map((h) => (
@@ -7254,6 +7617,24 @@ function GoalForm({ k }) {
           </select>
         </label>
       )}
+      <small>Emblem</small>
+      <div class="emblempick">
+        {GOAL_ICONS.map(([v, name]) => (
+          <Btn
+            title={name}
+            aria-pressed={goalIcon({ title, kind, icon }) === v}
+            onClick={() => I(v)}
+          >
+            <GoalEmblem kind={v} />
+          </Btn>
+        ))}
+      </div>
+      <small>
+        {icon
+          ? "Chosen by you."
+          : "Picked from the goal's name. Tap another to change it."}
+      </small>
+      {icon && <B onClick={() => I("")}>Pick from the name again</B>}
       <label>
         Why it matters · optional
         <textarea value={note} onInput={(e) => N(e.target.value)} />
@@ -7283,7 +7664,9 @@ function GoalForm({ k }) {
 // A goal that has nothing left to do, so it is not carried over unasked.
 function finishedGoal(s, g) {
   if (g.kind === "countries") return visitedCount(s) >= 3;
+  if (g.kind === "count") return goalLog(s, g).length >= g.target;
   if (g.kind !== "progress") return false;
+  if (reachedOn(s, g)) return true;
   const p = goalProgress(s, g, g.habit);
   return p.hand ? (s.goals[g.key] || 0) >= 100 : p.pct === 100;
 }
@@ -7368,6 +7751,7 @@ function Handover() {
           on = keep.includes(k);
         return (
           <Row
+            lead={<GoalEmblem kind={goalIcon(g)} />}
             title={g.title}
             sub={
               goalStatus(s, g) + (finishedGoal(s, g) ? " · finished" : "")
@@ -8105,6 +8489,8 @@ function vetBackup(state) {
           "daysOff",
           // A backup from before the plan was edited has none.
           "plan",
+          // Written the first time something is counted toward a goal.
+          "tally",
         ].includes(k),
     )
   )

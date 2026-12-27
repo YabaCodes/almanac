@@ -755,9 +755,11 @@ export function goalProgress(s, goal, track) {
     hand: !tasks.length && !minutes,
   };
 }
-// The words for that measure, e.g. "2 of 5 actions · 6.5 h logged".
+// The words for that measure, e.g. "2 of 5 actions · 6.5 h logged". With
+// nothing to count there is nothing to report yet; a percentage set by hand
+// in an earlier version is still shown.
 export function goalLine(p, stored = 0) {
-  if (p.hand) return stored + "% · set by hand";
+  if (p.hand) return stored ? stored + "% · set by hand" : "No actions yet";
   let hours = Math.round(p.minutes / 6) / 10;
   return [
     p.total ? p.done + " of " + p.total + " actions done" : "",
@@ -765,6 +767,46 @@ export function goalLine(p, stored = 0) {
   ]
     .filter(Boolean)
     .join(" · ");
+}
+// A goal counted toward a number: what was logged, oldest first.
+export const goalLog = (s, goal) =>
+  (s.tally?.[goal.key]?.log || [])
+    .slice()
+    .sort((a, b) => a.date.localeCompare(b.date));
+// The day a goal was reached: marked by hand, or, for a counted goal, the
+// day of the entry that brought it to its number.
+export function reachedOn(s, goal) {
+  if (goal.kind === "count") {
+    const log = goalLog(s, goal);
+    return log.length >= goal.target ? log[goal.target - 1].date : null;
+  }
+  return s.tally?.[goal.key]?.done || null;
+}
+// "2 of 6 books".
+export const countLine = (n, goal) =>
+  n + " of " + goal.target + (goal.unit ? " " + goal.unit : "");
+// What is left of a counted goal and the rhythm that would finish it by
+// the end of the year, e.g. "4 to go · about one every 9 weeks".
+export function countPace(n, goal, today) {
+  const left = goal.target - n;
+  if (left <= 0) return "";
+  const from = today < START ? START : today,
+    days = Math.max(
+      1,
+      Math.round((Date.parse(END) - Date.parse(from)) / 864e5) + 1,
+    ),
+    weeks = days / 7 / left;
+  return (
+    left +
+    " to go · " +
+    (today > END
+      ? "the year has ended"
+      : weeks >= 2
+        ? "about one every " + Math.floor(weeks) + " weeks"
+        : weeks >= 1
+          ? "about one a week"
+          : "about " + Math.ceil(1 / weeks) + " a week")
+  );
 }
 // Estimated one-rep max from one set (Epley). Sets past 20 reps say little
 // about strength, so they are left out.

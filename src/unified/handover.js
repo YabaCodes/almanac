@@ -188,6 +188,8 @@ export function startYear(x, bundle, choice = {}, today) {
   );
   x.focus = (x.focus || []).filter((k) => h.keep.has(String(k)));
   x.milestones = {};
+  // A goal carried over starts its count, and its achieved mark, afresh.
+  x.tally = {};
   // A goal left behind keeps its open next actions with it.
   x.tasks = x.tasks.filter((t) => !t.done && !left.has(t.goal));
   // Each trip keeps its place on the map whichever others stay behind.
@@ -241,7 +243,8 @@ export const canUndo = (s) =>
   // A year stored on its own, and not on this device, cannot be reopened.
   !s.past[yearOf(s) - 1].archived &&
   s.rows.length === 0 &&
-  Object.keys(s.checks || {}).length === 0;
+  Object.keys(s.checks || {}).length === 0 &&
+  Object.values(s.tally || {}).every((t) => !t.log?.length && !t.done);
 export function undoYear(x) {
   const y = yearOf(x) - 1;
   if (!canUndo(x))
