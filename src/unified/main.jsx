@@ -265,7 +265,7 @@ const titles = ["Train", "Money", "Today", "Goals", "Life"],
   sections = {
     Train: ["Workout", "Progress", "Library"],
     Money: ["Overview", "Budgets", "Activity", "Wealth"],
-    Goals: ["Focus", "Habits", "Projects"],
+    Goals: ["Focus", "Habits", "Goals"],
     Life: ["Year", "Atlas", "Calendar", "Reviews"],
   },
   // The first page of Life is the year itself, so its tab reads as the year.
@@ -5653,7 +5653,7 @@ function Pillar({ j }) {
     else if (p.link === "atlas") go("Life", "Atlas");
     else if (p.link === "train") go("Train", "Progress");
     else if (p.link === "reading") open("Today’s reading", Reading);
-    else go("Goals", "Projects");
+    else go("Goals", "Goals");
   };
   let count = sum(p.milestones, (m) => +(s.milestones[m.id] ?? m.done));
   return (
@@ -5974,7 +5974,7 @@ function GoalPick() {
       ))}
       {!goals.length && (
         <p class="quiet">
-          No goal is waiting for an entry. Add one in Goals → Projects.
+          No goal is waiting for an entry. Add one in Goals → Goals.
         </p>
       )}
     </>
@@ -6462,7 +6462,7 @@ function Goals() {
         <HabitTrend />
       </>
     );
-  if (sub === "Projects")
+  if (sub === "Goals")
     return (
       <div class="cols">
         {list}
@@ -6474,7 +6474,7 @@ function Goals() {
       <Heading
         title="Current focus"
         label="All goals"
-        action={() => go("Goals", "Projects")}
+        action={() => go("Goals", "Goals")}
       />
       <div class="cards">
         {s.focus
@@ -7097,9 +7097,9 @@ function Life() {
             title={
               s.tasks.filter((t) => !t.done && !t.meal).length + " still open"
             }
-            sub="All tasks are in Goals → Projects"
+            sub="All tasks are in Goals → Goals"
             icon={Notebook}
-            click={() => go("Goals", "Projects")}
+            click={() => go("Goals", "Goals")}
           />
         </Box>
       </div>
@@ -7960,7 +7960,7 @@ function NewYear() {
         "goals",
         "Goals",
         howMany(plan.goals.length, "goal") + " so far · add new ones",
-        () => go("Goals", "Projects"),
+        () => go("Goals", "Goals"),
       ],
       [
         "money",
@@ -8382,7 +8382,7 @@ function SettingsView() {
       <Row
         title="Goals"
         sub={howMany(plan.goals.length, "goal") + " · opens Goals"}
-        click={() => go("Goals", "Projects")}
+        click={() => go("Goals", "Goals")}
       />
 
       <h4>Daily</h4>
