@@ -24,6 +24,8 @@ A logged workout is stored as a row of its own (`almanac_workout_sessions`), nam
 
 The app takes a copy of the whole account about once a week (`almanac_workspace_backups`), on its own, once everything is saved, and before any restore. The newest eight weekly copies are kept. Preferences → Backup → Automatic copies lists them and can put one back; a restore is an ordinary save on top of the account. Until the workspace_backups migration is applied the app takes no copies and says so.
 
+Exercise demos in 3D come from [TalktoFit 3D Exercises](https://github.com/cihataykas/talktofit-3d-exercises) (MIT; licence in `public/demos/LICENSE.txt`). Only the demos listed in `src/unified/demo/demos.js` are in the build: to add one, add its line there and run `node scripts/demos.mjs <path to a checkout of that repository>`, which copies its files into `public/demos/`. The player (`src/unified/demo/player`, with `three`) loads when a demo is first opened. The demo files are not precached: the service worker keeps each on first use in `almanac-demos-1`, a cache that outlives a new build. An exercise gets the demo its name points to, or the one chosen for it in its sheet (`demo` on the exercise).
+
 The workspace's browser tests (`tests/e2e/workspace-*.spec.ts`) run the built app as an invented account (`tests/e2e/workspace/account.ts`) against a server that lives in the test (`tests/e2e/workspace/server.ts`). Every request to a host other than the test's own is answered there or refused, so they never reach a real account. Keep that account invented: never replace it with a copy of a real one.
 
 ## v0.4.0

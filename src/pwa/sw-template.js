@@ -5,6 +5,11 @@ const CACHE = '__CACHE__';
 const PRECACHE = __PRECACHE__;
 const CACHE_PREFIX = 'almanac-';
 const BASE = '/almanac/';
+/* The 3D exercise demos: about 30 MB of files that are not precached. Each is kept the first time
+   it is asked for, in a cache of its own that outlives a new build. The number changes only when
+   the demo files themselves do. */
+const DEMOS = 'almanac-demos-1';
+const DEMO_PATH = BASE + 'demos/';
 const isOwnCache = (name) => name.startsWith(CACHE_PREFIX);
 
 self.addEventListener('install', (event) => {
@@ -49,7 +54,7 @@ self.addEventListener('message', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
-      .then((names) => Promise.all(names.filter((n) => isOwnCache(n) && n !== CACHE).map((n) => caches.delete(n))))
+      .then((names) => Promise.all(names.filter((n) => isOwnCache(n) && n !== CACHE && n !== DEMOS).map((n) => caches.delete(n))))
       .then(() => self.clients.claim()),
   );
 });
@@ -66,6 +71,14 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       caches.open(CACHE).then((cache) => cache.match(BASE + 'index.html')
         .then((hit) => hit || (isApp ? refill(cache, req, BASE + 'index.html') : fetch(req)))),
+    );
+    return;
+  }
+  if (url.pathname.startsWith(DEMO_PATH)) {
+    // A demo file: from its cache, or from the network once and kept from then on.
+    event.respondWith(
+      caches.open(DEMOS).then((cache) => cache.match(url.pathname)
+        .then((hit) => hit || refill(cache, req, url.pathname))),
     );
     return;
   }

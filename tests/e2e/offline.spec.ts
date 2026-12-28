@@ -51,3 +51,18 @@ test('@sw repairs its cache after another app on the origin deletes it, and stil
   await page.keyboard.press('Enter');
   await expect(page.getByRole('main')).toContainText('offline after repair');
 });
+
+test('@sw a demo file is kept the first time it is fetched and then answers offline', async ({ page, context }) => {
+  await page.goto('/almanac/');
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await expect.poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null)).toBe(true);
+  const kept = () => page.evaluate(async () => (await (await caches.open('almanac-demos-1')).keys()).map((r) => new URL(r.url).pathname));
+  // Nothing of the demos is downloaded with the app.
+  expect(await kept()).toEqual([]);
+  const size = () => page.evaluate(async () => (await (await fetch('/almanac/demos/skins/male.jpg')).arrayBuffer()).byteLength);
+  const online = await size();
+  expect(online).toBeGreaterThan(100_000);
+  await expect.poll(kept).toEqual(['/almanac/demos/skins/male.jpg']);
+  await context.setOffline(true);
+  expect(await size()).toBe(online);
+});

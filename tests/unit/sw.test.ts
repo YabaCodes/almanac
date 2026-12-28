@@ -73,7 +73,12 @@ function loadWorker(net: Net = {}) {
     store.get(name)!.set(path, new Response(body));
   };
   const body = (name: string, path: string) => store.get(name)?.get(path)?.clone().text();
-  return { store, fetched, message, request, put, body, goOffline: () => { offline = true; } };
+  /** The worker takes over: what it does with the caches it finds. */
+  async function activate() {
+    listeners.activate({ waitUntil: (p: Promise<unknown>) => { waits.push(p); } });
+    await Promise.all(waits);
+  }
+  return { store, fetched, message, request, put, body, activate, goOffline: () => { offline = true; } };
 }
 
 const allOk = Object.fromEntries(PRECACHE.map((p) => [p, 200]));
@@ -134,4 +139,31 @@ test('a navigation whose index.html is gone is answered from the network and ind
   expect(await w.body(CACHE, '/almanac/index.html')).toBe('network /almanac/');
   w.goOffline();
   expect(await (await w.request('/almanac/', 'navigate'))!.text()).toBe('network /almanac/');
+});
+
+test('a demo file is fetched once, kept in a cache of its own, and then served offline', async () => {
+  const clip = '/almanac/demos/clips/lat-pulldown-male.bin';
+  const w = loadWorker({ ...allOk, [clip]: 200 });
+  expect(await (await w.request(clip))!.text()).toBe('network ' + clip);
+  expect(await w.body('almanac-demos-1', clip)).toBe('network ' + clip);
+  // Not in the build's own cache, which is replaced with every build.
+  expect(w.store.get(CACHE)?.has(clip) ?? false).toBe(false);
+  w.goOffline();
+  expect(await (await w.request(clip))!.text()).toBe('network ' + clip);
+  expect(w.fetched.filter((f) => f.path === clip)).toHaveLength(1);
+});
+
+test('a demo file that fails to download is not kept', async () => {
+  const w = loadWorker(allOk);
+  expect((await w.request('/almanac/demos/clips/missing-male.bin'))!.status).toBe(404);
+  expect(w.store.get('almanac-demos-1')?.size ?? 0).toBe(0);
+});
+
+test('a new build clears the caches of earlier builds, but keeps the demos and other apps\' caches', async () => {
+  const w = loadWorker(allOk);
+  w.put('almanac-v0-0-9-11111111', '/almanac/index.html', 'an earlier build');
+  w.put('almanac-demos-1', '/almanac/demos/skins/male.jpg', 'a demo file');
+  w.put('wealth-os-v1', '/wealth-os/index.html', 'theirs');
+  await w.activate();
+  expect([...w.store.keys()].sort()).toEqual(['almanac-demos-1', 'wealth-os-v1']);
 });

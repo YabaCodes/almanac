@@ -185,6 +185,7 @@ import {
 } from "./trends.js";
 import { manual } from "./manual.js";
 import { PROJECT_CATEGORIES } from "./wealth/projects.js";
+import { DEMOS, demoFor, demoName } from "./demo/demos.js";
 import { INCOME_TYPES } from "./wealth/defaults.js";
 import { capPace } from "./wealth/pacing.js";
 import {
@@ -3482,6 +3483,7 @@ function Session() {
     w = s.active,
     [more, Z] = useS(-1),
     [swap, W] = useS(false),
+    [demo, DM] = useS(false),
     [adding, AD] = useS(false),
     [q, Q] = useS(""),
     [summary, H] = useS(false);
@@ -3494,6 +3496,8 @@ function Session() {
     rest = w.rest,
     any = all.length,
     remaining = sum(w.items, (i) => i.logs.filter((l) => !l.done).length);
+  // The demo of the exercise in hand, by the choice kept in the library.
+  const demoId = demoFor(s.ex.find((z) => z.id === e.id) || e);
   const apply = (fn) =>
     edit((x) => fn(x.active, x.active.items[x.active.index], x));
   const upd = (j, k, v) =>
@@ -3611,6 +3615,15 @@ function Session() {
               }}
             />
           ))}
+      </>
+    );
+  if (demo && demoId)
+    return (
+      <>
+        <span ref={toTop} />
+        <h3>{e.name}</h3>
+        <Demo id={demoId} />
+        <Big onClick={() => DM(false)}>Back to the workout</Big>
       </>
     );
   if (swap)
@@ -3754,6 +3767,12 @@ function Session() {
               <B add onClick={() => apply((a, i) => i.logs.push(logging()))}>
                 Set
               </B>
+              {demoId && (
+                <B onClick={() => DM(true)}>
+                  <Play size={15} />
+                  Demo
+                </B>
+              )}
               {!logs.some((l) => l.done) && (
                 <B onClick={() => W(true)}>
                   <ArrowRightLeft size={15} />
@@ -3976,8 +3995,159 @@ function BodyCard() {
     </Box>
   );
 }
+// An exercise shown in 3D: the movement, turnable, with its common mistakes.
+// The player and its files load when a demo is first opened (demo/stage.js);
+// each file is kept by the service worker from then on, so a demo seen once
+// also plays without a connection.
+function Demo({ id }) {
+  const { s } = use(),
+    sex = s.prefs.demoBody === "female" ? "female" : "male",
+    canvas = useRef(null),
+    player = useRef(null),
+    [state, S] = useS("loading"),
+    [info, I] = useS(null),
+    [playing, P] = useS(true),
+    [slow, W] = useS(false),
+    [fault, F] = useS(""),
+    [wrong, X] = useS(true),
+    [tries, T] = useS(0);
+  useEffect(() => {
+    let gone = false;
+    S("loading");
+    (async () => {
+      try {
+        const stage = await import("./demo/stage.js");
+        if (gone) return;
+        const d = stage.detailsOf(id);
+        if (!d) throw Error("No such demo");
+        // The working muscles take the page's accent where it is a plain colour.
+        const acc = getComputedStyle(canvas.current)
+          .getPropertyValue("--acc")
+          .trim();
+        player.current ||= stage.createDemo(
+          canvas.current,
+          /^#[0-9a-f]{6}$/i.test(acc) ? acc : null,
+        );
+        if (!(await player.current.load(id, sex, d.shares)) || gone) return;
+        const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+        if (still) player.current.pause();
+        else player.current.play();
+        player.current.speed = 1;
+        I(d);
+        P(!still);
+        W(false);
+        F("");
+        X(true);
+        S("ready");
+      } catch {
+        // A file that did not arrive, or a device that cannot draw it.
+        if (!gone) S("failed");
+      }
+    })();
+    return () => {
+      gone = true;
+    };
+  }, [id, sex, tries]);
+  useEffect(
+    () => () => {
+      player.current?.dispose();
+      player.current = null;
+    },
+    [],
+  );
+  const ready = state === "ready",
+    mistake = info?.mistakes.find((m) => m.id === fault) || null,
+    show = (m, bad) => {
+      F(m?.id || "");
+      X(bad);
+      player.current?.compare(m ? { id: m.id, region: m.region } : null, bad);
+    };
+  return (
+    <div class="demo" data-state={state}>
+      <div class="demostage">
+        <canvas ref={canvas} aria-label="3D demo of the movement" />
+        {!ready && (
+          <div class="demonote" role="status">
+            {state === "loading" ? (
+              <small>Loading the demo…</small>
+            ) : (
+              <>
+                <small>
+                  The demo could not load. It needs a connection the first
+                  time it is opened.
+                </small>
+                <B onClick={() => T(tries + 1)}>
+                  <RotateCcw size={15} />
+                  Try again
+                </B>
+              </>
+            )}
+          </div>
+        )}
+      </div>
+      {ready && (
+        <>
+          <small class="democap">
+            Works {info.muscles.join(" · ")}. Drag to turn it.
+          </small>
+          <div class="pills">
+            <B
+              onClick={() => {
+                if (playing) player.current.pause();
+                else player.current.play();
+                P(!playing);
+              }}
+            >
+              {playing ? <Pause size={15} /> : <Play size={15} />}
+              {playing ? "Pause" : "Play"}
+            </B>
+            <B
+              aria-pressed={slow}
+              cls={slow ? "solid" : ""}
+              onClick={() => {
+                player.current.speed = slow ? 1 : 0.5;
+                W(!slow);
+              }}
+            >
+              Half speed
+            </B>
+          </div>
+          {info.mistakes.length > 0 && (
+            <>
+              <small>Common mistakes</small>
+              <Chips
+                v={fault}
+                opts={[["", "None"], ...info.mistakes.map((m) => [m.id, m.label])]}
+                set={(k) =>
+                  show(info.mistakes.find((m) => m.id === k) || null, true)
+                }
+              />
+              {mistake && (
+                <Chips
+                  v={wrong ? "wrong" : "right"}
+                  opts={[
+                    ["wrong", "The mistake"],
+                    ["right", "Correct form"],
+                  ]}
+                  set={(k) => show(mistake, k === "wrong")}
+                />
+              )}
+            </>
+          )}
+          <small class="demofine">
+            A reference for the movement, not coaching.
+          </small>
+        </>
+      )}
+    </div>
+  );
+}
 function Exercise({ item }) {
   const { s, edit } = use(),
+    live = s.ex.find((i) => i.id === item.id) || item,
+    demo = demoFor(live),
+    [pick, K] = useS(false),
+    [q, Q] = useS(""),
     h = s.sessions
       .filter((a) => setsOf(a).some((l) => l.ex.id === item.id))
       .sort((a, b) => a.date.localeCompare(b.date)),
@@ -3986,11 +4156,72 @@ function Exercise({ item }) {
       0,
       ...logs.map((l) => (l.reps <= 20 ? l.weight * (1 + l.reps / 30) : 0)),
     );
+  const choose = (v) => {
+    edit((x) => {
+      let a = x.ex.find((i) => i.id === item.id);
+      if (v) a.demo = v;
+      else delete a.demo;
+    });
+    K(false);
+    Q("");
+  };
+  if (pick)
+    return (
+      <>
+        <B onClick={() => K(false)}>Back to {live.name}</B>
+        <small>Body shown in every demo</small>
+        <Chips
+          v={s.prefs.demoBody === "female" ? "female" : "male"}
+          opts={[
+            ["male", "Male"],
+            ["female", "Female"],
+          ]}
+          set={(k) =>
+            edit((x) => {
+              x.prefs.demoBody = k;
+            })
+          }
+        />
+        <Field label="Search the demos" v={q} set={Q} />
+        <Row
+          title="Match by name"
+          sub="The demo whose name fits this exercise, if there is one"
+          click={() => choose("")}
+          end={<Mark on={!live.demo} />}
+        />
+        <Row
+          title="No demo"
+          click={() => choose("none")}
+          end={<Mark on={live.demo === "none"} />}
+        />
+        {DEMOS.filter((d) =>
+          d[1].toLowerCase().includes(q.trim().toLowerCase()),
+        ).map((d) => (
+          <Row
+            title={d[1]}
+            click={() => choose(d[0])}
+            end={<Mark on={live.demo === d[0]} />}
+          />
+        ))}
+      </>
+    );
   return (
     <>
+      {demo && <Demo id={demo} />}
       <p>
         {item.focus} · {item.equipment}
       </p>
+      <Row
+        title="3D demo"
+        sub={
+          demo
+            ? demoName(demo)
+            : live.demo === "none"
+              ? "Switched off"
+              : "None fits this name · pick one"
+        }
+        click={() => K(true)}
+      />
       <Row
         title="Favorite"
         click={() =>
@@ -8708,6 +8939,11 @@ function About() {
             ? "Built " + built + (BUILD.sha ? " · " + BUILD.sha : "")
             : "Development copy") + " · weeks start Monday, days at 04:00"
         }
+      />
+      <Row
+        cls="about"
+        title="Exercise demos"
+        sub="From TalktoFit 3D Exercises by Mustafa Cihat Aykaş, with gym machines from gym3d by devteamdrew. Both under the MIT License."
       />
       {apply ? (
         <Big onClick={apply}>Update ready · Install now</Big>
