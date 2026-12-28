@@ -9,12 +9,14 @@ test.use({ serviceWorkers: 'block' });
 // Exercise demos in 3D: in the Library, and from a workout.
 
 // A test machine draws the 3D scene without a graphics chip, which keeps the
-// page busy: every step takes several times longer than on a phone.
-const LONG = 180_000;
+// page busy: every step takes several times longer than on a phone, and
+// longer again on the machine that runs the check, where these four tests
+// take over five minutes together.
+const LONG = 360_000;
 
 const demo = (page: Page) => sheet(page).locator('.demo');
 // The player has loaded its files and drawn the body.
-const playing = (page: Page) => expect(sheet(page).locator('.demo[data-state="ready"]')).toBeVisible({ timeout: 60000 });
+const playing = (page: Page) => expect(sheet(page).locator('.demo[data-state="ready"]')).toBeVisible({ timeout: 120000 });
 // The demo files the page asked for, by their path under demos/.
 function watch(page: Page) {
   const asked: string[] = [];
@@ -111,7 +113,7 @@ test('a demo whose files do not arrive says so and can be tried again', async ({
   await page.route('**/almanac/demos/clips/**', (route) => (down ? route.abort() : route.continue()));
   await go(page, 'Train', 'Library');
   await exercise(page, 'Lat Pulldown').click();
-  await expect(sheet(page).locator('.demo[data-state="failed"]')).toContainText('could not load', { timeout: 60000 });
+  await expect(sheet(page).locator('.demo[data-state="failed"]')).toContainText('could not load', { timeout: 120000 });
   down = false;
   await demo(page).getByRole('button', { name: 'Try again' }).click();
   await playing(page);
