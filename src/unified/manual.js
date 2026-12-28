@@ -114,7 +114,7 @@ export const manual = (year) => [
           ],
           [
             "During the workout.",
-            "Replace swaps an exercise for today only. Add exercise adds one for this session without changing your program. Save & resume later keeps a half-done session.",
+            "Demo plays the movement in 3D when you are unsure of it. Replace swaps an exercise for today only. Add exercise adds one for this session without changing your program. Save & resume later keeps a half-done session.",
           ],
           [
             "Finish workout.",
@@ -507,6 +507,12 @@ export const manual = (year) => [
             "Train → Library → Exercise",
             "Name it, then pick its main muscle, equipment and how it is logged (weight × reps, reps only or timed).",
             "It can be added to a program or a workout and counts in the muscle map.",
+          ],
+          [
+            "How a lift is done",
+            "Train → Library → an exercise, or Demo during a workout",
+            "A 3D demo plays the movement. Drag to turn it, slow it to half speed, or pick a common mistake to see it beside the correct form. 3D demo in the exercise's sheet changes which demo it uses, switches it off, or changes the body shown.",
+            "A demo downloads the first time you open it and then plays without a connection. It is a reference for the movement, not coaching.",
           ],
           [
             "The program changes",

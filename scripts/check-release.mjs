@@ -37,6 +37,11 @@ if (!existsSync('dist/sw.js') || !existsSync('dist/index.html')) {
       problems.push(`precached path ${p} does not exist in dist/`);
     }
   }
+  // The 3D demo files are tens of megabytes: fetched one at a time on first use, never at install.
+  if (precache.some((p) => p.startsWith(BASE + 'demos/'))) {
+    problems.push('dist/sw.js PRECACHE lists demo files, which would all download at install');
+  }
+  if (!existsSync('dist/demos/LICENSE.txt')) problems.push('dist/demos/LICENSE.txt is missing: the demo files need their licence beside them');
   if (!precache.some((p) => /\/engine-[^/]*\.js$/.test(p))) {
     problems.push('dist/sw.js PRECACHE has no engine-* chunk, so sync could not start offline');
   }

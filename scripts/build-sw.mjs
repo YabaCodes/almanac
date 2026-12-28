@@ -15,7 +15,8 @@ function walk(dir) {
 }
 const files = walk('dist')
   .map((p) => relative('dist', p).split(sep).join('/'))
-  .filter((f) => f !== 'sw.js')
+  // The 3D demo files are not precached: the worker keeps each the first time it is asked for.
+  .filter((f) => f !== 'sw.js' && !f.startsWith('demos/'))
   .sort();
 const precache = files.map((f) => BASE + f);
 
