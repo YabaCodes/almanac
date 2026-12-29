@@ -16,6 +16,9 @@ const LONG = 360_000;
 
 const demo = (page: Page) => sheet(page).locator('.demo');
 // The player has loaded its files and drawn the body.
+// A save made while a scene is being drawn without a graphics chip waits its
+// turn behind the drawing, so it can take far longer than the usual five seconds.
+const SAVED = { timeout: 60000 };
 const playing = (page: Page) => expect(sheet(page).locator('.demo[data-state="ready"]')).toBeVisible({ timeout: 120000 });
 // The demo files the page asked for, by their path under demos/.
 function watch(page: Page) {
@@ -55,8 +58,8 @@ test('an exercise in the Library plays its demo, with its mistakes, and the body
   await sheet(page).getByRole('button', { name: 'Female', exact: true }).click();
   await sheet(page).getByRole('button', { name: 'Back to Lat Pulldown' }).click();
   await playing(page);
-  await expect.poll(() => asked).toContain('clips/lat-pulldown-female.bin');
-  await expect.poll(() => ws.server.row.payload.prefs.demoBody).toBe('female');
+  await expect.poll(() => asked, SAVED).toContain('clips/lat-pulldown-female.bin');
+  await expect.poll(() => ws.server.row.payload.prefs.demoBody, SAVED).toBe('female');
   expect(ws.errors).toEqual([]);
 });
 
@@ -72,7 +75,7 @@ test('a demo can be switched off, and an exercise without one can be given one',
   await row(page, 'No demo').click();
   await expect(demo(page)).toHaveCount(0);
   await expect(row(page, '3D demo')).toContainText('Switched off');
-  await expect.poll(() => kept('plank')).toBe('none');
+  await expect.poll(() => kept('plank'), SAVED).toBe('none');
   await sheet(page).getByRole('button', { name: 'Close' }).click();
 
   // No demo fits this name, so none is shown until one is picked.
@@ -84,7 +87,7 @@ test('a demo can be switched off, and an exercise without one can be given one',
   await row(page, 'Barbell Squat').click();
   await playing(page);
   await expect(row(page, '3D demo')).toContainText('Barbell Squat');
-  await expect.poll(() => kept('squat')).toBe('barbell-squat');
+  await expect.poll(() => kept('squat'), SAVED).toBe('barbell-squat');
   expect(ws.errors).toEqual([]);
 });
 
