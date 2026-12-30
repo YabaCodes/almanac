@@ -595,15 +595,25 @@ function Ring({ n, t }) {
     </svg>
   );
 }
+// A number field that rests on 0 is shown empty over a grey 0, so the first
+// digit typed is the number's first digit: a real "0" in the field took
+// 45000 typed in front of it as 450000. An untouched field still means 0, so
+// it is only required where 0 is not an answer.
+const zeroField = (v, required, min = 0) =>
+  v !== "" && v != null && +v === 0
+    ? { value: "", placeholder: "0", required: !!required && +min > 0 }
+    : { value: v ?? "", required: !!required };
 function Field({ label, v, set, type = "text", ...p }) {
   return (
     <label>
       {label}
       <input
         type={type}
-        value={v ?? ""}
         onInput={(e) => set(e.target.value)}
         {...p}
+        {...(type === "number"
+          ? zeroField(v, p.required, p.min)
+          : { value: v ?? "" })}
       />
     </label>
   );
@@ -2516,7 +2526,7 @@ function BudgetEditor({ group }) {
             type="number"
             required
             min="0"
-            value={v[c.id]}
+            {...zeroField(v[c.id], true)}
             onInput={(e) => V({ ...v, [c.id]: e.target.value })}
           />
         </label>
@@ -2555,7 +2565,7 @@ function Rules() {
           <input
             type="number"
             min={0}
-            value={bs[k] ?? 0}
+            {...zeroField(bs[k] ?? 0)}
             onInput={(e) => Bs({ ...bs, [k]: +e.target.value })}
           />
         </label>
@@ -2593,7 +2603,7 @@ function Opening() {
         min="0"
         step="1"
         disabled={locked}
-        value={value}
+        {...zeroField(value, true)}
         onInput={(e) => set(e.target.value)}
       />
     </label>
@@ -3252,8 +3262,12 @@ function Money() {
         <p class="runin">
           The {YEAR} budget starts on January 1. Until then Money shows January,
           and anything you record here counts toward it.
+          {sum(s.accounts, (a) => a.value) !== 0 &&
+            " Your starting balances are saved."}
           <B onClick={() => open("Starting balances", Opening)}>
-            Set starting balances
+            {sum(s.accounts, (a) => a.value) !== 0
+              ? "Edit starting balances"
+              : "Set starting balances"}
           </B>
         </p>
       )}
@@ -3831,7 +3845,7 @@ function Session() {
                       step="any"
                       inputMode="decimal"
                       disabled={l.done}
-                      value={l[name]}
+                      {...zeroField(l[name])}
                       onInput={(evt) => upd(j, name, evt.currentTarget.value)}
                     />
                   ))}
@@ -4003,7 +4017,7 @@ function BodyCard() {
                   inputMode="decimal"
                   aria-label={name + " in " + unit}
                   placeholder="–"
-                  value={v[k]}
+                  {...zeroField(v[k])}
                   onInput={(e) => V({ ...v, [k]: e.currentTarget.value })}
                 />
                 <small>
@@ -9339,7 +9353,7 @@ function Handover() {
                 inputMode="numeric"
                 min="0"
                 step="1"
-                value={special[k]}
+                {...zeroField(special[k])}
                 onInput={(e) => P({ ...special, [k]: e.target.value })}
               />
             </label>
