@@ -34,14 +34,19 @@
   --over: #ff9c86;
   --over-soft: rgba(255, 156, 134, 0.12);
 
+  /* Clear glass: a sheen from the top-left corner that falls away to almost
+     nothing, a crisp edge, a bright top lip and a soft shadow beneath. */
   --pane: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.062),
-    rgba(255, 255, 255, 0.04)
+    158deg,
+    rgba(190, 232, 245, 0.115) 0%,
+    rgba(190, 232, 245, 0.045) 38%,
+    rgba(190, 232, 245, 0.022) 100%
   );
-  --pane-flat: rgba(255, 255, 255, 0.05);
-  --pane-edge: rgba(255, 255, 255, 0.075);
-  --pane-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.045);
+  --pane-flat: rgba(190, 232, 245, 0.05);
+  --pane-edge: rgba(200, 236, 246, 0.13);
+  --pane-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 18px 34px -22px rgba(0, 0, 0, 0.75);
   --raised: rgba(255, 255, 255, 0.07);
   --raised-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
   --well: rgba(0, 0, 0, 0.24);
@@ -51,7 +56,8 @@
   --sheet: rgba(11, 27, 34, 0.88);
   --sheet-solid: #0d2029;
   --tray: rgba(16, 38, 47, 0.94);
-  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 .22 0 0 0 -.08'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  /* No grain: on a phone's dense screen it reads as rough paper. */
+  --grain: none;
   --ser: "Outfit", "Instrument Sans", Arial, sans-serif;
   font-family: "Outfit", "Instrument Sans", Arial, sans-serif;
 
@@ -77,14 +83,19 @@
     --aura-a: #16496a;
   }
 
-  /* One light, high and to the right, falling away into the ground. */
+  /* One light, high and to the right, falling away into the ground, and a
+     fainter one low on the left so glass has something to show through. */
   &::before {
     background:
-      var(--grain),
       radial-gradient(
-        130% 46% at 72% 0%,
+        120% 44% at 78% 0%,
         var(--aura-a) 0%,
-        var(--aura-b) 46%,
+        var(--aura-b) 48%,
+        transparent 100%
+      ),
+      radial-gradient(
+        90% 38% at 0% 100%,
+        color-mix(in srgb, var(--aura-a) 55%, transparent) 0%,
         transparent 100%
       );
   }
@@ -119,17 +130,18 @@
 
   /* ---------- Phone tab bar: icons only, the open one lit by an arc ---------- */
   @container device (max-width:760px) {
+    /* The bar runs the width of the screen, as in the light theme. */
     nav {
-      width: max-content;
-      margin: 0 auto max(10px, env(safe-area-inset-bottom));
       padding: 6px;
-      gap: 4px;
       border-radius: 34px;
-      border-color: rgba(255, 255, 255, 0.09);
-      background: rgba(9, 22, 28, 0.78);
-      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
+      border-color: rgba(200, 236, 246, 0.13);
+      background: rgba(9, 22, 28, 0.8);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.12),
+        0 18px 40px rgba(0, 0, 0, 0.5);
     }
     nav button {
+      justify-self: center;
       width: 54px;
       height: 54px;
       border-radius: 50%;
@@ -384,12 +396,11 @@
     filter: drop-shadow(0 0 5px rgba(217, 242, 126, 0.7));
   }
   .dial .unlit {
-    stroke: rgba(238, 245, 246, 0.34);
-    stroke-width: 1.4;
-    stroke-dasharray: 1 6;
+    stroke: rgba(238, 245, 246, 0.24);
+    stroke-width: 1.5;
   }
   .dial svg .pip {
-    fill: rgba(238, 245, 246, 0.5);
+    display: none;
   }
   .dial .lead {
     stroke: rgba(238, 245, 246, 0.45);
