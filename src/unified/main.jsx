@@ -164,6 +164,7 @@ import {
   countLine,
   countPace,
   muscleVolume,
+  expBudget,
   liftedKg,
   heatLevel,
   nextLoad,
@@ -4595,6 +4596,82 @@ function MuscleMap() {
     </section>
   );
 }
+// The dark theme's water reading: the amount in millilitres over a grid of
+// dots, one for each serving of the day's goal (twelve at most).
+function WaterDots({ water, goal }) {
+  const { s } = use(),
+    n = Math.max(1, Math.min(12, Math.ceil(goal / (s.prefs.step || 250)))),
+    full = Math.min(n, Math.floor(water / (goal / n) + 1e-6));
+  return (
+    <div class="read">
+      <strong>{N(water)}</strong>
+      <small>of {N(goal)} ml</small>
+      <div
+        class="dotgrid"
+        role="img"
+        aria-label={full + " of " + n + " servings"}
+      >
+        {Array.from({ length: n }, (_, j) => (
+          <i class={j < full ? "on" : ""} />
+        ))}
+      </div>
+    </div>
+  );
+}
+// The dark theme's spending drawing: everyday spending recorded on each day
+// of the week on screen, as stems of relative height. Days still to come are
+// open dots, and the day on screen is marked apart. It shows no amounts.
+function SpendDays() {
+  const { s, date } = use(),
+    first = monday(date),
+    days = Array.from({ length: 7 }, (_, j) => shift(first, j)),
+    spent = days.map((d) =>
+      sum(
+        s.rows.filter((r) => expBudget(r) && r.date === d),
+        (r) => r.amount,
+      ),
+    ),
+    top = Math.max(...spent, 1),
+    X = (j) => 9 + j * 23.6,
+    Y = (v) => 40 - (v / top) * 32;
+  return (
+    <svg
+      class="spenddays"
+      viewBox="0 0 160 58"
+      role="img"
+      aria-label={
+        "Everyday spending by day this week: " +
+        spent.filter((v) => v > 0).length +
+        " days with spending"
+      }
+    >
+      {days.map((d, j) => (
+        <>
+          {d <= date && spent[j] > 0 && (
+            <line
+              class={d === date ? "now" : ""}
+              x1={X(j)}
+              x2={X(j)}
+              y1="40"
+              y2={Y(spent[j])}
+            />
+          )}
+          <circle
+            class={
+              d > date ? "open" : d === date ? "now" : spent[j] ? "" : "none"
+            }
+            cx={X(j)}
+            cy={d <= date ? Y(spent[j]) : 40}
+            r="2.6"
+          />
+          <text x={X(j)} y="55" text-anchor="middle">
+            {"MTWTFSS"[j]}
+          </text>
+        </>
+      ))}
+    </svg>
+  );
+}
 // The dark theme's opening of Today. The greeting runs into the count of
 // essentials kept, and round it stands a half-ring with one tile for each
 // essential, lit as they are kept. The tiles count; they do not stand for a
@@ -4826,8 +4903,9 @@ function Spark({ points, label }) {
 // A trend over time: a line through its points on a value axis of round
 // numbers. The line of text above names one point, the latest until a
 // finger, the pointer or the arrow keys pick another.
-function Trend({ points, scale, tick = (v) => N(v), label }) {
+function Trend({ points, scale, tick = (v) => N(v), label, stems }) {
   const [at, At] = useS(null),
+    { dark } = use(),
     W = 320,
     H = 150,
     L = 38,
@@ -4860,11 +4938,22 @@ function Trend({ points, scale, tick = (v) => N(v), label }) {
     },
     ends =
       n >= 5 ? [0, Math.floor((n - 1) / 2), n - 1] : n > 1 ? [0, n - 1] : [0],
-    path = points.map((p, j) => x(j) + "," + y(p.v)).join(" ");
+    path = points.map((p, j) => x(j) + "," + y(p.v)).join(" "),
+    // The figure, then the rest of the line: the dark theme sets them apart.
+    cut = points[k].text.indexOf(" · "),
+    lead = cut < 0 ? points[k].text : points[k].text.slice(0, cut),
+    rest = cut < 0 ? "" : points[k].text.slice(cut);
   return (
-    <div class="trend">
+    <div class={"trend" + (stems ? " stems" : "")}>
       <p class="trendread" aria-live="polite">
-        <b>{points[k].text}</b>
+        {dark ? (
+          <b>
+            {lead}
+            {rest && <i>{rest.slice(3)}</i>}
+          </b>
+        ) : (
+          <b>{points[k].text}</b>
+        )}
         <small>{points[k].when}</small>
       </p>
       <svg
@@ -4902,7 +4991,17 @@ function Trend({ points, scale, tick = (v) => N(v), label }) {
             {points[j].x}
           </text>
         ))}
-        {n > 1 && (
+        {stems &&
+          points.map((p, j) => (
+            <line
+              class={"stem" + (p.open ? " open" : "")}
+              x1={x(j)}
+              x2={x(j)}
+              y1={y(scale.lo)}
+              y2={y(p.v)}
+            />
+          ))}
+        {n > 1 && !stems && (
           <>
             <polygon
               class="area"
@@ -4924,7 +5023,12 @@ function Trend({ points, scale, tick = (v) => N(v), label }) {
         )}
         {n <= 16 &&
           points.map((p, j) => (
-            <circle class="dot" cx={x(j)} cy={y(p.v)} r="2.6" />
+            <circle
+              class={"dot" + (p.open ? " open" : "")}
+              cx={x(j)}
+              cy={y(p.v)}
+              r={stems ? 3.4 : 2.6}
+            />
           ))}
         <circle class="mark" cx={x(k)} cy={y(points[k].v)} r="5" />
       </svg>
@@ -4934,13 +5038,18 @@ function Trend({ points, scale, tick = (v) => N(v), label }) {
 const PCT = { lo: 0, hi: 100, ticks: [0, 50, 100] };
 // A weekly series (done against asked) as a percentage line.
 function RateTrend({ series, unit, label }) {
+  // The dark theme draws a week as a stem with a dot; a week still under way
+  // is marked apart.
+  const { dark } = use();
   return (
     <Trend
+      stems={dark}
       label={label}
       scale={PCT}
       tick={(v) => v + "%"}
       points={series.map((w) => ({
         v: Math.round(w.rate * 100),
+        open: w.partial && w.to < shift(w.from, 6),
         x: stamp(w.from),
         text:
           Math.round(w.rate * 100) +
@@ -4992,22 +5101,77 @@ function TrainTrend() {
   );
 }
 function MainLifts() {
-  const { s, open } = use(),
+  const { s, open, dark } = use(),
     [all, A] = useS(false),
     every = liftTrends(s.sessions, s.ex, 99),
-    list = all ? every : every.slice(0, 4);
+    // The dark theme shows the first three as rings and lists the rest on
+    // request; the light theme lists four.
+    lead = dark ? every.slice(0, 3) : [],
+    shown = dark ? 3 : 4,
+    list = dark ? (all ? every.slice(3) : []) : all ? every : every.slice(0, 4),
+    C = 2 * Math.PI * 44;
   return (
     <Box cls="lifts">
       <Heading title="Main lifts" />
-      {list.length ? (
+      {every.length ? (
         <small>
-          Estimated one-rep max from your best set in each session. Favourites
-          come first.
+          {dark
+            ? "Estimated one-rep max. Each ring is the latest session against your best; lime marks a new best."
+            : "Estimated one-rep max from your best set in each session. Favourites come first."}
         </small>
       ) : (
         <p>
           Log the same lift in two sessions and its strength trend appears here.
         </p>
+      )}
+      {lead.length > 0 && (
+        <div class="liftrings">
+          {lead.map((t) => {
+            let best = Math.max(...t.points.map((p) => p.v)),
+              top = t.points.length > 1 && t.last >= best,
+              pct = t.first ? Math.round((100 * t.change) / t.first) : 0;
+            return (
+              <Btn
+                cls="liftring"
+                title={t.ex.name}
+                onClick={() => open(t.ex.name, Exercise, { item: t.ex })}
+              >
+                <svg viewBox="0 0 100 100" aria-hidden="true">
+                  <circle
+                    class="track"
+                    cx="50"
+                    cy="50"
+                    r="44"
+                    stroke-dasharray={0.75 * C + " " + C}
+                    transform="rotate(135 50 50)"
+                  />
+                  <circle
+                    class={"arc" + (top ? " best" : "")}
+                    cx="50"
+                    cy="50"
+                    r="44"
+                    stroke-dasharray={
+                      0.75 * C * Math.min(1, t.last / (best || 1)) + " " + C
+                    }
+                    transform="rotate(135 50 50)"
+                  />
+                </svg>
+                <span class="val">
+                  <b>{kg(t.last)}</b>
+                  <i>kg</i>
+                </span>
+                <small>
+                  {!pct
+                    ? "level"
+                    : (pct > 0 ? "up " : "down ") + Math.abs(pct) + "%"}
+                </small>
+                <u class={top ? "best" : ""}>
+                  <span>{t.ex.name}</span>
+                </u>
+              </Btn>
+            );
+          })}
+        </div>
       )}
       {list.map((t) => {
         let up = t.change >= 0,
@@ -5045,7 +5209,7 @@ function MainLifts() {
           </Btn>
         );
       })}
-      {every.length > 4 && (
+      {every.length > shown && (
         <B cls="wide more" onClick={() => A(!all)}>
           {all ? "Show fewer" : "All " + every.length + " lifts"}
         </B>
@@ -6030,16 +6194,20 @@ function Today() {
                 <Droplet size={17} />
                 Hydration
               </div>
-              <div class="level">
-                <Cup water={water} goal={waterGoal(s)} />
-                <div>
-                  <strong>
-                    {water / 1000}
-                    <em> L</em>
-                  </strong>
-                  <small>of {litres(waterGoal(s))}</small>
+              {env.dark ? (
+                <WaterDots water={water} goal={waterGoal(s)} />
+              ) : (
+                <div class="level">
+                  <Cup water={water} goal={waterGoal(s)} />
+                  <div>
+                    <strong>
+                      {water / 1000}
+                      <em> L</em>
+                    </strong>
+                    <small>of {litres(waterGoal(s))}</small>
+                  </div>
                 </div>
-              </div>
+              )}
               <div class="steps">
                 <Btn
                   cls="inc"
@@ -6075,9 +6243,12 @@ function Today() {
                 <Wallet size={17} />
                 Spending
               </Btn>
-              <strong>{nt(m.daily)}</strong>
+              {env.dark && <i class="unit">NT$</i>}
+              <strong>
+                {env.dark ? nt(m.daily).replace("NT$", "") : nt(m.daily)}
+              </strong>
               <small>left per day</small>
-              <Meter v={m.pace.fillPct} />
+              {env.dark ? <SpendDays /> : <Meter v={m.pace.fillPct} />}
               <div class="steps">
                 <Btn
                   cls="inc"
