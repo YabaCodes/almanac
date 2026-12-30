@@ -100,6 +100,33 @@ test('before the year starts, starting balances type cleanly and the salary coun
   expect(ws.errors).toEqual([]);
 });
 
+// Pay day: a salary that arrives in the last seven days of a month is the
+// next month's salary, and the app asks for it by that month's name.
+test('in the last days of March the app asks for April salary, and it counts toward April', async ({ page, context }) => {
+  const ws = await openWorkspace(page, context, { now: '2027-03-28T10:00:00+08:00' });
+  const main = page.locator(`${APP} main`);
+  await main.getByRole('button', { name: /Enter April salary/ }).click();
+  await expect(sheet(page).locator('h2')).toHaveText('April salary');
+  await expect(sheet(page)).toContainText('Received Mar 28 · counts toward');
+  await expect(sheet(page).locator('.payfor').getByRole('button', { name: 'April' })).toHaveAttribute('aria-pressed', 'true');
+  await sheet(page).getByRole('button', { name: 'Confirm receipt & allocation' }).click();
+  await expect(sheet(page)).toHaveCount(0);
+  await expect.poll(() => ws.server.row.payload.rows.length).toBeGreaterThan(0);
+  expect(ws.server.row.payload.rows[0]).toMatchObject({ type: 'income', cat: 'Salary', date: '2027-03-28', period: '2027-04', tithe: 5000 });
+  // Asked once: the prompt is gone from Today and from Money.
+  await expect(main.getByRole('button', { name: /Enter April salary/ })).toHaveCount(0);
+  await go(page, 'Money', 'Overview');
+  await expect(main.getByRole('button', { name: /salary/ })).toHaveCount(0);
+  // March still runs on the expected salary; April has its own.
+  await expect(main).toContainText('Income not recorded yet');
+  await main.getByRole('button', { name: 'Next month' }).click();
+  await expect(main).toContainText('April 2027');
+  await expect(main).not.toContainText('Income not recorded yet');
+  await go(page, 'Money', 'Activity');
+  await expect(main).toContainText('for April');
+  expect(ws.errors).toEqual([]);
+});
+
 test('a body check-in is saved from the Progress page', async ({ page, context }) => {
   const ws = await openWorkspace(page, context);
   await go(page, 'Train', 'Progress');

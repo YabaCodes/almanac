@@ -106,6 +106,15 @@ test('a workout offers the demo of the exercise in hand, and returns to the sets
   await sheet(page).getByRole('button', { name: 'Back to the workout' }).click();
   await expect(demo(page)).toHaveCount(0);
   await expect(sheet(page).getByLabel('weight 1').first()).toBeVisible();
+  // The sheet's own close button also leaves the demo, not the workout.
+  await sheet(page).getByRole('button', { name: 'Demo', exact: true }).click();
+  await expect(demo(page)).toHaveCount(1);
+  await sheet(page).getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(demo(page)).toHaveCount(0);
+  await expect(sheet(page).getByLabel('weight 1').first()).toBeVisible();
+  // From the sets, the same button closes the workout, which stays running.
+  await sheet(page).getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(sheet(page)).toHaveCount(0);
   expect(ws.errors).toEqual([]);
 });
 

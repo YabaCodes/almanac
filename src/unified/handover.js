@@ -58,6 +58,13 @@ export function closing(s) {
     unpaid: b.unpaid,
     buckets: b.buckets,
     claim: b.claim,
+    // Next January's salary, already received: in the accounts above, and
+    // the next year's to count.
+    ahead: b.ahead,
+    aheadIn: b.aheadIn,
+    aheadRows: s.rows.filter(
+      (r) => r.type === "income" && r.period > last(yearOf(s)).slice(0, 7),
+    ),
     claims: [
       ...(s.opening?.claims || []),
       ...s.rows
@@ -200,7 +207,10 @@ export function startYear(x, bundle, choice = {}, today) {
 
   // 3. The money, exactly where it was. Savings stay set aside; only the
   // part chosen counts toward the new goal.
-  for (const a of x.accounts) a.value = c.accounts[a.id];
+  // A salary already received for the new January is not part of what the
+  // year starts with: it arrives as January's first entry, on its first day.
+  for (const a of x.accounts)
+    a.value = c.accounts[a.id] - (c.aheadIn[a.id] || 0);
   x.openTithe = c.tithe;
   x.openSaved = count;
   x.opening = {
@@ -211,7 +221,12 @@ export function startYear(x, bundle, choice = {}, today) {
     buckets: { ...c.buckets },
     claims: c.claims,
   };
-  x.rows = [];
+  x.rows = c.aheadRows.map(({ period, ...r }) => ({
+    ...structuredClone(r),
+    date: day,
+    received: r.date,
+    carried: true,
+  }));
   x.closed = {};
   x.budgets = {};
   x.events = [];
@@ -242,7 +257,8 @@ export const canUndo = (s) =>
   !!s.past?.[yearOf(s) - 1] &&
   // A year stored on its own, and not on this device, cannot be reopened.
   !s.past[yearOf(s) - 1].archived &&
-  s.rows.length === 0 &&
+  // A salary brought over from last December is not something recorded here.
+  s.rows.every((r) => r.carried) &&
   Object.keys(s.checks || {}).length === 0 &&
   Object.values(s.tally || {}).every((t) => !t.log?.length && !t.done);
 export function undoYear(x) {

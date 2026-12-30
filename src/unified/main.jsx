@@ -112,6 +112,11 @@ import {
   monday,
   ordinal,
   month,
+  budgetMonth,
+  salaryMonth,
+  salaryDue,
+  monthName,
+  PAY_WINDOW,
   dayname,
   realday,
   YEAR,
@@ -662,14 +667,25 @@ function Form({ submit, label = "Save", children, disabled = false }) {
   );
 }
 function Dialog({ dialog, msg }) {
-  let { close, early } = use(),
+  let { close: shutIt, early, inner } = use(),
     ref = useRef();
+  // Closing leaves a view opened inside the sheet before it leaves the
+  // sheet: X on an exercise's demo goes back to the exercise.
+  const close = (e) => {
+    if (inner.current) {
+      e?.preventDefault?.();
+      inner.current();
+    } else shutIt();
+  };
   useEffect(() => {
     let r = ref.current;
     r.showModal();
     // Opening a sheet would otherwise put a focus ring on its Close button.
     r.focus({ preventScroll: true });
-    return () => r.close();
+    return () => {
+      inner.current = null;
+      r.close();
+    };
   }, []);
   let C = dialog.C;
   return (
@@ -782,6 +798,9 @@ function App({ first }) {
     [clock, C] = useS(Date.now()),
     [status, setStatus] = useS("Connecting…"),
     timer = useRef(),
+    // A sheet showing a view inside itself (a demo, a picker) sets this to
+    // the way back, so that its close button leaves that view first.
+    inner = useRef(null),
     queue = useRef(Promise.resolve()),
     posting = useRef(false);
   useEffect(
@@ -981,6 +1000,7 @@ function App({ first }) {
     val: (k) => value(s, date, k),
     viewing,
     lookAt,
+    inner,
     whole: live,
     // The year has ended and the next one has not been started.
     over: !viewing && yearOver(live, realday()),
@@ -1840,19 +1860,67 @@ function CategorySettings() {
 // always had, earned or not, so earlier entries and the tithe rule are
 // unchanged.
 const OTHER_INCOME = ["Other earned income", "Other Income"];
-function Income() {
+// The prompt for a salary that is due: next month's in the closing days of a
+// month, this month's otherwise. It opens the income sheet on that month.
+function PayDue({ today = false }) {
+  const { s, date, open, viewing } = use(),
+    day = fy(date),
+    p = viewing ? null : salaryDue(s, day);
+  if (!p) return null;
+  const ahead = p !== month(day),
+    go = () => open(monthName(p) + " salary", Income, { per: p }),
+    sub = ahead
+      ? "Paid in the last " +
+        PAY_WINDOW +
+        " days of " +
+        monthName(month(day)) +
+        ", it counts toward " +
+        monthName(p)
+      : monthName(p) + " is running on your expected salary until you do";
+  return today ? (
+    <Box cls="paynow">
+      <Row
+        title={"Enter " + monthName(p) + " salary"}
+        icon={Wallet}
+        sub={sub}
+        click={go}
+      />
+    </Box>
+  ) : (
+    <p class="runin paydue">
+      {ahead
+        ? monthName(p) + " salary. " + sub + "."
+        : monthName(p) + " salary is not recorded yet."}
+      <B onClick={go}>Enter {monthName(p)} salary</B>
+    </p>
+  );
+}
+function Income({ per }) {
   const { s, date, commit } = use(),
-    m = calc(s, date);
+    m = calc(s, date),
+    // What the day says a salary is for, and whether that is another month.
+    rule = salaryMonth(date),
+    here = month(date);
   let [cat, K] = useS("Salary"),
+    [forM, F] = useS([here, rule].includes(per) ? per : rule),
     [a, A] = useS(s.prefs.salary),
     [from, P] = useS("salary"),
     // null follows the suggestion; once typed in, the field is the user's,
     // and an emptied field means nothing to savings.
     [save, S] = useS(null),
     [note, Y] = useS("");
+  // Only a salary follows the pay-day rule; anything else is for the month
+  // it arrives in.
+  const period = cat === "Salary" && forM !== here ? forM : undefined,
+    // A salary for next January, before that year is started: its savings
+    // are for that year's goal, which is not set yet.
+    nextYear = !!period && +period.slice(0, 4) !== YEAR,
+    // The day the suggestion is worked out for: within the month it funds.
+    at = period && !nextYear ? period + "-01" : date,
+    est = nextYear ? 0 : suggest(s, at, cat, +a);
   let t = earnType(cat) ? Math.round(a * 0.1) : 0,
     w = cat === "Salary",
-    n = save == null ? suggest(s, date, cat, +a) : +save;
+    n = save == null ? est : +save;
   return (
     <Form
       label="Confirm receipt & allocation"
@@ -1867,10 +1935,10 @@ function Income() {
               from,
               amount: +a,
               save: n,
-
+              ...(period ? { period } : {}),
               note,
             }),
-          "Income posted",
+          period ? monthName(period) + " salary recorded" : "Income posted",
         )
       }
     >
@@ -1904,6 +1972,33 @@ function Income() {
           end={<Mark on={earnType(cat)} />}
         />
       )}
+      {w && rule !== here && (
+        <div class="payfor">
+          <small>Received {stamp(date)} · counts toward</small>
+          <Chips
+            v={forM}
+            set={(v) => {
+              F(v);
+              S(null);
+            }}
+            opts={[
+              [rule, monthName(rule)],
+              [here, monthName(here)],
+            ]}
+          />
+          <small>
+            A salary paid in the last {PAY_WINDOW} days of a month is for the
+            month ahead. The money is in your account from today
+            {nextYear
+              ? "; its tithe and savings count once " +
+                period.slice(0, 4) +
+                " is started."
+              : "; its tithe, savings and budget belong to " +
+                monthName(forM) +
+                "."}
+          </small>
+        </div>
+      )}
       <Amount label="Received · NT$" v={a} set={A} />
       <Pay v={from} set={P} />
       <Row
@@ -1913,8 +2008,8 @@ function Income() {
       <Amount min="0" v={save ?? n} set={S} label="To savings" />
       {earnType(cat) && (
         <small>
-          Dynamic estimate · {nt(suggest(s, date, cat, +a))} after bills,
-          spending limits and the operating buffer.
+          Dynamic estimate · {nt(est)} after bills, spending limits and the
+          operating buffer.
         </small>
       )}
       <small>
@@ -2747,9 +2842,15 @@ function Entry({ r }) {
     <>
       <h3>{nt(r.amount)}</h3>
       <p>
-        {stamp(r.date)} ·{" "}
+        {stamp(r.received || r.date)} ·{" "}
         {s.accounts.find((a) => a.id === r.from)?.name || r.from} · {r.note}
       </p>
+      {(r.period || r.received) && (
+        <p>
+          Counts toward {monthName(r.period || month(r.date))}: its tithe,
+          savings and budget belong to that month.
+        </p>
+      )}
       {r.trip && (
         <p>
           {r.detail} · {r.fund} · {r.original} {r.currency}
@@ -2863,7 +2964,9 @@ function Activity({ short = false }) {
             icon={spend ? undefined : entryIcons[r.type] || Wallet}
             cls="entry"
             sub={[
-              stamp(r.date),
+              stamp(r.received || r.date),
+              r.period && "for " + monthName(r.period),
+              r.received && "for " + monthName(month(r.date)),
               r.note,
               r.fund && r.fund !== "Personal"
                 ? r.fund
@@ -3097,6 +3200,13 @@ function Reconcile() {
         Enter verified balances. Each difference will be recorded as an explicit
         adjustment.
       </p>
+      {salaryMonth(date) !== m.p && salaryDue(s, date) && (
+        <p role="note" class="warning">
+          If {monthName(salaryMonth(date))}'s salary has already arrived, record
+          it before closing {monthName(m.p)}: the balances you verify here
+          include it.
+        </p>
+      )}
       {s.accounts.map((a) => (
         <>
           <Amount
@@ -3271,6 +3381,7 @@ function Money() {
           </B>
         </p>
       )}
+      {sub === "Overview" && <PayDue />}
       {c && (
         <Box>
           <Heading title="Verified month" />
@@ -3593,7 +3704,7 @@ const toTop = (el) => {
   for (let n = el; n; n = n.parentElement) if (n.scrollTop > 0) n.scrollTop = 0;
 };
 function Session() {
-  let { s, edit, close, commit, tell, open } = use(),
+  let { s, edit, close, commit, tell, open, inner } = use(),
     w = s.active,
     [more, Z] = useS(-1),
     [swap, W] = useS(false),
@@ -3601,6 +3712,18 @@ function Session() {
     [adding, AD] = useS(false),
     [q, Q] = useS(""),
     [summary, H] = useS(false);
+  // With a demo or a picker open, the sheet's close button returns to the
+  // sets instead of closing the workout.
+  inner.current =
+    w && (demo || swap || adding)
+      ? () => {
+          DM(false);
+          W(false);
+          AD(false);
+          Q("");
+        }
+      : null;
+  useEffect(() => () => (inner.current = null), []);
   if (!w) return null;
   let idx = w.index,
     it = w.items[idx],
@@ -3789,14 +3912,37 @@ function Session() {
       )}
       {w.items.map((item, k) =>
         k !== idx ? (
-          <Row
-            title={item.ex.name}
-            end={sum(item.logs, (l) => +l.done) + " / " + item.logs.length}
-            click={() => {
-              Z(-1);
-              apply((a) => (a.index = k));
-            }}
-          />
+          // A closed exercise is a tile of its own, numbered in the order of
+          // the session and ticked once every set is logged, so it cannot be
+          // read as the heading of the one that is open.
+          (() => {
+            const done = sum(item.logs, (l) => +l.done),
+              all = item.logs.length,
+              fin = all > 0 && done === all;
+            return (
+              <Row
+                cls={"extile" + (fin ? " fin" : done ? " part" : "")}
+                lead={
+                  <i class="exmark" aria-hidden="true">
+                    {fin ? <Check size={16} /> : k + 1}
+                  </i>
+                }
+                title={item.ex.name}
+                sub={
+                  fin
+                    ? "Done"
+                    : done
+                      ? "In progress"
+                      : item.min + "–" + item.max + " reps"
+                }
+                end={<span class="excount">{done + " / " + all}</span>}
+                click={() => {
+                  Z(-1);
+                  apply((a) => (a.index = k));
+                }}
+              />
+            );
+          })()
         ) : (
           <Box cls="current">
             <h3>{e.name}</h3>
@@ -6459,6 +6605,7 @@ function Today() {
               </div>
             </section>
           </div>
+          {date === realday() && <PayDue today />}
           {active && (
             <Box cls="tripnow">
               <Row
@@ -9298,6 +9445,13 @@ function Handover() {
       {s.accounts.map((a) => (
         <Row title={a.name} end={nt(c.accounts[a.id])} />
       ))}
+      {c.ahead > 0 && (
+        <Row
+          title="January salary, already received"
+          sub="Part of the balances above. It becomes January's first entry."
+          end={nt(c.ahead)}
+        />
+      )}
       {c.tithe > 0 && <Row title="Tithe still to give" end={nt(c.tithe)} />}
       {c.unpaid > 0 && <Row title="Owed on the card" end={nt(c.unpaid)} />}
       {c.claims.length > 0 && (

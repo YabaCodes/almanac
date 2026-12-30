@@ -1003,6 +1003,14 @@
   gap: 10px;
   align-items: center;
 }
+/* A button that shares a row with a label or a figure keeps its own width
+   inside a sheet. Buttons otherwise run the full width there, and one beside
+   other content was pushed out past the edge of its row. */
+#almanac27 .sheet .spread:has(> :not(button)) > .pill {
+  width: auto;
+  flex: none;
+  margin-top: 0;
+}
 /* A heading's button keeps its own width inside a sheet, where buttons
    otherwise run the full width and would lie over the heading. */
 #almanac27 .sheet .headrow .pill {
@@ -2426,4 +2434,55 @@
 #almanac27 .sheet form + .pill.wide,
 #almanac27 .sheet form + .tripnote {
   margin-top: 14px;
+}
+
+/* The month a salary counts toward, on the income sheet. */
+#almanac27 .payfor {
+  display: grid;
+  gap: 8px;
+  margin: 4px 0 12px;
+}
+
+/* The workout sheet: every exercise that is not open is a tile of its own. */
+#almanac27 .live .extile {
+  width: 100%;
+  margin: 10px 0;
+  padding: 12px 14px;
+  gap: 12px;
+  border: 1px solid var(--pane-edge);
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+  text-align: left;
+}
+#almanac27 .live .extile .exmark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--pane-edge);
+  border-radius: 50%;
+  font-style: normal;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--sub);
+}
+#almanac27 .live .extile .excount {
+  font-variant-numeric: tabular-nums;
+  color: var(--sub);
+}
+#almanac27 .live .extile.part .exmark {
+  border-color: var(--warn, #c58a2c);
+  color: var(--warn, #c58a2c);
+}
+#almanac27 .live .extile.fin {
+  background: color-mix(in srgb, var(--lime) 12%, transparent);
+}
+#almanac27 .live .extile.fin .exmark {
+  border-color: transparent;
+  background: var(--lime);
+  color: #1c2a10;
+}
+#almanac27 .live .extile.fin b {
+  opacity: 0.75;
 }

@@ -255,6 +255,10 @@ export const manual = (year) => [
             "Open Money → Overview and tap Income (or Quick add → Income). Salary is already selected. Type the exact amount received and pick the account it landed in.",
           ],
           [
+            "Check the month it counts toward.",
+            'A salary recorded in the last 7 days of a month is for the month ahead. Today and Money ask for it by name ("Enter February salary"), and the sheet says which month it counts toward. The money is in your account from the day it arrived; its tithe, savings and budget belong to that month. Switch the month on the sheet for the odd case, such as back pay, and record it before you close the month that is ending.',
+          ],
+          [
             "Read the allocation.",
             "The sheet shows Tithe · 10% of the amount you typed, a suggested figure To savings (what is left after bills, spending limits and the operating buffer), and Left after allocation. Change the savings figure if you want a different amount.",
           ],
