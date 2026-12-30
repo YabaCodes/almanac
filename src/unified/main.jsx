@@ -76,6 +76,8 @@ import {
   TriangleAlert,
   Moon,
   Camera,
+  Ticket,
+  Luggage,
 } from "lucide-preact";
 import { scenery, anatomy, heat, emblem, glass } from "./art.js";
 import { UpdateToast, useUpdate } from "../ui/common/UpdateToast";
@@ -221,6 +223,32 @@ import {
   unlogCount,
   markAchieved,
 } from "./plan.js";
+import {
+  BOOKING_TYPES,
+  PACK_GROUPS,
+  BASICS,
+  tripDays,
+  planOn,
+  strayPlan,
+  addPlan,
+  savePlan,
+  togglePlan,
+  removePlan,
+  shiftPlan,
+  addBooking,
+  saveBooking,
+  removeBooking,
+  bookingsOf,
+  bookingPaid,
+  addPack,
+  savePack,
+  togglePack,
+  removePack,
+  unpackAll,
+  copyPacking,
+  packingOf,
+  readiness,
+} from "./tripplan.js";
 import "./font.css";
 import "./base.css";
 import "./ui.css";
@@ -286,7 +314,15 @@ const daysLabel = (list, long) =>
         : list
             .map((d) =>
               long || list.length === 1
-                ? ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][d]
+                ? [
+                    "Sunday",
+                    "Monday",
+                    "Tuesday",
+                    "Wednesday",
+                    "Thursday",
+                    "Friday",
+                    "Saturday",
+                  ][d]
                 : days[d],
             )
             .join(", ");
@@ -372,12 +408,14 @@ function Cup({ water, goal = 2500 }) {
     if (seen.current === water) return;
     seen.current = water;
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    r.current.querySelectorAll(".wave").forEach((el, j) =>
-      el.animate?.(
-        { translate: ["0", (j ? -120 : 120) + "px"] },
-        { duration: 2600, easing: "cubic-bezier(.15,.6,.3,1)" },
-      ),
-    );
+    r.current
+      .querySelectorAll(".wave")
+      .forEach((el, j) =>
+        el.animate?.(
+          { translate: ["0", (j ? -120 : 120) + "px"] },
+          { duration: 2600, easing: "cubic-bezier(.15,.6,.3,1)" },
+        ),
+      );
   }, [water]);
   return (
     <span
@@ -405,11 +443,7 @@ const Big = (p) => <Btn cls="solid" {...p} />;
 // Every secondary action is a pill of one size, so the finger always has the
 // same target. `add` leads with a plus; `danger` marks a removal.
 const B = ({ onClick, children, add, danger, cls = "", ...p }) => (
-  <Btn
-    cls={"pill " + (danger ? "danger " : "") + cls}
-    onClick={onClick}
-    {...p}
-  >
+  <Btn cls={"pill " + (danger ? "danger " : "") + cls} onClick={onClick} {...p}>
     {add && <Plus size={16} />}
     {children}
   </Btn>
@@ -502,7 +536,11 @@ function Mark({ on }) {
   const settled = useRef(on);
   if (!on) settled.current = false;
   return (
-    <span class={"check " + (on ? "yes" : "") + (on && !settled.current ? " pop" : "")}>
+    <span
+      class={
+        "check " + (on ? "yes" : "") + (on && !settled.current ? " pop" : "")
+      }
+    >
       {on ? <Check size={14} /> : null}
     </span>
   );
@@ -675,7 +713,17 @@ const ledgerSheets = new Set([
   datedSheets = new Set([Expense, Income, Move]),
   // Sheets that lead on to others. One opened from here returns here when
   // it is closed or saved, instead of dropping back to the page.
-  hubSheets = new Set([SettingsView, Trip, HabitList, RhythmList, PillarList]);
+  hubSheets = new Set([
+    SettingsView,
+    Trip,
+    HabitList,
+    RhythmList,
+    PillarList,
+    TripPlan,
+    TripBookings,
+    TripPacking,
+    BookingForm,
+  ]);
 function App({ first }) {
   let [s, setS] = useS(first),
     // A finished year being looked at; null while on the current one.
@@ -804,10 +852,7 @@ function App({ first }) {
   useEffect(() => {
     let now = realday();
     if (dlg || now === lastDay.current) return;
-    if (
-      (date === lastDay.current || !inRange(lastDay.current)) &&
-      inRange(now)
-    )
+    if ((date === lastDay.current || !inRange(lastDay.current)) && inRange(now))
       dateTo(now);
     lastDay.current = now;
   }, [clock, dlg, date]);
@@ -1071,9 +1116,7 @@ function App({ first }) {
                       <History size={17} />
                       {viewing} · finished year, read only
                     </span>
-                    <B onClick={() => lookAt(null)}>
-                      Back to {yearOf(live)}
-                    </B>
+                    <B onClick={() => lookAt(null)}>Back to {yearOf(live)}</B>
                   </div>
                 )}
                 {date !== realday() && inRange(realday()) && (
@@ -1133,14 +1176,7 @@ function ChooseDay() {
     now = realday();
   return (
     <>
-      <Field
-        type="date"
-        label="Day"
-        v={date}
-        set={jump}
-        min={LEAD}
-        max={END}
-      />
+      <Field type="date" label="Day" v={date} set={jump} min={LEAD} max={END} />
       <div class="pills">
         <B onClick={() => jump(shift(date, -1))}>
           <ChevronLeft size={16} />
@@ -1191,7 +1227,9 @@ function Quick() {
             step +
             " ml · " +
             value(s, date, "water") / 1000 +
-            " of " + litres(waterGoal(s)) + " so far",
+            " of " +
+            litres(waterGoal(s)) +
+            " so far",
           () =>
             edit((x) => {
               (x.checks[date] ??= {}).water = value(x, date, "water") + step;
@@ -1295,7 +1333,9 @@ function TripItems({ v, set, opts }) {
     </>
   );
 }
-function Expense({ cat = "", trip = "", old }) {
+// `seed` starts a new expense from a trip booking: its cost and name, and
+// the booking to mark as paid once the expense is saved.
+function Expense({ cat = "", trip = "", old, seed }) {
   let { s, date, commit, open, tell } = use(),
     fixedLine = calc(s, date).lines.find(
       (x) => x.id === cat && x.ruleType === "fixed",
@@ -1303,13 +1343,14 @@ function Expense({ cat = "", trip = "", old }) {
     [amount, A] = useS(
       old?.original ||
         old?.amount ||
+        seed?.amount ||
         (fixedLine?.remaining > 0 && fixedLine.remaining) ||
         "",
     ),
     [pick, K] = useS(old?.cat || cat),
     [showTrips, toggleTrips] = useS(false),
     [acc, P] = useS(old?.from || s.prefs.pay || "cash"),
-    [note, V] = useS(old?.note || ""),
+    [note, V] = useS(old?.note || seed?.note || ""),
     [when, D] = useS(old?.date || date),
     // A new expense defaults to the trip under way, except a fixed bill:
     // rent paid while travelling is still rent, in NT$, from the budget.
@@ -1406,6 +1447,16 @@ function Expense({ cat = "", trip = "", old }) {
         };
         if (old?.legacyReserve) r.legacyReserve = old.legacyReserve;
         post(x, r);
+        if (seed?.booking) {
+          const paid = x.trips
+            .find((v) => v.id === seed.trip)
+            ?.bookings?.find((b) => b.id === seed.booking);
+          if (paid) {
+            paid.row = r.id;
+            paid.paidOn = r.date;
+            paid.booked = true;
+          }
+        }
         if (old) covered(x);
         x.prefs.pay = acc;
         if (cc !== "TWD") (x.fx ??= {})[cc] = +fx;
@@ -1550,24 +1601,31 @@ function CategorySettings() {
     // The item being edited, and the edits not yet saved.
     [sel, Sel] = useS(null),
     [draft, Draft] = useS({});
-  const typeName = { cap: "Flexible", fixed: "Fixed bill", expense_only: "Expense only" };
+  const typeName = {
+    cap: "Flexible",
+    fixed: "Fixed bill",
+    expense_only: "Expense only",
+  };
   const archive = (c) =>
-    edit((x) => {
-      if (
-        c.active &&
-        (Object.values(shares).includes(c.id) ||
-          c.id in events ||
-          c.id in annual ||
-          c.id in utility)
-      )
-        throw Error("This item supports a shared or scheduled budget.");
-      if (
-        c.active &&
-        x.rows.some((r) => r.cat === c.id || r.split?.cat === c.id)
-      )
-        throw Error("Keep categories used by existing entries.");
-      x.cats.find((a) => a.id === c.id).active = !c.active;
-    }, c.active ? c.name + " archived" : c.name + " restored");
+    edit(
+      (x) => {
+        if (
+          c.active &&
+          (Object.values(shares).includes(c.id) ||
+            c.id in events ||
+            c.id in annual ||
+            c.id in utility)
+        )
+          throw Error("This item supports a shared or scheduled budget.");
+        if (
+          c.active &&
+          x.rows.some((r) => r.cat === c.id || r.split?.cat === c.id)
+        )
+          throw Error("Keep categories used by existing entries.");
+        x.cats.find((a) => a.id === c.id).active = !c.active;
+      },
+      c.active ? c.name + " archived" : c.name + " restored",
+    );
   return (
     <>
       <Form
@@ -1652,7 +1710,9 @@ function CategorySettings() {
           )}
         </>
       )}
-      <h3 class="listhead">Items in {groups.find((g) => g.id === group).title}</h3>
+      <h3 class="listhead">
+        Items in {groups.find((g) => g.id === group).title}
+      </h3>
       <small>Tap an item to rename it, change its type or archive it.</small>
       {s.cats
         .filter((c) => parent(c).id === group)
@@ -1672,7 +1732,11 @@ function CategorySettings() {
               }
               click={() => {
                 Sel(sel === c.id ? null : c.id);
-                Draft({ name: c.name, ruleType: c.ruleType, parent: parent(c).id });
+                Draft({
+                  name: c.name,
+                  ruleType: c.ruleType,
+                  parent: parent(c).id,
+                });
               }}
             />
             {sel === c.id && (
@@ -1684,8 +1748,8 @@ function CategorySettings() {
                 />
                 {ruled(c.id) ? (
                   <small>
-                    {typeName[c.ruleType]} · its type stays, because its
-                    budget follows a shared or scheduled rule.
+                    {typeName[c.ruleType]} · its type stays, because its budget
+                    follows a shared or scheduled rule.
                   </small>
                 ) : (
                   <>
@@ -1713,8 +1777,8 @@ function CategorySettings() {
                   </label>
                 )}
                 <small>
-                  A change applies to this month and every month not yet
-                  closed. Amounts are set in Money → Budgets.
+                  A change applies to this month and every month not yet closed.
+                  Amounts are set in Money → Budgets.
                 </small>
                 <div class="pills">
                   <B
@@ -1734,7 +1798,8 @@ function CategorySettings() {
                           }),
                         "Item saved",
                       );
-                      if (own(c.id) && draft.parent !== group) change(draft.parent);
+                      if (own(c.id) && draft.parent !== group)
+                        change(draft.parent);
                     }}
                   >
                     Save changes
@@ -1870,9 +1935,7 @@ function Move({ mode = "Transfer", parent }) {
   const virt = ["Reserve", "Release"].includes(way);
   return (
     <Form
-      label={
-        parent ? "Record settlement" : "Confirm · " + moveNames[way]
-      }
+      label={parent ? "Record settlement" : "Confirm · " + moveNames[way]}
       submit={() =>
         commit((x) => {
           let type = parent
@@ -2095,7 +2158,9 @@ function nested(lines) {
     .filter((c) => !under(c))
     .flatMap((c) => [
       { c, pool: null },
-      ...lines.filter((x) => shares[x.id] === c.id).map((x) => ({ c: x, pool: c })),
+      ...lines
+        .filter((x) => shares[x.id] === c.id)
+        .map((x) => ({ c: x, pool: c })),
     ]);
 }
 // The category list. On Overview it answers "what have I spent, what is
@@ -2235,7 +2300,9 @@ function Budget({ plan = false }) {
                     the fold, behind the tab bar, and went unnoticed. */}
                 {!locked && editable(lines) && (
                   <div class="groupFoot lead">
-                    <B onClick={() => open(g.title, BudgetEditor, { group: g })}>
+                    <B
+                      onClick={() => open(g.title, BudgetEditor, { group: g })}
+                    >
                       <Pencil size={14} />
                       Edit budget amounts
                     </B>
@@ -2543,8 +2610,7 @@ function Opening() {
         saved,
         S,
       )}
-      {(carried || o.kept > 0) &&
-        line("Savings from earlier years", kept, K)}
+      {(carried || o.kept > 0) && line("Savings from earlier years", kept, K)}
       {line("Tithe still to give", tithe, T)}
       {other !== 0 && (
         <Row
@@ -2560,8 +2626,8 @@ function Opening() {
       </small>
       {locked && (
         <p role="alert" class="warning">
-          Starting balances are locked once a month is closed. Reopen the
-          closed months to change them.
+          Starting balances are locked once a month is closed. Reopen the closed
+          months to change them.
         </p>
       )}
     </Form>
@@ -2652,8 +2718,7 @@ function Entry({ r }) {
       <h3>{nt(r.amount)}</h3>
       <p>
         {stamp(r.date)} ·{" "}
-        {s.accounts.find((a) => a.id === r.from)?.name || r.from} ·{" "}
-        {r.note}
+        {s.accounts.find((a) => a.id === r.from)?.name || r.from} · {r.note}
       </p>
       {r.trip && (
         <p>
@@ -3112,7 +3177,11 @@ function Money() {
     c = m.closed || s.closed[m.p],
     pendingRows = [
       // Claims still open when last year ended come first.
-      ...carriedClaims(s).map((c) => ({ ...c, detail: c.title, carried: true })),
+      ...carriedClaims(s).map((c) => ({
+        ...c,
+        detail: c.title,
+        carried: true,
+      })),
       ...s.rows,
     ].filter(
       (r) =>
@@ -3475,8 +3544,7 @@ function Counter({ end }) {
 // again on every keystroke in its search box.
 const toTop = (el) => {
   if (!el) return;
-  for (let n = el; n; n = n.parentElement)
-    if (n.scrollTop > 0) n.scrollTop = 0;
+  for (let n = el; n; n = n.parentElement) if (n.scrollTop > 0) n.scrollTop = 0;
 };
 function Session() {
   let { s, edit, close, commit, tell, open } = use(),
@@ -3547,8 +3615,7 @@ function Session() {
     return (
       <>
         <p>
-          {w.title} · {any} working sets ·{" "}
-          {N(liftedKg(all))} kg
+          {w.title} · {any} working sets · {N(liftedKg(all))} kg
         </p>
         <Big
           disabled={!any}
@@ -3930,8 +3997,8 @@ function BodyCard() {
       </form>
       {!shown.length && (
         <small>
-          Save two check-ins and a trend line appears here for weight, waist
-          and body fat.
+          Save two check-ins and a trend line appears here for weight, waist and
+          body fat.
         </small>
       )}
       {shown.length > 0 && (
@@ -3969,7 +4036,9 @@ function BodyCard() {
           ) : (
             <small>
               {trend.length
-                ? "One " + mname.toLowerCase() + " entry so far. The line appears with the second."
+                ? "One " +
+                  mname.toLowerCase() +
+                  " entry so far. The line appears with the second."
                 : "No " + mname.toLowerCase() + " entries yet."}
             </small>
           )}
@@ -4073,8 +4142,8 @@ function Demo({ id }) {
             ) : (
               <>
                 <small>
-                  The demo could not load. It needs a connection the first
-                  time it is opened.
+                  The demo could not load. It needs a connection the first time
+                  it is opened.
                 </small>
                 <B onClick={() => T(tries + 1)}>
                   <RotateCcw size={15} />
@@ -4117,7 +4186,10 @@ function Demo({ id }) {
               <small>Common mistakes</small>
               <Chips
                 v={fault}
-                opts={[["", "None"], ...info.mistakes.map((m) => [m.id, m.label])]}
+                opts={[
+                  ["", "None"],
+                  ...info.mistakes.map((m) => [m.id, m.label]),
+                ]}
                 set={(k) =>
                   show(info.mistakes.find((m) => m.id === k) || null, true)
                 }
@@ -4435,13 +4507,7 @@ function MuscleMap() {
     first = monday(date),
     to = shift(first, 6),
     from = weeks ? shift(first, -7 * (weeks - 1)) : "0000-00-00",
-    vol = muscleVolume(
-      s.sessions,
-      bundle.muscles,
-      from,
-      to,
-      s.prefs.secondary,
-    ),
+    vol = muscleVolume(s.sessions, bundle.muscles, from, to, s.prefs.secondary),
     max = Math.max(0, ...vol.map((v) => v.count)),
     levels = Object.fromEntries(
       vol.map((v) => [v.id, heatLevel(v.count, max)]),
@@ -4507,9 +4573,7 @@ function MuscleMap() {
           <p class="quiet">No working sets logged in this period.</p>
         )}
         {trained.length > 0 && rest.length > 0 && (
-          <p class="quiet">
-            Not trained: {rest.map((v) => v.name).join(", ")}
-          </p>
+          <p class="quiet">Not trained: {rest.map((v) => v.name).join(", ")}</p>
         )}
         {trained.length > 0 && s.prefs.secondary !== 1 && (
           <small>
@@ -4536,7 +4600,8 @@ function Spark({ points, label }) {
     lo = Math.min(...vs),
     hi = Math.max(...vs),
     x = (j) => pad + (j * (W - 2 * pad)) / (points.length - 1),
-    y = (v) => (hi === lo ? H / 2 : H - pad - ((v - lo) * (H - 2 * pad)) / (hi - lo));
+    y = (v) =>
+      hi === lo ? H / 2 : H - pad - ((v - lo) * (H - 2 * pad)) / (hi - lo);
   return (
     <svg
       class="spark"
@@ -4573,7 +4638,10 @@ function Trend({ points, scale, tick = (v) => N(v), label }) {
     k = at == null || at >= n ? n - 1 : at,
     // Points sit by their own time when they carry one, so uneven gaps
     // between check-ins show as uneven; otherwise they are evenly spaced.
-    timed = n > 1 && points.every((p) => p.t != null) && points[n - 1].t > points[0].t,
+    timed =
+      n > 1 &&
+      points.every((p) => p.t != null) &&
+      points[n - 1].t > points[0].t,
     f = (j) =>
       timed
         ? (points[j].t - points[0].t) / (points[n - 1].t - points[0].t)
@@ -4590,7 +4658,8 @@ function Trend({ points, scale, tick = (v) => N(v), label }) {
       });
       At(near);
     },
-    ends = n >= 5 ? [0, Math.floor((n - 1) / 2), n - 1] : n > 1 ? [0, n - 1] : [0],
+    ends =
+      n >= 5 ? [0, Math.floor((n - 1) / 2), n - 1] : n > 1 ? [0, n - 1] : [0],
     path = points.map((p, j) => x(j) + "," + y(p.v)).join(" ");
   return (
     <div class="trend">
@@ -4626,7 +4695,9 @@ function Trend({ points, scale, tick = (v) => N(v), label }) {
             class="axis"
             x={x(j)}
             y={H - 7}
-            text-anchor={n === 1 || (j && j < n - 1) ? "middle" : j ? "end" : "start"}
+            text-anchor={
+              n === 1 || (j && j < n - 1) ? "middle" : j ? "end" : "start"
+            }
           >
             {points[j].x}
           </text>
@@ -4636,7 +4707,15 @@ function Trend({ points, scale, tick = (v) => N(v), label }) {
             <polygon
               class="area"
               points={
-                x(0) + "," + y(scale.lo) + " " + path + " " + x(n - 1) + "," + y(scale.lo)
+                x(0) +
+                "," +
+                y(scale.lo) +
+                " " +
+                path +
+                " " +
+                x(n - 1) +
+                "," +
+                y(scale.lo)
               }
             />
             <line class="cross" x1={x(k)} x2={x(k)} y1={T} y2={H - B} />
@@ -4644,7 +4723,9 @@ function Trend({ points, scale, tick = (v) => N(v), label }) {
           </>
         )}
         {n <= 16 &&
-          points.map((p, j) => <circle class="dot" cx={x(j)} cy={y(p.v)} r="2.6" />)}
+          points.map((p, j) => (
+            <circle class="dot" cx={x(j)} cy={y(p.v)} r="2.6" />
+          ))}
         <circle class="mark" cx={x(k)} cy={y(points[k].v)} r="5" />
       </svg>
     </div>
@@ -4662,11 +4743,17 @@ function RateTrend({ series, unit, label }) {
         v: Math.round(w.rate * 100),
         x: stamp(w.from),
         text:
-          Math.round(w.rate * 100) + "% · " + N(w.n) + " of " + N(w.of) + " " + unit,
+          Math.round(w.rate * 100) +
+          "% · " +
+          N(w.n) +
+          " of " +
+          N(w.of) +
+          " " +
+          unit,
         when:
-          (w.partial && w.to < shift(w.from, 6)
+          w.partial && w.to < shift(w.from, 6)
             ? stamp(w.from) + " – " + stamp(w.to) + " · week so far"
-            : "Week of " + stamp(w.from)),
+            : "Week of " + stamp(w.from),
       }))}
     />
   );
@@ -4719,8 +4806,7 @@ function MainLifts() {
         </small>
       ) : (
         <p>
-          Log the same lift in two sessions and its strength trend appears
-          here.
+          Log the same lift in two sessions and its strength trend appears here.
         </p>
       )}
       {list.map((t) => {
@@ -4866,14 +4952,16 @@ function Train() {
     <Box>
       <Heading title="Workout history" />
       {hist.length ? (
-        hist.slice(0, more ? undefined : 6).map((w) => (
-          <Row
-            title={w.title}
-            icon={History}
-            sub={stamp(w.date) + " · " + historySummary(w)}
-            click={() => open(w.title, WorkoutDetail, { item: w })}
-          />
-        ))
+        hist
+          .slice(0, more ? undefined : 6)
+          .map((w) => (
+            <Row
+              title={w.title}
+              icon={History}
+              sub={stamp(w.date) + " · " + historySummary(w)}
+              click={() => open(w.title, WorkoutDetail, { item: w })}
+            />
+          ))
       ) : (
         <p>
           No sessions yet. Each finished workout is listed here with its date,
@@ -5223,8 +5311,8 @@ function Reading() {
       <>
         <div class="kicker">Plan starts Jan 1, {YEAR}</div>
         <p>
-          Your {all}-day reading plan begins on January 1. Until then, mark
-          the days you read.
+          Your {all}-day reading plan begins on January 1. Until then, mark the
+          days you read.
         </p>
         <Big onClick={() => toggle("read")}>
           {val("read") ? "Read today · Undo" : "Mark as read"}
@@ -5554,9 +5642,7 @@ function DayPlan() {
                 >
                   {text}
                   {mins(k) ? (
-                    <span class="mins">
-                      {val(k) ? val(k) + " min" : "Log"}
-                    </span>
+                    <span class="mins">{val(k) ? val(k) + " min" : "Log"}</span>
                   ) : (
                     <Mark on={on} />
                   )}
@@ -5585,6 +5671,16 @@ function Today() {
     // Before the 04:00 rollover the day shown is still the one that is ending.
     late = h < 4 ? 23 : h,
     active = tripFor(s, date),
+    // A trip leaving within a week that still has something open.
+    soon = s.trips
+      .filter(
+        (t) =>
+          t.start > date &&
+          t.start <= shift(date, 7) &&
+          readiness(t, date)?.open.length,
+      )
+      .sort((a, b) => a.start.localeCompare(b.start))[0],
+    soonIn = soon ? tripDays({ start: date, end: soon.start }).length - 1 : 0,
     p = openDay(s, date),
     water = val("water"),
     m = calc(s, fy(date)),
@@ -5646,15 +5742,12 @@ function Today() {
           <Btn
             cls="ess"
             onClick={() =>
-              document
-                .querySelector("#almanac27 .dayplan")
-                ?.scrollIntoView({
-                  behavior: matchMedia("(prefers-reduced-motion: reduce)")
-                    .matches
-                    ? "instant"
-                    : "smooth",
-                  block: "start",
-                })
+              document.querySelector("#almanac27 .dayplan")?.scrollIntoView({
+                behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
+                  ? "instant"
+                  : "smooth",
+                block: "start",
+              })
             }
           >
             <Ring n={done} t={ess.length} />
@@ -5772,12 +5865,49 @@ function Today() {
             </section>
           </div>
           {active && (
-            <Box>
+            <Box cls="tripnow">
               <Row
                 title={active.name}
                 icon={Plane}
-                sub="Trip in progress"
-                click={() => open("Trip", Trip, { tid: active.id })}
+                sub={
+                  "Trip in progress" +
+                  (readiness(active, date)?.open.length
+                    ? " · " + readiness(active, date).line
+                    : "")
+                }
+                click={() => open(active.name, Trip, { tid: active.id })}
+              />
+              {planOn(active, date).map((p) => (
+                <Row
+                  title={p.title}
+                  sub={p.time || "Any time"}
+                  end={<Mark on={p.done} />}
+                  click={() =>
+                    edit((x) => togglePlan(tripIn(x, active.id), p.id))
+                  }
+                />
+              ))}
+              {(active.plan?.length > 0 || planOn(active, date).length > 0) && (
+                <B
+                  cls="wide"
+                  onClick={() => open("Day plan", TripPlan, { tid: active.id })}
+                >
+                  Whole plan <ArrowRight size={15} />
+                </B>
+              )}
+            </Box>
+          )}
+          {!active && soon && (
+            <Box cls="tripnow">
+              <Row
+                title={soon.name}
+                icon={Plane}
+                sub={
+                  (soonIn === 1 ? "Tomorrow" : "In " + soonIn + " days") +
+                  " · " +
+                  readiness(soon, date).line
+                }
+                click={() => open(soon.name, Trip, { tid: soon.id })}
               />
             </Box>
           )}
@@ -5789,49 +5919,49 @@ function Today() {
             />
             {supporting.length === 0 && (
               <p class="quiet">
-                Nothing extra today. Habits with a time of their own are in
-                Your day.
+                Nothing extra today. Habits with a time of their own are in Your
+                day.
               </p>
             )}
             {supporting.map((h) => (
-                <>
-                  <Row
-                    key={h.id}
-                    title={h.title}
-                    icon={
-                      { breakfast: CookingPot, meal: CookingPot }[h.id] || Leaf
-                    }
-                    sub={
-                      h.id === "meal"
-                        ? s.tasks.find((t) => t.meal)?.title
-                        : h.target
-                          ? ofTarget(weekSum(s, date, h.id), h.target) +
-                            (h.floor ? " · " + h.floor + " minimum" : "")
-                          : h.days
-                            ? daysLabel(h.days)
-                            : ""
-                    }
-                    click={() => toggle(h.id)}
-                    end={<Mark on={val(h.id)} />}
-                  />
-                  {h.target && !h.days && (
-                    <div class="dots">
-                      {Array.from({ length: 7 }, (_, j) =>
-                        shift(monday(date), j),
-                      ).map((d) => (
-                        <Btn
-                          disabled={d > date || !inRange(d) || !living(h, d)}
-                          title={h.title + " · " + d}
-                          cls={value(s, d, h.id) ? "met" : ""}
-                          onClick={() => toggle(h.id, d)}
-                        >
-                          {days[dayname(d)][0]}
-                          <i>{+d.slice(8)}</i>
-                        </Btn>
-                      ))}
-                    </div>
-                  )}
-                </>
+              <>
+                <Row
+                  key={h.id}
+                  title={h.title}
+                  icon={
+                    { breakfast: CookingPot, meal: CookingPot }[h.id] || Leaf
+                  }
+                  sub={
+                    h.id === "meal"
+                      ? s.tasks.find((t) => t.meal)?.title
+                      : h.target
+                        ? ofTarget(weekSum(s, date, h.id), h.target) +
+                          (h.floor ? " · " + h.floor + " minimum" : "")
+                        : h.days
+                          ? daysLabel(h.days)
+                          : ""
+                  }
+                  click={() => toggle(h.id)}
+                  end={<Mark on={val(h.id)} />}
+                />
+                {h.target && !h.days && (
+                  <div class="dots">
+                    {Array.from({ length: 7 }, (_, j) =>
+                      shift(monday(date), j),
+                    ).map((d) => (
+                      <Btn
+                        disabled={d > date || !inRange(d) || !living(h, d)}
+                        title={h.title + " · " + d}
+                        cls={value(s, d, h.id) ? "met" : ""}
+                        onClick={() => toggle(h.id, d)}
+                      >
+                        {days[dayname(d)][0]}
+                        <i>{+d.slice(8)}</i>
+                      </Btn>
+                    ))}
+                  </div>
+                )}
+              </>
             ))}
             {h < 12 &&
               inRange(yesterday) &&
@@ -5961,11 +6091,7 @@ function MapYear() {
           <h2>{plans("intention")[0].title}</h2>
           <small>
             {date < START
-              ? daysInYear(YEAR - 1) -
-                ordinal(date) +
-                1 +
-                " days to " +
-                YEAR
+              ? daysInYear(YEAR - 1) - ordinal(date) + 1 + " days to " + YEAR
               : "Day " +
                 ordinal(date) +
                 " of " +
@@ -6031,9 +6157,9 @@ function MapYear() {
                 stroke-width=".65"
                 stroke-linecap="round"
                 stroke-dasharray={
-                (date < START ? 0 : (116 * ordinal(date)) / daysInYear()) +
-                " 116"
-              }
+                  (date < START ? 0 : (116 * ordinal(date)) / daysInYear()) +
+                  " 116"
+                }
                 fill="none"
                 transform="rotate(-90 50 50)"
               />
@@ -6227,9 +6353,7 @@ function GoalDetail({ k, add = false }) {
     stored = s.goals[g.key] || 0,
     // A goal that names a number and has nothing else measuring it.
     hint =
-      g.kind === "progress" && !reached && made.hand
-        ? numberIn(g.title)
-        : null;
+      g.kind === "progress" && !reached && made.hand ? numberIn(g.title) : null;
   return (
     <>
       <div class="goalhead">
@@ -6260,7 +6384,10 @@ function GoalDetail({ k, add = false }) {
                   // The day is said once, in the line beneath.
                   h.days?.length === 1
                     ? h.title
-                        .replace(new RegExp("^" + dayNames[h.days[0]] + " ", "i"), "")
+                        .replace(
+                          new RegExp("^" + dayNames[h.days[0]] + " ", "i"),
+                          "",
+                        )
                         .replace(/^./, (c) => c.toUpperCase())
                     : h.title
                 }
@@ -6273,9 +6400,7 @@ function GoalDetail({ k, add = false }) {
                 }
                 end={
                   h.target || h.days?.length > 1 ? (
-                    weekSum(s, date, h.id) +
-                    " / " +
-                    (h.target || h.days.length)
+                    weekSum(s, date, h.id) + " / " + (h.target || h.days.length)
                   ) : (
                     <Mark on={weekSum(s, date, h.id) > 0} />
                   )
@@ -6286,8 +6411,7 @@ function GoalDetail({ k, add = false }) {
       ) : g.kind === "countries" ? (
         <div
           class={
-            "tallycard " +
-            (visitedCount(s) >= placesTarget(g) ? "reached" : "")
+            "tallycard " + (visitedCount(s) >= placesTarget(g) ? "reached" : "")
           }
         >
           <div class="tallynum">
@@ -6335,8 +6459,8 @@ function GoalDetail({ k, add = false }) {
             </small>
             {made.minutes > 0 && (
               <small>
-                {Math.round(made.minutes / 6) / 10} h logged on{" "}
-                {hname(g.habit)}.
+                {Math.round(made.minutes / 6) / 10} h logged on {hname(g.habit)}
+                .
               </small>
             )}
           </div>
@@ -6394,9 +6518,9 @@ function GoalDetail({ k, add = false }) {
               <div class="made">
                 <b>No actions yet</b>
                 <small>
-                  Add the next action that moves this forward, or log
-                  something you have already done. Progress is counted from
-                  those, and the goal is done when you mark it achieved.
+                  Add the next action that moves this forward, or log something
+                  you have already done. Progress is counted from those, and the
+                  goal is done when you mark it achieved.
                 </small>
               </div>
             ) : (
@@ -6413,8 +6537,7 @@ function GoalDetail({ k, add = false }) {
             {hint && (
               <div class="made hintcard">
                 <small>
-                  This goal names a number. Count toward it, one tap at a
-                  time?
+                  This goal names a number. Count toward it, one tap at a time?
                 </small>
                 <B
                   cls="wide"
@@ -6448,10 +6571,7 @@ function GoalDetail({ k, add = false }) {
                   </B>
                   <B
                     onClick={() =>
-                      edit(
-                        (x) => markAchieved(x, g, date),
-                        "Goal achieved",
-                      )
+                      edit((x) => markAchieved(x, g, date), "Goal achieved")
                     }
                   >
                     <Check size={15} />
@@ -6815,6 +6935,7 @@ function Trip({ tid }) {
       >
         + Trip expense
       </Big>
+      <TripPlanner trip={trip} />
       <Form
         label="Save trip"
         submit={() =>
@@ -6823,12 +6944,23 @@ function Trip({ tid }) {
               throw Error("Enter both dates in order or clear both.");
             if (t.purpose && t.budget != null)
               (x.prefs.special ??= {})[t.purpose] = t.budget;
-            x.trips[x.trips.findIndex((v) => v.id === tid)] = {
-              ...t,
-              // The atlas's own trips keep their fixed pins.
-              ...(added ? { country: resolveCountry(country) } : {}),
-              places: place.trim() ? t.places.concat(place) : t.places,
-            };
+            const at = x.trips.findIndex((v) => v.id === tid),
+              live = x.trips[at],
+              next = {
+                ...t,
+                // The atlas's own trips keep their fixed pins.
+                ...(added ? { country: resolveCountry(country) } : {}),
+                places: place.trim() ? t.places.concat(place) : t.places,
+              };
+            // The planner is edited in its own sheets, so this form's copy
+            // of it may be old: keep what the account holds now.
+            for (const k of ["plan", "bookings", "packing"])
+              if (live[k]) next[k] = live[k];
+              else delete next[k];
+            // Day 1 stays day 1 when the trip moves.
+            if (live.start && next.start)
+              shiftPlan(next, live.start, next.start);
+            x.trips[at] = next;
           })
         }
       >
@@ -6886,31 +7018,517 @@ function Trip({ tid }) {
           <Trash2 size={15} />
           To remove this trip, first undo its {rows.length}{" "}
           {rows.length === 1 ? "expense" : "expenses"} or change{" "}
-          {rows.length === 1 ? "it" : "them"} to “Everyday” in Money →
-          Activity.
+          {rows.length === 1 ? "it" : "them"} to “Everyday” in Money → Activity.
         </small>
       ) : (
-      <Sure
-        label="Remove trip"
-        ask={
-          "Remove “" +
-          trip.name +
-          "” from your atlas?" +
-          (release > 0
-            ? " Its unspent budget of " +
-              nt(release) +
-              " goes back into your savings forecast." +
-              (spent > 0 ? " The " + nt(spent) + " already spent stays." : "")
-            : "")
+        <Sure
+          label="Remove trip"
+          ask={
+            "Remove “" +
+            trip.name +
+            "” from your atlas?" +
+            (release > 0
+              ? " Its unspent budget of " +
+                nt(release) +
+                " goes back into your savings forecast." +
+                (spent > 0 ? " The " + nt(spent) + " already spent stays." : "")
+              : "")
+          }
+          act={() =>
+            commit(
+              (x) => removeTrip(x, tid),
+              release > 0 ? "Trip removed · budget released" : "Trip removed",
+            )
+          }
+        />
+      )}
+    </>
+  );
+}
+// --- Trip planner: the day plan, bookings and packing of one trip. Each is
+// a sheet of its own, opened from the trip and returning to it.
+const tripIn = (x, tid) => x.trips.find((v) => v.id === tid);
+// A booking's cost is in the trip's own currency, as its expenses are.
+const tripMoney = (trip, v) =>
+  !trip.currency || trip.currency === "TWD"
+    ? nt(v)
+    : Number(v).toLocaleString("en-US") + " " + trip.currency;
+const dayLabel = (d) => days[dayname(d)] + ", " + stamp(d);
+function TripPlanner({ trip }) {
+  const { open } = use(),
+    tid = trip.id,
+    ready = readiness(trip, realday()),
+    all = tripDays(trip),
+    plan = trip.plan || [],
+    bookings = trip.bookings || [],
+    packing = trip.packing || [],
+    toBook = bookings.filter((b) => !b.booked).length;
+  return (
+    <div class="tripplanner">
+      <h4>Plan this trip</h4>
+      {ready && (
+        <small class={"tripready" + (ready.open.length ? " open" : "")}>
+          {ready.line}
+        </small>
+      )}
+      <Row
+        icon={CalendarDays}
+        title="Day plan"
+        sub={
+          plan.length
+            ? plan.filter((p) => p.done).length + " of " + plan.length + " done"
+            : all.length
+              ? howMany(all.length, "day") + " · nothing planned yet"
+              : "Set the dates below to plan each day"
         }
-        act={() =>
+        click={() => open("Day plan", TripPlan, { tid })}
+      />
+      <Row
+        icon={Ticket}
+        title="Bookings"
+        sub={
+          bookings.length
+            ? toBook
+              ? toBook + " of " + bookings.length + " still to book"
+              : "All " + bookings.length + " booked"
+            : "Flights, stays and tickets"
+        }
+        click={() => open("Bookings", TripBookings, { tid })}
+      />
+      <Row
+        icon={Luggage}
+        title="Packing"
+        sub={
+          packing.length
+            ? packing.filter((k) => k.packed).length +
+              " of " +
+              packing.length +
+              " packed"
+            : "A list to tick off"
+        }
+        click={() => open("Packing", TripPacking, { tid })}
+      />
+    </div>
+  );
+}
+function PlanRow({ tid, p, when }) {
+  const { open, edit } = use();
+  return (
+    <div class="spread">
+      <Row
+        title={p.title}
+        sub={[when, p.time || "Any time"].filter(Boolean).join(" · ")}
+        end={<Mark on={p.done} />}
+        click={() => edit((x) => togglePlan(tripIn(x, tid), p.id))}
+      />
+      <Circle
+        title="Edit plan"
+        icon={Pencil}
+        onClick={() => open("Plan", PlanItem, { tid, pid: p.id })}
+      />
+    </div>
+  );
+}
+function TripPlan({ tid }) {
+  const { s, open } = use(),
+    trip = s.trips.find((v) => v.id === tid);
+  if (!trip) return null;
+  const all = tripDays(trip),
+    stray = strayPlan(trip),
+    today = realday();
+  return (
+    <>
+      {!all.length && (
+        <p class="quiet">
+          Set the trip’s start and end dates, and each day appears here to plan.
+        </p>
+      )}
+      {all.map((d, j) => {
+        const items = planOn(trip, d);
+        return (
+          <section class="tripday" data-day={d}>
+            <Heading
+              title={dayLabel(d) + (d === today ? " · Today" : "")}
+              label="Add plan"
+              action={() => open("Plan", PlanItem, { tid, date: d })}
+            />
+            <small>Day {j + 1}</small>
+            {!items.length && <small class="quiet">Nothing planned.</small>}
+            {items.map((p) => (
+              <PlanRow tid={tid} p={p} />
+            ))}
+          </section>
+        );
+      })}
+      {stray.length > 0 && (
+        <section class="tripday">
+          <h3>Not on a trip day</h3>
+          <small>
+            The trip’s dates changed. Give each of these a day again, or remove
+            it.
+          </small>
+          {stray.map((p) => (
+            <PlanRow tid={tid} p={p} when={stamp(p.date)} />
+          ))}
+        </section>
+      )}
+    </>
+  );
+}
+function PlanItem({ tid, pid, date }) {
+  const { s, commit } = use(),
+    trip = s.trips.find((v) => v.id === tid),
+    old = trip?.plan?.find((p) => p.id === pid),
+    all = tripDays(trip),
+    [title, N] = useS(old?.title || ""),
+    [day, D] = useS(
+      all.includes(old?.date) ? old.date : (date ?? all[0] ?? ""),
+    ),
+    [time, C] = useS(old?.time || "");
+  if (!trip) return null;
+  return (
+    <>
+      <Form
+        label={old ? "Save plan" : "Add to the day"}
+        submit={() =>
           commit(
-            (x) => removeTrip(x, tid),
-            release > 0 ? "Trip removed · budget released" : "Trip removed",
+            (x) => {
+              const t = tripIn(x, tid),
+                f = { title, date: day, time };
+              if (old) savePlan(t, pid, f);
+              else addPlan(t, f);
+            },
+            old ? "Plan saved" : "Added to " + stamp(day),
           )
         }
-      />
+      >
+        <Field label="What" v={title} set={N} required maxLength={80} />
+        {!old && trip.places?.length > 0 && (
+          <>
+            <small>From your saved places</small>
+            <Chips opts={trip.places.slice(0, 8)} v={title} set={N} />
+          </>
+        )}
+        <div class="formpair">
+          <label>
+            Day
+            <select value={day} onChange={(e) => D(e.target.value)}>
+              {all.map((d, j) => (
+                <option value={d}>{dayLabel(d) + " · Day " + (j + 1)}</option>
+              ))}
+            </select>
+          </label>
+          <Field label="Time · optional" type="time" v={time} set={C} />
+        </div>
+      </Form>
+      {old && (
+        <Sure
+          label="Remove from the plan"
+          ask={"Remove “" + old.title + "” from the plan?"}
+          act={() =>
+            commit((x) => removePlan(tripIn(x, tid), pid), "Plan removed")
+          }
+        />
       )}
+    </>
+  );
+}
+const bookingKind = (b) =>
+  BOOKING_TYPES.find(([k]) => k === b.type)?.[1] || "Other";
+function TripBookings({ tid }) {
+  const { s, open, edit } = use(),
+    trip = s.trips.find((v) => v.id === tid);
+  if (!trip) return null;
+  const list = bookingsOf(trip),
+    total = sum(list, (b) => b.cost),
+    booked = sum(
+      list.filter((b) => b.booked),
+      (b) => b.cost,
+    );
+  return (
+    <>
+      <Heading
+        title={list.length ? howMany(list.length, "booking") : "Bookings"}
+        label="Add booking"
+        action={() => open("Booking", BookingForm, { tid })}
+      />
+      {!list.length && (
+        <small class="quiet">
+          Keep flights, stays and tickets here with their confirmation numbers.
+          Tick each once it is booked.
+        </small>
+      )}
+      {total > 0 && (
+        <small>
+          {tripMoney(trip, booked)} booked of {tripMoney(trip, total)}
+        </small>
+      )}
+      {list.map((b) => (
+        <div class="spread">
+          <Row
+            title={b.title}
+            sub={[
+              bookingKind(b),
+              b.date && stamp(b.date),
+              b.ref && "Ref " + b.ref,
+              b.cost > 0 && tripMoney(trip, b.cost),
+              bookingPaid(s, b, YEAR) && "Paid",
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+            end={<Mark on={b.booked} />}
+            click={() =>
+              edit((x) => {
+                const k = tripIn(x, tid).bookings.find((v) => v.id === b.id);
+                k.booked = !k.booked;
+              })
+            }
+          />
+          <Circle
+            title="Edit booking"
+            icon={Pencil}
+            onClick={() => open("Booking", BookingForm, { tid, bid: b.id })}
+          />
+        </div>
+      ))}
+      {list.length > 0 && <small>The tick means booked.</small>}
+    </>
+  );
+}
+function BookingForm({ tid, bid }) {
+  const { s, commit, open, viewing } = use(),
+    trip = s.trips.find((v) => v.id === tid),
+    old = trip?.bookings?.find((b) => b.id === bid),
+    [type, K] = useS(old?.type || "flight"),
+    [title, N] = useS(old?.title || ""),
+    [ref, R] = useS(old?.ref || ""),
+    [date, D] = useS(old?.date || ""),
+    [cost, C] = useS(old?.cost || ""),
+    [booked, B2] = useS(!!old?.booked),
+    [note, O] = useS(old?.note || "");
+  if (!trip) return null;
+  const paid = old && bookingPaid(s, old, YEAR);
+  return (
+    <>
+      <Form
+        label={old ? "Save booking" : "Add booking"}
+        submit={() =>
+          commit(
+            (x) => {
+              const t = tripIn(x, tid),
+                f = { type, title, ref, date, cost, booked, note };
+              if (old) saveBooking(t, bid, f);
+              else addBooking(t, f);
+            },
+            old ? "Booking saved" : "Booking added",
+          )
+        }
+      >
+        <Chips opts={BOOKING_TYPES} v={type} set={K} />
+        <Field
+          label="What"
+          v={title}
+          set={N}
+          required
+          maxLength={60}
+          placeholder={
+            type === "flight"
+              ? "Airline and route"
+              : type === "stay"
+                ? "Where you are staying"
+                : ""
+          }
+        />
+        <Field
+          label="Confirmation number · optional"
+          v={ref}
+          set={R}
+          maxLength={40}
+          autocapitalize="characters"
+          autocomplete="off"
+        />
+        <div class="formpair">
+          <Field label="Date · optional" type="date" v={date} set={D} />
+          <Amount
+            label={"Cost · " + (trip.currency || "TWD")}
+            min="0"
+            v={cost}
+            set={C}
+          />
+        </div>
+        <Field label="Note · optional" v={note} set={O} maxLength={200} />
+        <Row
+          title="Booked"
+          sub={booked ? "Done" : "Still to book"}
+          click={() => B2(!booked)}
+          end={<Mark on={booked} />}
+        />
+      </Form>
+      {old &&
+        !viewing &&
+        (paid ? (
+          <small class="tripnote">
+            Its cost is recorded in your trip expenses.
+          </small>
+        ) : (
+          old.cost > 0 && (
+            <B
+              cls="wide"
+              onClick={() =>
+                open("Trip expense", Expense, {
+                  trip: tid,
+                  cat: "travel-expense",
+                  seed: {
+                    trip: tid,
+                    booking: bid,
+                    amount: old.cost,
+                    note: old.title,
+                  },
+                })
+              }
+            >
+              Record {tripMoney(trip, old.cost)} as a trip expense
+            </B>
+          )
+        ))}
+      {old && (
+        <Sure
+          label="Remove booking"
+          ask={
+            "Remove “" +
+            old.title +
+            "”?" +
+            (paid ? " The expense recorded for it stays in Money." : "")
+          }
+          act={() =>
+            commit((x) => removeBooking(tripIn(x, tid), bid), "Booking removed")
+          }
+        />
+      )}
+    </>
+  );
+}
+function TripPacking({ tid }) {
+  const { s, open, edit } = use(),
+    trip = s.trips.find((v) => v.id === tid),
+    [name, N] = useS(""),
+    [group, G] = useS("Other");
+  if (!trip) return null;
+  const list = trip.packing || [],
+    packed = list.filter((k) => k.packed).length,
+    // Lists worth copying: other trips that have one.
+    others = s.trips.filter((v) => v.id !== tid && v.packing?.length);
+  const copy = (items, from) =>
+    edit((x) => {
+      const n = copyPacking(tripIn(x, tid), items);
+      if (!n) throw Error("Everything on that list is already here.");
+    }, "Added from " + from);
+  return (
+    <>
+      {list.length > 0 && (
+        <>
+          <h3>
+            {packed} of {list.length} packed
+          </h3>
+          <Meter v={packed} t={list.length} />
+        </>
+      )}
+      <Form
+        label="Add to the list"
+        submit={async () => {
+          // The sheet stays open for the next item; the field clears.
+          if (await edit((x) => void addPack(tripIn(x, tid), { name, group })))
+            N("");
+        }}
+      >
+        <Field label="Item" v={name} set={N} required maxLength={40} />
+        <Chips opts={PACK_GROUPS} v={group} set={G} />
+      </Form>
+      {(!list.length || others.length > 0) && (
+        <section class="tripday packfrom">
+          <small>
+            {list.length ? "Add from another list" : "Or start from a list"}
+          </small>
+          <div class="pills">
+            {!list.length && (
+              <B onClick={() => copy(BASICS, "the basics")}>The basics</B>
+            )}
+            {others.slice(0, 4).map((o) => (
+              <B
+                onClick={() =>
+                  copy(
+                    o.packing.map((k) => [k.name, k.group]),
+                    o.name,
+                  )
+                }
+              >
+                {o.name}
+              </B>
+            ))}
+          </div>
+        </section>
+      )}
+      {packingOf(trip).map(([g, items]) => (
+        <section class="tripday">
+          <h4>{g}</h4>
+          {items.map((k) => (
+            <div class="spread">
+              <Row
+                title={k.name}
+                end={<Mark on={k.packed} />}
+                click={() => edit((x) => togglePack(tripIn(x, tid), k.id))}
+              />
+              <Circle
+                title="Edit item"
+                icon={Pencil}
+                onClick={() =>
+                  open("Packing item", PackItem, { tid, kid: k.id })
+                }
+              />
+            </div>
+          ))}
+        </section>
+      ))}
+      {packed > 0 && (
+        <Sure
+          label="Untick everything"
+          icon={RotateCcw}
+          ask="Untick every item, to pack again?"
+          yes="Untick"
+          act={() => edit((x) => unpackAll(tripIn(x, tid)), "List reset")}
+        />
+      )}
+    </>
+  );
+}
+function PackItem({ tid, kid }) {
+  const { s, commit } = use(),
+    trip = s.trips.find((v) => v.id === tid),
+    old = trip?.packing?.find((k) => k.id === kid),
+    [name, N] = useS(old?.name || ""),
+    [group, G] = useS(old?.group || "Other");
+  if (!old) return null;
+  return (
+    <>
+      <Form
+        label="Save item"
+        submit={() =>
+          commit(
+            (x) => void savePack(tripIn(x, tid), kid, { name, group }),
+            "Item saved",
+          )
+        }
+      >
+        <Field label="Item" v={name} set={N} required maxLength={40} />
+        <Chips opts={PACK_GROUPS} v={group} set={G} />
+      </Form>
+      <Sure
+        label="Remove from the list"
+        ask={"Remove “" + old.name + "” from the list?"}
+        act={() =>
+          commit((x) => removePack(tripIn(x, tid), kid), "Item removed")
+        }
+      />
     </>
   );
 }
@@ -7008,45 +7626,45 @@ function Atlas() {
           {s.trips
             .filter((trip) => pinOf(s, trip) == null)
             .map((trip) => {
-            // Trips added later are placed by their country.
-            const at = tripSpot(trip);
-            if (!at) return null;
-            const far = Math.hypot(at.x - 301, at.y - 60);
-            return (
-              <g>
-                {far > 6 && (
-                  <path
-                    d={
-                      "M301 60Q" +
-                      (301 + at.x) / 2 +
-                      " " +
-                      (Math.min(60, at.y) - far * 0.22) +
-                      " " +
-                      at.x +
-                      " " +
-                      at.y
-                    }
-                    fill="none"
-                    stroke="var(--sea)"
-                    stroke-dasharray="2 2"
-                    stroke-width=".65"
-                  />
-                )}
-                <circle
-                  role="button"
-                  aria-label={trip.name + " · " + at.name}
-                  onClick={() => open(trip.name, Trip, { tid: trip.id })}
-                  cx={at.x}
-                  cy={at.y}
-                  r="3.6"
-                  stroke="#fff"
-                  fill={trip.visited ? "#095a50" : "#b96235"}
-                >
-                  <title>{trip.name}</title>
-                </circle>
-              </g>
-            );
-          })}
+              // Trips added later are placed by their country.
+              const at = tripSpot(trip);
+              if (!at) return null;
+              const far = Math.hypot(at.x - 301, at.y - 60);
+              return (
+                <g>
+                  {far > 6 && (
+                    <path
+                      d={
+                        "M301 60Q" +
+                        (301 + at.x) / 2 +
+                        " " +
+                        (Math.min(60, at.y) - far * 0.22) +
+                        " " +
+                        at.x +
+                        " " +
+                        at.y
+                      }
+                      fill="none"
+                      stroke="var(--sea)"
+                      stroke-dasharray="2 2"
+                      stroke-width=".65"
+                    />
+                  )}
+                  <circle
+                    role="button"
+                    aria-label={trip.name + " · " + at.name}
+                    onClick={() => open(trip.name, Trip, { tid: trip.id })}
+                    cx={at.x}
+                    cy={at.y}
+                    r="3.6"
+                    stroke="#fff"
+                    fill={trip.visited ? "#095a50" : "#b96235"}
+                  >
+                    <title>{trip.name}</title>
+                  </circle>
+                </g>
+              );
+            })}
         </svg>
         <small class="atlaskey">
           <i style="background:#095a50" />
@@ -7083,9 +7701,8 @@ function Atlas() {
               <small>
                 {t.visited
                   ? "Visited"
-                  : t.start
-                    ? "Confirmed"
-                    : "Dates to confirm"}
+                  : (readiness(t, realday())?.line ??
+                    (t.start ? "Confirmed" : "Dates to confirm"))}
               </small>
             </div>
           </Btn>
@@ -7172,12 +7789,9 @@ function YearCalendar() {
               {Array.from("MTWTFSS", (x) => (
                 <small>{x}</small>
               ))}
-              {Array.from(
-                { length: (dayname(mon + "-01") + 6) % 7 },
-                () => (
-                  <span />
-                ),
-              )}
+              {Array.from({ length: (dayname(mon + "-01") + 6) % 7 }, () => (
+                <span />
+              ))}
               {daysOf(mon).map((d) => cell(d, true))}
             </div>
             {mon !== month(realday()) && inRange(realday()) && (
@@ -7223,8 +7837,8 @@ function YearCalendar() {
         </small>
         {!holidaysListed(YEAR) && !own?.length && (
           <p>
-            The {YEAR} public holiday calendar is not built in yet, so its
-            days off are not marked. Add your own with Edit.
+            The {YEAR} public holiday calendar is not built in yet, so its days
+            off are not marked. Add your own with Edit.
           </p>
         )}
         {(holidaysListed(YEAR) || own?.length > 0) && !list.length && (
@@ -7343,7 +7957,15 @@ function Life() {
 // ---- The plan's editors: habits, the daily rhythm, pillars and goals ----
 
 const everyDay = [0, 1, 2, 3, 4, 5, 6],
-  dayNames = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+  dayNames = [
+    "Sunday",
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday",
+  ];
 // Weekdays to switch on and off, Monday first.
 function DayPick({ v, set }) {
   return (
@@ -7372,17 +7994,17 @@ const ofTarget = (n, t) =>
     : n + " of " + t + (t === 1 ? " day" : " days");
 const howMany = (n, word) => n + " " + word + (n === 1 ? "" : "s"),
   habitLine = (h) =>
-  [
-    // A weekly target with no set days says it all on its own.
-    h.days || !h.target || minutes(h) ? daysLabel(h.days) : "",
-    minutes(h)
-      ? h.target + " min a week"
-      : h.target
-        ? h.target + " days a week"
-        : "",
-  ]
-    .filter(Boolean)
-    .join(" · ");
+    [
+      // A weekly target with no set days says it all on its own.
+      h.days || !h.target || minutes(h) ? daysLabel(h.days) : "",
+      minutes(h)
+        ? h.target + " min a week"
+        : h.target
+          ? h.target + " days a week"
+          : "",
+    ]
+      .filter(Boolean)
+      .join(" · ");
 function HabitList() {
   let { open, edit } = use(),
     today = realday(),
@@ -7551,7 +8173,12 @@ function RhythmList() {
         <Row
           lead={<span class="clock">{b.time}</span>}
           title={b.title}
-          sub={[daysLabel(b.days), b.habit && habitOf(b.habit) && !habitOf(b.habit).until ? "Ticks " + hname(b.habit) : ""]
+          sub={[
+            daysLabel(b.days),
+            b.habit && habitOf(b.habit) && !habitOf(b.habit).until
+              ? "Ticks " + hname(b.habit)
+              : "",
+          ]
             .filter(Boolean)
             .join(" · ")}
           click={() => open("Edit block", BlockForm, { bid: b.id })}
@@ -7618,10 +8245,7 @@ function BlockForm({ bid }) {
           label="Remove block"
           ask={"Remove “" + old.title + "” from your day?"}
           act={() =>
-            commit(
-              (x) => removeBlock(ownPlan(x, bundle), bid),
-              "Block removed",
-            )
+            commit((x) => removeBlock(ownPlan(x, bundle), bid), "Block removed")
           }
         />
       )}
@@ -7838,12 +8462,7 @@ function GoalForm({ k }) {
       {kind === "count" && (
         <>
           <div class="formpair">
-            <Amount
-              label="Number to reach"
-              v={target}
-              set={G}
-              max="9999"
-            />
+            <Amount label="Number to reach" v={target} set={G} max="9999" />
             <Field
               label="Counting"
               v={unit}
@@ -7853,8 +8472,8 @@ function GoalForm({ k }) {
             />
           </div>
           <small>
-            Each tap counts one, with a name and a date if you want them.
-            What is already counted stays when you change the number.
+            Each tap counts one, with a name and a date if you want them. What
+            is already counted stays when you change the number.
           </small>
           {numberIn(title) &&
             +target > 0 &&
@@ -7884,8 +8503,8 @@ function GoalForm({ k }) {
       )}
       {kind === "progress" && (
         <small>
-          Progress is the next actions you complete. The goal is done when
-          you mark it achieved.
+          Progress is the next actions you complete. The goal is done when you
+          mark it achieved.
         </small>
       )}
       {counted && timed.length > 0 && (
@@ -7959,9 +8578,7 @@ function Handover() {
   const { s, commit, go, shut, over } = use(),
     y = YEAR,
     ny = y + 1,
-    wanted = Object.keys(events).filter((k) =>
-      s.cats.some((c) => c.id === k),
-    ),
+    wanted = Object.keys(events).filter((k) => s.cats.some((c) => c.id === k)),
     [keep, K] = useS(() =>
       plan.goals.filter((g) => !finishedGoal(s, g)).map((g) => String(g.key)),
     ),
@@ -8035,17 +8652,15 @@ function Handover() {
           <Row
             lead={<GoalEmblem kind={goalIcon(g)} />}
             title={g.title}
-            sub={
-              goalStatus(s, g) + (finishedGoal(s, g) ? " · finished" : "")
-            }
+            sub={goalStatus(s, g) + (finishedGoal(s, g) ? " · finished" : "")}
             end={<Mark on={on} />}
             click={() => K(on ? keep.filter((v) => v !== k) : [...keep, k])}
           />
         );
       })}
       <small class="hint">
-        A goal you leave stays in {y}, with its open next actions. New goals
-        can be added at any time.
+        A goal you leave stays in {y}, with its open next actions. New goals can
+        be added at any time.
       </small>
 
       <h3>Money carried over</h3>
@@ -8090,8 +8705,8 @@ function Handover() {
         max={c.saving}
       />
       <small class="hint">
-        Leave at 0 to start the goal fresh; up to {nt(c.saving)} can count.
-        Your savings stay set aside either way.
+        Leave at 0 to start the goal fresh; up to {nt(c.saving)} can count. Your
+        savings stay set aside either way.
       </small>
       {wanted.length > 0 && (
         <>
@@ -8120,8 +8735,8 @@ function Handover() {
         {howMany(h.habits.length, "habit")}, your daily rhythm and{" "}
         {howMany(plan.pillars.length, "pillar")} ·{" "}
         {howMany(h.tasks.length, "open task")} ·{" "}
-        {howMany(h.trips.length, "trip")} not yet taken · all training
-        history and body progress.
+        {howMany(h.trips.length, "trip")} not yet taken · all training history
+        and body progress.
       </p>
       <h3>Starts empty</h3>
       <p>
@@ -8130,8 +8745,7 @@ function Handover() {
       </p>
       {!over ? (
         <small class="hint">
-          Nothing changes until you start {ny} yourself, on or after January
-          1.
+          Nothing changes until you start {ny} yourself, on or after January 1.
         </small>
       ) : sure ? (
         <div
@@ -8218,8 +8832,8 @@ function NewYear() {
         <B onClick={() => edit((x) => void (x.setup.done = true))}>Done</B>
       </Heading>
       <small>
-        {YEAR - 1} is put away; it can be read in Preferences → Years. These
-        are worth a look now.
+        {YEAR - 1} is put away; it can be read in Preferences → Years. These are
+        worth a look now.
       </small>
       {items.map(([k, title, sub, act]) => (
         <Row
@@ -8239,9 +8853,7 @@ function NewYear() {
 // Days off a person adds for the year, beside the public holidays.
 function Holidays() {
   const { s, edit } = use(),
-    own = (s.daysOff || [])
-      .slice()
-      .sort((a, b) => a[0].localeCompare(b[0])),
+    own = (s.daysOff || []).slice().sort((a, b) => a[0].localeCompare(b[0])),
     [name, N] = useS(""),
     [from, F] = useS(""),
     [to, T] = useS("");
@@ -8262,7 +8874,11 @@ function Holidays() {
           title={e[2]}
           sub={
             e[0] === e[1]
-              ? stamp(e[0], { weekday: "short", month: "short", day: "numeric" })
+              ? stamp(e[0], {
+                  weekday: "short",
+                  month: "short",
+                  day: "numeric",
+                })
               : stamp(e[0]) + " – " + stamp(e[1])
           }
           end={
@@ -8350,8 +8966,8 @@ function Years() {
       {!viewing && canUndo(whole) && (
         <>
           <small class="hint">
-            {thisYear} was started by mistake? You can go back while nothing
-            is recorded in it yet.
+            {thisYear} was started by mistake? You can go back while nothing is
+            recorded in it yet.
           </small>
           <Sure
             icon={History}
@@ -8702,7 +9318,10 @@ function SettingsView() {
           onChange={async (evt) => {
             try {
               let b = JSON.parse(await evt.target.files[0].text());
-              if (b.format !== "almanac-unified-1" || b.owner !== workspace.owner)
+              if (
+                b.format !== "almanac-unified-1" ||
+                b.owner !== workspace.owner
+              )
                 throw Error("Choose your unified Tessera backup.");
               vetBackup(b.state);
               setBackup(b.state);
@@ -8845,10 +9464,13 @@ function Copies() {
       vetBackup(state);
       // What is in use now is kept too, so a restore can itself be undone.
       await workspace.copies.take("before-restore");
-      const done = await commit((x) => {
-        for (const key of Object.keys(x)) delete x[key];
-        Object.assign(x, state);
-      }, "Restored the copy from " + copyTime(c.taken_at));
+      const done = await commit(
+        (x) => {
+          for (const key of Object.keys(x)) delete x[key];
+          Object.assign(x, state);
+        },
+        "Restored the copy from " + copyTime(c.taken_at),
+      );
       if (!done) setBusy("");
     } catch (e) {
       tell(
@@ -8863,9 +9485,9 @@ function Copies() {
     <div class="planlist copies">
       <p>
         Tessera keeps a copy of your whole account about once a week, on its
-        own, after everything is saved. The newest eight are kept. Putting
-        one back replaces what is on all your devices; what you have now is
-        copied first, so you can return to it.
+        own, after everything is saved. The newest eight are kept. Putting one
+        back replaces what is on all your devices; what you have now is copied
+        first, so you can return to it.
       </p>
       {list === undefined && <small class="hint">Loading…</small>}
       {list === false && (
@@ -8876,14 +9498,14 @@ function Copies() {
       )}
       {list === null && (
         <small class="hint">
-          Automatic copies are not switched on for this account yet. Until
-          they are, use “Export private backup” in Preferences.
+          Automatic copies are not switched on for this account yet. Until they
+          are, use “Export private backup” in Preferences.
         </small>
       )}
       {list && !list.length && (
         <small class="hint">
-          No copies yet. The first is taken on its own the next time
-          everything is saved.
+          No copies yet. The first is taken on its own the next time everything
+          is saved.
         </small>
       )}
       {list &&

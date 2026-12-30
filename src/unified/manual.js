@@ -473,6 +473,12 @@ export const manual = (year) => [
             "A dot appears on the map. The budget is reserved in the savings forecast.",
           ],
           [
+            "You are getting ready for a trip",
+            "The trip → Plan this trip",
+            "Day plan lists what to do on each day once the dates are set. Bookings keeps flights, stays and tickets with their confirmation numbers; tick each when booked. Packing is a list to tick off, which can start from the basics or from another trip’s list.",
+            "The trip’s card says what is still open. In the last week it also appears on Today, and on a trip day Today shows that day’s plan. A booking’s cost becomes an expense only when you record it from the booking.",
+          ],
+          [
             "You spend on a trip",
             "The trip → + Trip expense",
             "Record it and choose the funding: Personal, Allowance, Reimbursable, Company or Deposit.",
