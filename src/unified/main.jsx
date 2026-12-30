@@ -79,7 +79,15 @@ import {
   Ticket,
   Luggage,
 } from "lucide-preact";
-import { scenery, anatomy, heat, emblem, glass } from "./art.js";
+import {
+  scenery,
+  anatomy,
+  heat,
+  emblem,
+  glass,
+  figure,
+  anchors,
+} from "./art.js";
 import { UpdateToast, useUpdate } from "../ui/common/UpdateToast";
 import { checkForUpdate } from "../pwa/register";
 import { APP_VERSION, BUILD } from "../version";
@@ -253,6 +261,7 @@ import "./font.css";
 import "./base.css";
 import "./ui.css";
 import "./glass.css";
+import "./instrument.css";
 // `plan` is the plan in force for the state on screen: habits, rhythm,
 // pillars and goals. App sets it on every render, so the helpers below and
 // every component read the same one.
@@ -936,6 +945,7 @@ function App({ first }) {
       matchMedia("(prefers-color-scheme:dark)").matches);
   const env = {
     s,
+    dark,
     date,
     status,
     day: dayname(date),
@@ -4585,6 +4595,196 @@ function MuscleMap() {
     </section>
   );
 }
+// The dark theme's opening of Today. The greeting runs into the count of
+// essentials kept, and round it stands a half-ring with one tile for each
+// essential, lit as they are kept. The tiles count; they do not stand for a
+// particular essential, so the two callouts point at the lit end and the open
+// end of the ring.
+function DayGauge({ part, date, ess, kept, rows, now, onOpen }) {
+  let n = ess.length,
+    done = ess.filter(kept).length,
+    R = 150,
+    gap = n > 9 ? 1.6 : 3,
+    at = (deg) => [
+      171 - R * Math.cos((deg * Math.PI) / 180),
+      206 - R * Math.sin((deg * Math.PI) / 180),
+    ],
+    xy = (p) => p[0].toFixed(1) + " " + p[1].toFixed(1),
+    arc = (j) =>
+      "M" +
+      xy(at((j * 180) / n + gap)) +
+      "A" +
+      R +
+      " " +
+      R +
+      " 0 0 1 " +
+      xy(at(((j + 1) * 180) / n - gap)),
+    mid = (j) => at(((j + 0.5) * 180) / n),
+    today = date === realday(),
+    mine = rows.filter((r) => ess.includes(r.k)),
+    last = mine.filter((r) => kept(r.k)).pop(),
+    open = mine.filter((r) => !kept(r.k)),
+    // What comes next today, or, with nothing left ahead, what is still open.
+    next = done < n && (open.find((r) => r.time >= now) || open[0]),
+    left = n - done;
+  return (
+    <div class="gauge">
+      <h1>
+        {today
+          ? "Good " + part + ", " + bundle.name + "."
+          : stamp(date, { weekday: "long", month: "short", day: "numeric" }) +
+            "."}{" "}
+        <span>
+          {today
+            ? "Today you’ve kept"
+            : date < realday()
+              ? "You kept"
+              : "Kept so far"}
+        </span>
+      </h1>
+      <button
+        type="button"
+        class="dial"
+        onClick={onOpen}
+        aria-label={done + " of " + n + " essentials kept. Show the day"}
+      >
+        <svg viewBox="0 0 342 214" aria-hidden="true">
+          {ess.map((_, j) =>
+            j < done ? (
+              <path class="lit" d={arc(j)} />
+            ) : (
+              <>
+                <path class="unlit" d={arc(j)} />
+                <circle class="pip" cx={mid(j)[0]} cy={mid(j)[1]} r="2" />
+              </>
+            ),
+          )}
+          {last && (
+            <>
+              <path class="lead" d={"M30 40L" + xy(mid(0))} />
+              <circle class="end" cx={mid(0)[0]} cy={mid(0)[1]} r="3.4" />
+            </>
+          )}
+          {next && (
+            <>
+              <path class="lead" d={"M312 40L" + xy(mid(n - 1))} />
+              <circle
+                class="end open"
+                cx={mid(n - 1)[0]}
+                cy={mid(n - 1)[1]}
+                r="3.4"
+              />
+            </>
+          )}
+          <path class="floor" d="M6 206H336" />
+        </svg>
+        <span class="count">
+          <b>{done}</b>
+          <i>/{n}</i>
+        </span>
+        {last && (
+          <span class="callout l">
+            <u class="on" />
+            <b>{last.title}</b>
+            Kept
+          </span>
+        )}
+        {next && (
+          <span class="callout r">
+            <u />
+            <b>{next.title}</b>
+            {next.time}
+          </span>
+        )}
+      </button>
+      <p class="gaugenote">
+        {!n
+          ? "No essentials are set for this day"
+          : !left
+            ? "Every essential kept"
+            : today
+              ? "essentials, with " + left + " still ahead"
+              : "essentials"}
+      </p>
+    </div>
+  );
+}
+// The dark theme's opening of Train, Progress: the week's training days over
+// a translucent body. One callout names the muscle with the most working sets
+// this week, the other a large muscle with none yet.
+function BodyGauge() {
+  const { s, date } = use(),
+    first = monday(date),
+    to = shift(first, 6),
+    week = s.sessions.filter((t) => t.date >= first && t.date <= to),
+    days = new Set(week.map((w) => w.date)).size,
+    sets = sum(week, (t) => setsOf(t).length),
+    vol = muscleVolume(
+      s.sessions,
+      bundle.muscles,
+      first,
+      to,
+      s.prefs.secondary,
+    ).filter((v) => anchors[v.id]),
+    top = vol.filter((v) => v.count > 0).sort((a, b) => b.count - a.count)[0],
+    none = ["quads", "chest", "abs", "calves", "biceps"]
+      .map((k) => vol.find((v) => v.id === k))
+      .find(
+        (v) =>
+          v &&
+          !(v.count > 0) &&
+          (!top || Math.abs(anchors[v.id][1] - anchors[top.id][1]) > 40),
+      ),
+    tidy = (x) => Math.round(x * 10) / 10,
+    // The figure fills a box 40 units wide, 52 from the left and 32 from the
+    // top, in hundredths of the hero's width.
+    call = (v, text, open) => {
+      let [x, y] = anchors[v.id],
+        top = (32 + ((y - 1) / 440) * 114.3).toFixed(1),
+        end = (52 + ((x - 23) / 154) * 40).toFixed(1);
+      return (
+        <>
+          <i
+            class={"lead " + (open ? "open" : "")}
+            style={{ top: top + "cqw", width: "calc(" + end + "cqw - 8px)" }}
+          />
+          <span class="callout" style={{ top: "calc(" + top + "cqw - 15px)" }}>
+            <u class={open ? "" : "on"} />
+            <b>{v.name}</b>
+            {text}
+          </span>
+        </>
+      );
+    };
+  return (
+    <div class="gauge body">
+      <h1>
+        {first === monday(realday())
+          ? "This week, " + bundle.name + ","
+          : "Week of " + stamp(first) + ","}{" "}
+        <span>you trained</span>
+      </h1>
+      <div class="bodydial">
+        <p class="count">
+          <b>{days}</b>
+          <i>/5</i>
+        </p>
+        <p class="unit">training days</p>
+        <div
+          class="figure"
+          dangerouslySetInnerHTML={{ __html: figure(top ? [top.id] : []) }}
+        />
+        {top &&
+          call(top, tidy(top.count) + (top.count === 1 ? " set" : " sets"))}
+        {none && call(none, "none yet", true)}
+        <p class="sets">
+          Working sets
+          <b>{sets}</b>
+        </p>
+      </div>
+    </div>
+  );
+}
 // A muscle's display name: "front_delts" is stored, "Front Delts" is shown.
 const muscleName = (k) =>
   bundle.muscles.find((m) => m.id === k)?.name ||
@@ -4978,6 +5178,7 @@ function Train() {
   if (sub === "Progress")
     return (
       <>
+        {env.dark && <BodyGauge />}
         <MuscleMap />
         <div class="cols">
           <div class="stack">
@@ -5725,36 +5926,60 @@ function Today() {
   let yesterday = shift(date, -1);
   return (
     <>
-      <div class={"hero " + (part === "evening" ? "dusk" : "")}>
-        <Art night={part} />
-        <div class="heroText">
-          <div class="kicker">
-            <Sunrise size={17} />
-            <span>
-              {stamp(date, { month: "long", day: "numeric", weekday: "long" })}
-            </span>
+      {env.dark ? (
+        <DayGauge
+          part={part}
+          date={date}
+          ess={ess}
+          kept={(k) => !!val(k)}
+          rows={routine(s, date)}
+          now={date === realday() ? hhmm(clock) : ""}
+          onOpen={() =>
+            document.querySelector("#almanac27 .dayplan")?.scrollIntoView({
+              behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
+                ? "instant"
+                : "smooth",
+              block: "start",
+            })
+          }
+        />
+      ) : (
+        <div class={"hero " + (part === "evening" ? "dusk" : "")}>
+          <Art night={part} />
+          <div class="heroText">
+            <div class="kicker">
+              <Sunrise size={17} />
+              <span>
+                {stamp(date, {
+                  month: "long",
+                  day: "numeric",
+                  weekday: "long",
+                })}
+              </span>
+            </div>
+            <h1>
+              Good {part},
+              <br />
+              {bundle.name}
+            </h1>
+            <Btn
+              cls="ess"
+              onClick={() =>
+                document.querySelector("#almanac27 .dayplan")?.scrollIntoView({
+                  behavior: matchMedia("(prefers-reduced-motion: reduce)")
+                    .matches
+                    ? "instant"
+                    : "smooth",
+                  block: "start",
+                })
+              }
+            >
+              <Ring n={done} t={ess.length} />
+              {done} of {ess.length} essentials <ChevronRight size={16} />
+            </Btn>
           </div>
-          <h1>
-            Good {part},
-            <br />
-            {bundle.name}
-          </h1>
-          <Btn
-            cls="ess"
-            onClick={() =>
-              document.querySelector("#almanac27 .dayplan")?.scrollIntoView({
-                behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
-                  ? "instant"
-                  : "smooth",
-                block: "start",
-              })
-            }
-          >
-            <Ring n={done} t={ess.length} />
-            {done} of {ess.length} essentials <ChevronRight size={16} />
-          </Btn>
         </div>
-      </div>
+      )}
       <div class="cols today">
         <div class="stack">
           <NewYear />
@@ -7714,7 +7939,7 @@ function Atlas() {
 // The year as a calendar. It opens on the month in view, laid out Monday to
 // Sunday, with a switch to the whole year for comparing months.
 function YearCalendar() {
-  let { s, date, jump, go, open, viewing } = use(),
+  let { s, date, jump, go, open, viewing, dark } = use(),
     own = s.daysOff,
     [view, V] = useS("Month"),
     [mon, M] = useS(month(date)),
@@ -7723,9 +7948,18 @@ function YearCalendar() {
   const fill = (d) =>
       // A public holiday is drawn in red; how full the colour is still shows
       // the day's essentials.
-      (holiday(d, own) ? "rgba(200,72,63," : "rgba(68,158,131,") +
-      (0.1 +
-        (0.89 * sum(essentialsOn(plan, d), (k) => +!!value(s, d, k))) /
+      // The dark theme keeps its two data colours: lime for kept, saffron
+      // for the day off, and a lower ceiling so the number stays readable.
+      (holiday(d, own)
+        ? dark
+          ? "rgba(244,182,95,"
+          : "rgba(200,72,63,"
+        : dark
+          ? "rgba(217,242,126,"
+          : "rgba(68,158,131,") +
+      ((dark ? 0.05 : 0.1) +
+        ((dark ? 0.45 : 0.89) *
+          sum(essentialsOn(plan, d), (k) => +!!value(s, d, k))) /
           (essentialsOn(plan, d).length || 1)) +
       ")",
     due = (d) => s.tasks.some((t) => !t.done && t.date === d),
@@ -7811,9 +8045,9 @@ function YearCalendar() {
           </div>
         )}
         <small class="atlaskey pixelkey">
-          <i style="background:rgb(68,158,131)" />
+          <i style={"background:" + (dark ? "#d9f27e" : "rgb(68,158,131)")} />
           Essentials done
-          <i style="background:rgb(200,72,63)" />
+          <i style={"background:" + (dark ? "#f4b65f" : "rgb(200,72,63)")} />
           Public holiday
           {view === "Month" && (
             <>

@@ -949,6 +949,57 @@ export function anatomy(c, levels) {
     "</svg>";
   return '<div class="anatomy">' + fig("front") + fig("back") + "</div>";
 }
+// Where a callout's line meets each muscle on the front view, in the figure's
+// own units, on the side of the body nearest the callouts.
+export const anchors = {
+  traps: [79.2, 68.5],
+  side_delts: [53, 102.5],
+  front_delts: [64.2, 102.2],
+  chest: [81.2, 100.5],
+  biceps: [53.8, 143],
+  forearms: [44.4, 189.5],
+  obliques: [78.5, 165.5],
+  abs: [93.7, 167.2],
+  adductors: [92.9, 250],
+  quads: [80.5, 265.8],
+  calves: [79, 365.5],
+};
+// The front view as a translucent body, for the dark theme: glass skin, a
+// hairline round each muscle, and the muscles in `hot` lit from within.
+export function figure(hot = []) {
+  return (
+    '<svg viewBox="23 1 154 440" aria-hidden="true"><defs><linearGradient id="bodyskin" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9fdcec" stop-opacity=".34"/><stop offset=".55" stop-color="#5fb4cf" stop-opacity=".2"/><stop offset="1" stop-color="#3d8fb0" stop-opacity=".05"/></linearGradient><radialGradient id="bodyhot" cx=".5" cy=".4" r=".7"><stop offset="0" stop-color="#eaffb0" stop-opacity=".95"/><stop offset="1" stop-color="#9fe0c0" stop-opacity=".45"/></radialGradient></defs><ellipse cx="100" cy="31" rx="18" ry="24" fill="url(#bodyskin)" stroke="#bfeaf5" stroke-opacity=".35" stroke-width=".8"/>' +
+    [1, -1]
+      .map(
+        (m) =>
+          '<g transform="translate(' +
+          (m === 1 ? 0 : 200) +
+          " 0) scale(" +
+          m +
+          ' 1)"><path d="' +
+          body.silhouette.join(" ") +
+          '" fill="url(#bodyskin)"/>' +
+          body.front.muscles
+            .map(([k, parts]) =>
+              parts
+                .map(([p]) =>
+                  hot.includes(k)
+                    ? '<path d="' +
+                      p +
+                      '" fill="url(#bodyhot)" stroke="#f0ffc8" stroke-opacity=".8" stroke-width=".9"/>'
+                    : '<path d="' +
+                      p +
+                      '" fill="#8fd3e8" fill-opacity=".1" stroke="#c4ecf6" stroke-opacity=".34" stroke-width=".8"/>',
+                )
+                .join(""),
+            )
+            .join("") +
+          "</g>",
+      )
+      .join("") +
+    "</svg>"
+  );
+}
 // The water glass on Today. The drawing never changes: the level is the CSS
 // variable --fill (0 to 1) on its wrapper, so the water rises and falls with a
 // transition instead of jumping, and the two wave paths are wide enough to be

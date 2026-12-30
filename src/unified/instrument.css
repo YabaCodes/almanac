@@ -1,0 +1,673 @@
+/* The dark theme: a precision instrument.
+   Loaded last. Every rule here sits inside the dark theme's own selector, so
+   the light theme never reads a line of it. It changes colour, type and
+   material only: layout, sizes and behaviour stay where the other files put
+   them, except the phone tab bar, which loses its labels.
+
+   One ground of deep teal-navy with fine grain. Text is ink or muted ink.
+   Three colours are kept for data marks and never for panels or prose:
+   lime for kept or good, saffron for attention, aqua for neutral data. */
+
+/* Keep OFL-Outfit.txt with this file. */
+@font-face {
+  font-family: "Outfit";
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+  src: url("./outfit.woff2") format("woff2");
+}
+
+#almanac27:has(> .aview[data-theme="night"]) {
+  --base: #081318;
+  --aura-a: #1a4756;
+  --aura-b: #0d222b;
+  --aura-c: #081318;
+  --lit: #d9f27e;
+  --warn: #f4b65f;
+  --data: #7fd6e8;
+  --acc: var(--lit);
+  --acc-ink: #eef5f6;
+  --acc-glow: #d9f27e;
+  --acc-soft: rgba(255, 255, 255, 0.09);
+  /* Past a limit, or about to remove something: the one warm colour that is
+     not a data mark. */
+  --over: #ff9c86;
+  --over-soft: rgba(255, 156, 134, 0.12);
+
+  --pane: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.062),
+    rgba(255, 255, 255, 0.04)
+  );
+  --pane-flat: rgba(255, 255, 255, 0.05);
+  --pane-edge: rgba(255, 255, 255, 0.075);
+  --pane-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.045);
+  --raised: rgba(255, 255, 255, 0.07);
+  --raised-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --well: rgba(0, 0, 0, 0.24);
+  --well-edge: rgba(255, 255, 255, 0.11);
+  --well-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.32);
+  --chrome: rgba(8, 20, 26, 0.8);
+  --sheet: rgba(11, 27, 34, 0.88);
+  --sheet-solid: #0d2029;
+  --tray: rgba(16, 38, 47, 0.94);
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 .22 0 0 0 -.08'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  --ser: "Outfit", "Instrument Sans", Arial, sans-serif;
+  font-family: "Outfit", "Instrument Sans", Arial, sans-serif;
+
+  /* The old dark theme set a palette per page. Here every page shares one,
+     and keeps a hue of its own only in the light behind it. */
+  &:has(> .aview[data-page]) {
+    --aura-a: #1a4756;
+    --aura-b: #0d222b;
+    --aura-c: #081318;
+    --acc: var(--lit);
+    --acc-ink: #eef5f6;
+  }
+  &:has(> .aview[data-page="Train"]) {
+    --aura-a: #1b3f5e;
+  }
+  &:has(> .aview[data-page="Money"]) {
+    --aura-a: #17514a;
+  }
+  &:has(> .aview[data-page="Goals"]) {
+    --aura-a: #2a3c66;
+  }
+  &:has(> .aview[data-page="Life"]) {
+    --aura-a: #16496a;
+  }
+
+  /* One light, high and to the right, falling away into the ground. */
+  &::before {
+    background:
+      var(--grain),
+      radial-gradient(
+        130% 46% at 72% 0%,
+        var(--aura-a) 0%,
+        var(--aura-b) 46%,
+        transparent 100%
+      );
+  }
+
+  .product.night {
+    --ink: #eef5f6;
+    --sub: #8fa7b1;
+    --bg: rgba(255, 255, 255, 0.04);
+    --paper: #0f232c;
+    --edge: rgba(255, 255, 255, 0.085);
+    --spot: rgba(255, 255, 255, 0.07);
+    --aqua: rgba(127, 214, 232, 0.12);
+    --mint: rgba(217, 242, 126, 0.12);
+    --land: #3f6b7a;
+    --sea: #d9f27e;
+    --lime: #d9f27e;
+  }
+
+  /* ---------- Type ---------- */
+  :is(h1, h2, h3) {
+    font-weight: 300;
+    letter-spacing: -0.015em;
+  }
+  .kicker {
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 400;
+    letter-spacing: 0;
+    text-transform: none;
+    color: var(--sub);
+  }
+
+  /* ---------- Phone tab bar: icons only, the open one lit by an arc ---------- */
+  @container device (max-width:760px) {
+    nav {
+      width: max-content;
+      margin: 0 auto max(10px, env(safe-area-inset-bottom));
+      padding: 6px;
+      gap: 4px;
+      border-radius: 34px;
+      border-color: rgba(255, 255, 255, 0.09);
+      background: rgba(9, 22, 28, 0.78);
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
+    }
+    nav button {
+      width: 54px;
+      height: 54px;
+      border-radius: 50%;
+      color: var(--sub);
+      gap: 0;
+    }
+    /* The name stays for screen readers and is hidden from sight. */
+    nav button span {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+    nav button svg,
+    nav button:nth-child(3) svg,
+    nav .on:not(:nth-child(3)) svg {
+      width: 23px;
+      height: 23px;
+      margin: 0;
+      padding: 0;
+      border-radius: 0;
+      background: none;
+      box-shadow: none;
+      color: inherit;
+    }
+    nav button.on,
+    nav button:nth-child(3).on {
+      color: var(--ink);
+      background: #06141a;
+      box-shadow:
+        inset -2px 0 0 var(--lit),
+        inset -8px 0 10px -6px rgba(217, 242, 126, 0.35),
+        8px 0 18px -8px rgba(217, 242, 126, 0.75);
+    }
+  }
+
+  /* ---------- Panes: one quiet glass, almost no edge ---------- */
+  :is(.box, .story, .metric, .strip, .darkpanel, .hero, .box.world) {
+    background: var(--pane);
+    border: 1px solid var(--pane-edge);
+    box-shadow: var(--pane-shadow);
+    color: var(--ink);
+  }
+  :is(.box, .metric, .darkpanel, .hero) {
+    border-radius: 26px;
+  }
+  .box .box,
+  dialog .box {
+    background: var(--pane-flat);
+    border-radius: 18px;
+    box-shadow: none;
+  }
+  .darkpanel p {
+    color: var(--sub);
+  }
+  :is(.hero, .darkpanel) .kicker,
+  .darkpanel .kicker {
+    color: var(--sub);
+  }
+
+  /* ---------- Controls: text is ink, colour is for marks ---------- */
+  .pill,
+  .darkpanel .pill {
+    color: var(--ink);
+  }
+  .chips .solid,
+  .sheet .chips .solid,
+  .darkpanel .chips .solid {
+    background: rgba(255, 255, 255, 0.15);
+    color: var(--ink);
+  }
+  .switches button.chosen {
+    color: var(--ink);
+    font-weight: 500;
+    background: rgba(255, 255, 255, 0.11);
+    box-shadow: none;
+  }
+  .week .sel {
+    background: rgba(255, 255, 255, 0.11);
+    border-color: rgba(238, 245, 246, 0.55);
+    color: var(--ink);
+    box-shadow: none;
+  }
+  .product.night .solid:not(.chips .solid) {
+    color: #06141a;
+  }
+
+  /* ---------- Data: hairlines that end in a dot ---------- */
+  .ring {
+    color: var(--lit);
+  }
+  .meter {
+    overflow: visible;
+    border-radius: 0;
+    background: linear-gradient(
+        rgba(238, 245, 246, 0.16),
+        rgba(238, 245, 246, 0.16)
+      )
+      center / 100% 1px no-repeat;
+  }
+  .meter div {
+    position: relative;
+    height: 2px;
+    margin-top: 2px;
+    border-radius: 0;
+    background: var(--data) !important;
+  }
+  .meter div[style*="c26b46"] {
+    background: var(--warn) !important;
+  }
+  .meter div::after {
+    content: "";
+    position: absolute;
+    right: -4px;
+    top: -3px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: inherit;
+  }
+  .trend .line {
+    stroke: var(--data);
+    stroke-width: 1.5;
+  }
+  .trend .area {
+    fill: rgba(127, 214, 232, 0.07);
+  }
+  .trend :is(.dot, .mark) {
+    fill: var(--data);
+  }
+  .trend .cross {
+    stroke: var(--ink);
+  }
+  .spark polyline {
+    stroke: var(--data);
+    stroke-width: 1.5;
+  }
+  .spark circle {
+    fill: var(--data);
+  }
+
+  /* ---------- Pictures: one tone, so they sit in the instrument ---------- */
+  :is(.medal, .emblem) {
+    filter: grayscale(1) brightness(1.2) contrast(0.92);
+    opacity: 0.88;
+  }
+  :is(.story .art, .pillarart, .legendary) {
+    filter: grayscale(1) sepia(0.5) hue-rotate(150deg) saturate(1.5)
+      brightness(0.78);
+  }
+
+  /* ---------- The opening of Today and of Train, Progress ---------- */
+  .gauge {
+    max-width: 460px;
+    margin: 0 auto 6px;
+    padding: 4px 6px 0;
+  }
+  .gauge h1 {
+    margin: 0;
+    font-size: 23px;
+    line-height: 1.3;
+    letter-spacing: -0.01em;
+  }
+  .gauge h1 span {
+    color: var(--sub);
+  }
+  .gauge .count {
+    margin: 0;
+    line-height: 1;
+    font-weight: 200;
+    letter-spacing: -0.04em;
+    white-space: nowrap;
+  }
+  .gauge .count b {
+    font-weight: 200;
+    background: linear-gradient(180deg, #fff 25%, #86aab8 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  .gauge .count i {
+    font-style: normal;
+    color: rgba(238, 245, 246, 0.46);
+  }
+  .gauge .callout {
+    position: absolute;
+    z-index: 1;
+    max-width: 46%;
+    height: 30px;
+    box-sizing: border-box;
+    padding: 0 12px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 15px;
+    background: rgba(13, 32, 40, 0.86);
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 13px;
+    font-weight: 300;
+    color: var(--sub);
+    white-space: nowrap;
+  }
+  .gauge .callout b {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-weight: 400;
+    color: var(--ink);
+  }
+  .gauge .callout u {
+    flex: none;
+    box-sizing: border-box;
+    width: 7px;
+    height: 7px;
+    border: 1.5px solid var(--warn);
+    border-radius: 50%;
+  }
+  .gauge .callout u.on {
+    border-color: var(--lit);
+    background: var(--lit);
+  }
+  .dial {
+    position: relative;
+    display: block;
+    width: 100%;
+    aspect-ratio: 342 / 214;
+    margin: 8px 0 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+    container-type: inline-size;
+  }
+  .dial svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+  }
+  .dial svg * {
+    fill: none;
+    stroke-linecap: round;
+  }
+  .dial .lit {
+    stroke: var(--lit);
+    stroke-width: 3.2;
+    filter: drop-shadow(0 0 5px rgba(217, 242, 126, 0.7));
+  }
+  .dial .unlit {
+    stroke: rgba(238, 245, 246, 0.34);
+    stroke-width: 1.4;
+    stroke-dasharray: 1 6;
+  }
+  .dial svg .pip {
+    fill: rgba(238, 245, 246, 0.5);
+  }
+  .dial .lead {
+    stroke: rgba(238, 245, 246, 0.45);
+  }
+  .dial svg .end {
+    fill: #06141a;
+    stroke: var(--lit);
+    stroke-width: 1.6;
+  }
+  .dial svg .end.open {
+    stroke: var(--warn);
+  }
+  .dial .floor {
+    stroke: rgba(238, 245, 246, 0.16);
+  }
+  .dial .count {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 3.6%;
+    text-align: center;
+    font-size: 39cqw;
+  }
+  .dial .callout {
+    top: 12%;
+  }
+  .dial .callout.l {
+    left: 0;
+  }
+  .dial .callout.r {
+    right: 0;
+  }
+  .gaugenote {
+    margin: 8px 0 14px;
+    text-align: center;
+    font-size: 15px;
+    color: var(--sub);
+  }
+
+  .bodydial {
+    position: relative;
+    height: 150cqw;
+    margin-top: 4px;
+  }
+  .gauge.body {
+    container-type: inline-size;
+    margin-bottom: 14px;
+  }
+  .bodydial .count {
+    position: absolute;
+    left: -1cqw;
+    top: 0;
+    font-size: 52cqw;
+    line-height: 0.9;
+  }
+  .bodydial .unit {
+    position: absolute;
+    left: 0.5cqw;
+    top: 46cqw;
+    margin: 0;
+    font-size: 15px;
+    color: var(--sub);
+  }
+  .bodydial .figure {
+    position: absolute;
+    left: 52cqw;
+    top: 32cqw;
+    width: 40cqw;
+  }
+  .bodydial .figure svg {
+    display: block;
+    width: 100%;
+    overflow: visible;
+    filter: drop-shadow(0 0 22px rgba(110, 205, 232, 0.32));
+  }
+  .bodydial .callout {
+    left: 0;
+  }
+  .bodydial .lead {
+    position: absolute;
+    left: 8px;
+    height: 0;
+    border-top: 1px solid rgba(238, 245, 246, 0.5);
+  }
+  .bodydial .lead::after {
+    content: "";
+    position: absolute;
+    right: -4px;
+    top: -4px;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--ink);
+  }
+  .bodydial .lead.open::after {
+    box-sizing: border-box;
+    border: 1.6px solid var(--warn);
+    background: #06141a;
+  }
+  .bodydial .sets {
+    position: absolute;
+    left: 0.5cqw;
+    top: 122cqw;
+    margin: 0;
+    font-size: 13px;
+    color: var(--sub);
+  }
+  .bodydial .sets b {
+    display: block;
+    font-size: 15cqw;
+    line-height: 1.05;
+    font-weight: 200;
+    letter-spacing: -0.03em;
+    color: var(--ink);
+  }
+
+  /* ---------- Calendar, focus map, muscle map, spending bar ---------- */
+  .monthgrid button.holiday,
+  .pixels button.holiday {
+    color: #ffd9a3;
+    box-shadow: inset 0 0 0 1.5px rgba(244, 182, 95, 0.7);
+  }
+  .monthgrid button.highlight,
+  .pixels button.highlight {
+    outline-color: var(--ink);
+  }
+  .monthgrid button.today {
+    box-shadow: inset 0 0 0 2px var(--lit);
+  }
+  .universe {
+    background: radial-gradient(
+      ellipse at 50% 46%,
+      rgba(95, 180, 207, 0.2) 0,
+      rgba(95, 180, 207, 0.05) 46%,
+      transparent 72%
+    );
+    border: 1px solid var(--pane-edge);
+  }
+  .universe::before {
+    display: none;
+  }
+  .nucleus {
+    color: var(--ink);
+    background: rgba(8, 20, 26, 0.72);
+    box-shadow: inset 0 0 0 1px rgba(238, 245, 246, 0.2);
+  }
+  .nucleus span {
+    font-weight: 200;
+  }
+  .orb {
+    --hue: #eef5f6 !important;
+  }
+  .orb span {
+    background: rgba(8, 20, 26, 0.72);
+    color: var(--ink);
+    box-shadow: inset 0 0 0 1px rgba(238, 245, 246, 0.24);
+  }
+  .orb[aria-pressed="true"] span {
+    background: #06141a;
+    color: var(--lit);
+    box-shadow:
+      inset 0 0 0 1.6px var(--lit),
+      0 0 16px rgba(217, 242, 126, 0.4);
+  }
+  .orb b {
+    background: none;
+    color: var(--sub);
+    font-weight: 400;
+  }
+  .orb[aria-pressed="true"] b {
+    color: var(--ink);
+  }
+  .orbit line {
+    stroke: rgba(238, 245, 246, 0.3);
+  }
+
+  /* The app's body figure, wherever it is drawn: glass skin, lit muscles. */
+  .anatomy svg {
+    filter: drop-shadow(0 0 10px rgba(110, 205, 232, 0.25));
+  }
+  .anatomy svg :is(path, ellipse)[fill="#91b2aa"] {
+    fill: rgba(140, 205, 228, 0.16);
+  }
+  .anatomy svg path[stroke="#173f40"] {
+    stroke: rgba(196, 236, 246, 0.32);
+    stroke-width: 0.9;
+  }
+  .anatomy svg path[fill="none"] {
+    stroke: rgba(196, 236, 246, 0.14);
+  }
+  .anatomy svg path[fill="#53817b"] {
+    fill: rgba(143, 211, 232, 0.08);
+  }
+  .anatomy svg path[fill="#7fa77d"] {
+    fill: rgba(217, 242, 126, 0.26);
+  }
+  .anatomy svg path[fill="#b2d383"] {
+    fill: rgba(217, 242, 126, 0.55);
+  }
+  .anatomy svg path:is([fill="#e8fb8f"], [fill="#e0f58a"]) {
+    fill: #e2f890;
+  }
+  .heatkey i:nth-of-type(1) {
+    background: rgba(217, 242, 126, 0.26) !important;
+  }
+  .heatkey i:nth-of-type(2) {
+    background: rgba(217, 242, 126, 0.55) !important;
+  }
+  .heatkey i:nth-of-type(3) {
+    background: #e2f890 !important;
+  }
+  .musclerows u {
+    height: 1px;
+    overflow: visible;
+    border-radius: 0;
+    background: rgba(238, 245, 246, 0.16);
+  }
+  .musclerows u i {
+    position: relative;
+    height: 2px;
+    margin-top: -0.5px;
+    border-radius: 0;
+    background: var(--data) !important;
+  }
+  .musclerows u i::after {
+    content: "";
+    position: absolute;
+    right: -3px;
+    top: -2.5px;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--data);
+  }
+
+  .spendbar {
+    height: 9px;
+    border-radius: 0;
+    background: repeating-linear-gradient(
+      90deg,
+      rgba(238, 245, 246, 0.3) 0 1px,
+      transparent 1px 6px
+    );
+  }
+  .spendbar div {
+    border-radius: 0;
+    background: repeating-linear-gradient(
+      90deg,
+      var(--lit) 0 2px,
+      transparent 2px 6px
+    );
+  }
+  .spendbar i {
+    background: var(--ink);
+  }
+
+  /* Labels are written in sentence case, here as everywhere. */
+  :is(.guide h4, .goalhead p small) {
+    text-transform: none;
+    letter-spacing: 0;
+    font-size: 13px;
+    color: var(--sub);
+  }
+
+  /* ---------- The side rail on a wide screen ---------- */
+  aside {
+    background: rgba(8, 20, 26, 0.72);
+    border: 1px solid var(--pane-edge);
+    box-shadow: var(--pane-shadow);
+  }
+  aside .on {
+    background: #06141a;
+    color: var(--ink);
+    box-shadow:
+      inset -2px 0 0 var(--lit),
+      -6px 0 16px -8px rgba(217, 242, 126, 0.5) inset;
+  }
+  aside .on svg {
+    color: var(--lit);
+  }
+}
