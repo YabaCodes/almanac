@@ -59,9 +59,32 @@ test("the dark theme opens Train, Progress on the week over a body", async ({
   const hero = page.locator(`${APP} .gauge.body`);
   await expect(hero.locator(".count")).toHaveText("0/5");
   await expect(hero.locator(".figure svg")).toBeVisible();
-  await expect(hero.locator(".sets")).toContainText("0");
+  await expect(hero.locator(".sets").first()).toContainText("0");
   // The muscle map and the rest of the page are still there under it.
   await expect(page.locator(`${APP} .musclemap`)).toBeVisible();
+  expect(ws.errors).toEqual([]);
+});
+
+test("the dark theme draws Money and the Atlas as instruments", async ({
+  page,
+  context,
+}) => {
+  const ws = await openWorkspace(page, context, { state: dark() });
+  await go(page, "Money", "Overview");
+  // The month's flexible spending is a line against an even pace.
+  // The invented account has spent nothing, so the line itself is flat: a
+  // flat line has no height, which WebKit reports as hidden. Check the chart.
+  await expect(page.locator(`${APP} .cash .spendline`)).toBeVisible();
+  await expect(page.locator(`${APP} .cash .spendline polyline`)).toHaveCount(1);
+  await expect(page.locator(`${APP} .cash .spendbar`)).toHaveCount(0);
+  await go(page, "Life", "Atlas");
+  await expect(page.locator(`${APP} .atlasfig`)).toContainText("visited");
+  const spill = await page.evaluate(
+    () =>
+      document.documentElement.scrollWidth -
+      document.documentElement.clientWidth,
+  );
+  expect(spill).toBeLessThanOrEqual(1);
   expect(ws.errors).toEqual([]);
 });
 

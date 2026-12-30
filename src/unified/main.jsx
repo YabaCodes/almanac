@@ -2178,7 +2178,7 @@ function nested(lines) {
 // left": tap a group for its items and to record an expense. With `plan` it
 // is the Budgets page: what each group is planned at, tap to change it.
 function Budget({ plan = false }) {
-  const { s, date, open, edit, showMoney } = use(),
+  const { s, date, open, edit, showMoney, dark } = use(),
     m = calc(s, date),
     [active, to] = useS(""),
     locked = s.closed[m.p];
@@ -2304,6 +2304,15 @@ function Budget({ plan = false }) {
                 <b>{money(sumup.paid)}</b> / {money(sumup.limit)}
               </span>
               <ChevronRight size={16} />
+              {dark && (g.id !== "faith" || showMoney) && sumup.limit > 0 && (
+                <i
+                  class={"rowmeter" + (sumup.over > 0 ? " over" : "")}
+                  style={{
+                    "--p":
+                      Math.min(100, (100 * sumup.paid) / sumup.limit) + "%",
+                  }}
+                />
+              )}
             </Btn>
             {visible && (
               <div class="openGroup">
@@ -2882,7 +2891,7 @@ function csv(rows) {
 }
 
 function Projection({ full = false }) {
-  let { s, date, open, mask, showMoney, reveal, edit } = use(),
+  let { s, date, open, mask, showMoney, reveal, edit, dark } = use(),
     [extra, E] = useS(""),
     q = outlook(s, date, +extra),
     m = calc(s, date),
@@ -2899,7 +2908,15 @@ function Projection({ full = false }) {
         <span>Saved to date</span>
         <b>{mask(m.bal.saving)}</b>
       </div>
-      {showMoney && <Meter t={p.target} v={m.bal.saving} />}
+      {showMoney &&
+        (dark ? (
+          <Gauge
+            share={p.target > 0 ? m.bal.saving / p.target : 0}
+            sub="of the year's goal"
+          />
+        ) : (
+          <Meter t={p.target} v={m.bal.saving} />
+        ))}
       <Row
         title="December prediction"
         sub="After included annual costs"
@@ -3182,7 +3199,7 @@ function Asset() {
   );
 }
 function Money() {
-  let { s, date, sub, open, go, mask, jump, early } = use(),
+  let { s, date, sub, open, go, mask, jump, early, dark } = use(),
     m = calc(s, date),
     a = m.plan,
     c = m.closed || s.closed[m.p],
@@ -3258,10 +3275,14 @@ function Money() {
               <p>
                 {nt(m.daily)} per day · {m.days} days left
               </p>
-              <div class="spendbar">
-                <div style={{ width: m.pace.fillPct + "%" }} />
-                <i style={{ left: m.pace.markPct + "%" }} />
-              </div>
+              {dark ? (
+                <SpendLine m={m} budget={a.caps} />
+              ) : (
+                <div class="spendbar">
+                  <div style={{ width: m.pace.fillPct + "%" }} />
+                  <i style={{ left: m.pace.markPct + "%" }} />
+                </div>
+              )}
               <div class="spread">
                 <span>Spent {nt(m.pace.capsSpent)}</span>
                 <span>Budget {nt(a.caps)}</span>
@@ -4596,6 +4617,151 @@ function MuscleMap() {
     </section>
   );
 }
+// The dark theme's drawing on the flexible-budget card: spending so far this
+// month as a rising line, against an even pace to the month's budget. It
+// shows no amounts; the figures stand beside it.
+function SpendLine({ m, budget }) {
+  const n = m.pace.ctx.days,
+    upto = Math.max(1, m.pace.ctx.elapsed),
+    W = 300,
+    H = 84,
+    T = 8,
+    B = 18;
+  let run = 0;
+  const pts = Array.from({ length: upto }, (_, j) => {
+      run += m.flexDays[m.p + "-" + pad(j + 1)] || 0;
+      return run;
+    }),
+    hi = Math.max(budget, run, 1),
+    X = (d) => 4 + ((d - 1) / Math.max(1, n - 1)) * (W - 8),
+    Y = (v) => H - B - (v / hi) * (H - T - B),
+    over = run > budget + 0.5;
+  return (
+    <svg
+      class={"spendline" + (over ? " over" : "")}
+      viewBox={"0 0 " + W + " " + H}
+      role="img"
+      aria-label={
+        "Flexible spending through day " +
+        upto +
+        " of " +
+        n +
+        ", against an even pace"
+      }
+    >
+      <line class="base" x1="4" x2={W - 4} y1={H - B} y2={H - B} />
+      {budget > 0 && (
+        <line
+          class="pace"
+          x1={X(1)}
+          y1={Y(budget / n)}
+          x2={X(n)}
+          y2={Y(budget)}
+        />
+      )}
+      <polyline
+        points={
+          X(1) +
+          "," +
+          Y(0) +
+          " " +
+          pts.map((v, j) => X(j + 1) + "," + Y(v)).join(" ")
+        }
+      />
+      <circle cx={X(upto)} cy={Y(run)} r="4" />
+      <text x="4" y={H - 4}>
+        1
+      </text>
+      <text x={X(upto)} y={H - 4} text-anchor="middle" class="now">
+        {upto > 2 && upto < n - 1 ? upto : ""}
+      </text>
+      <text x={W - 4} y={H - 4} text-anchor="end">
+        {n}
+      </text>
+    </svg>
+  );
+}
+// The dark theme's count of a few things: a row of dots, lit for each done.
+function Dots({ n, of }) {
+  return (
+    <div class="dotgrid line" role="img" aria-label={n + " of " + of}>
+      {Array.from({ length: of }, (_, j) => (
+        <i class={j < n ? "on lit" : ""} />
+      ))}
+    </div>
+  );
+}
+// The dark theme's mark on a focus goal: a ring drawn from the goal's own
+// status line. "2 of 6 books" fills a third of the ring around "2/6"; a line
+// with a figure but no whole ("14 sessions") shows the figure in an open
+// ring; a line with no figure leaves the ring empty.
+function StatusRing({ line }) {
+  const m = /^([\d.,]+)(?:\s+of\s+([\d.,]+))?/.exec(line || ""),
+    num = (x) => Number(String(x).replace(/,/g, "")),
+    share = m?.[2] ? num(m[1]) / (num(m[2]) || 1) : 0,
+    C = 2 * Math.PI * 44;
+  return (
+    <div class="focusring" aria-hidden="true">
+      <svg viewBox="0 0 100 100">
+        <circle
+          class="track"
+          cx="50"
+          cy="50"
+          r="44"
+          transform="rotate(135 50 50)"
+        />
+        {share > 0 && (
+          <circle
+            class={"arc" + (share >= 1 ? " best" : "")}
+            cx="50"
+            cy="50"
+            r="44"
+            stroke-dasharray={0.75 * C * Math.min(1, share) + " " + C}
+            transform="rotate(135 50 50)"
+          />
+        )}
+      </svg>
+      <b>
+        {m ? m[1] : "–"}
+        {m?.[2] && <i>/{m[2]}</i>}
+      </b>
+    </div>
+  );
+}
+// The dark theme's ring gauge: a share of a whole as three quarters of a
+// circle, with the percentage inside.
+function Gauge({ share, sub }) {
+  const C = 2 * Math.PI * 44,
+    v = Math.max(0, Math.min(1, share || 0));
+  return (
+    <div class="ringgauge">
+      <svg viewBox="0 0 100 100" aria-hidden="true">
+        <circle
+          class="track"
+          cx="50"
+          cy="50"
+          r="44"
+          transform="rotate(135 50 50)"
+        />
+        <circle
+          class={"arc" + (v >= 1 ? " best" : "")}
+          cx="50"
+          cy="50"
+          r="44"
+          stroke-dasharray={0.75 * C * v + " " + C}
+          transform="rotate(135 50 50)"
+        />
+      </svg>
+      <p>
+        <b>
+          {Math.round((share || 0) * 100)}
+          <i>%</i>
+        </b>
+        <small>{sub}</small>
+      </p>
+    </div>
+  );
+}
 // The dark theme's water reading: the amount in millilitres over a grid of
 // dots, one for each serving of the day's goal (twelve at most).
 function WaterDots({ water, goal }) {
@@ -4625,12 +4791,14 @@ function SpendDays() {
   const { s, date } = use(),
     first = monday(date),
     days = Array.from({ length: 7 }, (_, j) => shift(first, j)),
-    spent = days.map((d) =>
-      sum(
-        s.rows.filter((r) => expBudget(r) && r.date === d),
-        (r) => r.amount,
+    // The same flexible spending the figure above it counts, month by month
+    // where a week runs across two.
+    by = Object.fromEntries(
+      [...new Set(days.map(month))].flatMap((p) =>
+        Object.entries(calc(s, fy(p + "-15")).flexDays),
       ),
     ),
+    spent = days.map((d) => by[d] || 0),
     top = Math.max(...spent, 1),
     X = (j) => 9 + j * 23.6,
     Y = (v) => 40 - (v / top) * 32;
@@ -4796,13 +4964,15 @@ function BodyGauge() {
     week = s.sessions.filter((t) => t.date >= first && t.date <= to),
     days = new Set(week.map((w) => w.date)).size,
     sets = sum(week, (t) => setsOf(t).length),
-    vol = muscleVolume(
+    every = muscleVolume(
       s.sessions,
       bundle.muscles,
       first,
       to,
       s.prefs.secondary,
-    ).filter((v) => anchors[v.id]),
+    ),
+    // Callouts point at the front view, so they name muscles drawn on it.
+    vol = every.filter((v) => anchors[v.id]),
     top = vol.filter((v) => v.count > 0).sort((a, b) => b.count - a.count)[0],
     none = ["quads", "chest", "abs", "calves", "biceps"]
       .map((k) => vol.find((v) => v.id === k))
@@ -4813,21 +4983,29 @@ function BodyGauge() {
           (!top || Math.abs(anchors[v.id][1] - anchors[top.id][1]) > 40),
       ),
     tidy = (x) => Math.round(x * 10) / 10,
-    // The figure fills a box 40 units wide, 52 from the left and 32 from the
-    // top, in hundredths of the hero's width.
+    groups = every.filter((v) => v.count > 0).length,
+    // The figure stands in the middle: a box 36 units wide, 32 from the left
+    // and 47 from the top, in hundredths of the hero's width. The muscle in
+    // use is called out from the left, the one with none from the right,
+    // where the figure is mirrored.
     call = (v, text, open) => {
       let [x, y] = anchors[v.id],
-        top = (32 + ((y - 1) / 440) * 114.3).toFixed(1),
-        end = (52 + ((x - 23) / 154) * 40).toFixed(1);
+        top = (47 + ((y - 1) / 440) * 102.9).toFixed(1),
+        gap = (32 + ((x - 23) / 154) * 36).toFixed(1);
       return (
         <>
           <i
-            class={"lead " + (open ? "open" : "")}
-            style={{ top: top + "cqw", width: "calc(" + end + "cqw - 8px)" }}
+            class={"lead " + (open ? "open r" : "l")}
+            style={{ top: top + "cqw", width: "calc(" + gap + "cqw - 8px)" }}
           />
-          <span class="callout" style={{ top: "calc(" + top + "cqw - 15px)" }}>
-            <u class={open ? "" : "on"} />
-            <b>{v.name}</b>
+          <span
+            class={"callout " + (open ? "r" : "l")}
+            style={{ top: "calc(" + top + "cqw - 21px)" }}
+          >
+            <b>
+              <u class={open ? "" : "on"} />
+              {v.name}
+            </b>
             {text}
           </span>
         </>
@@ -4857,6 +5035,13 @@ function BodyGauge() {
         <p class="sets">
           Working sets
           <b>{sets}</b>
+        </p>
+        <p class="sets r">
+          Muscle groups
+          <b>
+            {groups}
+            <i>/{bundle.muscles.length}</i>
+          </b>
         </p>
       </div>
     </div>
@@ -6402,7 +6587,7 @@ const sceneIcon = {
   },
   linkLabel = Object.fromEntries(LINKS);
 function Pillar({ j }) {
-  let { s, edit, open, go } = use(),
+  let { s, edit, open, go, dark } = use(),
     p = plan.pillars[j],
     I = sceneIcon[p.art] || Sunrise;
   const visit = () => {
@@ -6428,7 +6613,11 @@ function Pillar({ j }) {
         <small>
           {count} of {p.milestones.length} milestones
         </small>
-        <Meter v={count} t={p.milestones.length} />
+        {dark && p.milestones.length <= 12 ? (
+          <Dots n={count} of={p.milestones.length} />
+        ) : (
+          <Meter v={count} t={p.milestones.length} />
+        )}
         {p.milestones.map((m) => (
           <Row
             title={m.title}
@@ -7123,7 +7312,7 @@ function HabitTrend() {
   );
 }
 function Goals() {
-  let { s, sub, open, go, date } = use();
+  let { s, sub, open, go, date, dark } = use();
   let study = (
     <Box>
       <Heading title="Learning this week" />
@@ -7166,7 +7355,11 @@ function Goals() {
                   }
                 />
               </div>
-              <Meter v={Math.min(n, g.target)} t={g.target} />
+              {dark && g.target <= 12 ? (
+                <Dots n={Math.min(n, g.target)} of={g.target} />
+              ) : (
+                <Meter v={Math.min(n, g.target)} t={g.target} />
+              )}
             </>
           );
         })}
@@ -7232,17 +7425,21 @@ function Goals() {
               cls="story"
               onClick={() => open(g.title, GoalDetail, { k: g.key })}
             >
-              <div class="art">
-                <Art
-                  kind={
-                    ["day", "peak", "pages", "steps", "city", "blue"][
-                      (typeof g.key === "number"
-                        ? g.key
-                        : plan.goals.indexOf(g)) % 6
-                    ]
-                  }
-                />
-              </div>
+              {dark ? (
+                <StatusRing line={goalStatus(s, g)} />
+              ) : (
+                <div class="art">
+                  <Art
+                    kind={
+                      ["day", "peak", "pages", "steps", "city", "blue"][
+                        (typeof g.key === "number"
+                          ? g.key
+                          : plan.goals.indexOf(g)) % 6
+                      ]
+                    }
+                  />
+                </div>
+              )}
               <div class="legendary">
                 <div class="kicker">{g.area}</div>
                 <h3>{g.title}</h3>
@@ -7965,7 +8162,7 @@ function NewTrip() {
   );
 }
 function Atlas() {
-  let { s, open } = use();
+  let { s, open, dark } = use();
   return (
     <>
       <Box cls="world">
@@ -7974,6 +8171,21 @@ function Atlas() {
           action={() => open("New trip", NewTrip)}
           label="Add a trip"
         />
+        {dark &&
+          (() => {
+            // The same count as the line under the map, as a figure.
+            const g = plan.goals.find((v) => v.kind === "countries"),
+              n = visitedCount(s);
+            return (
+              <p class="atlasfig">
+                <b>{g ? Math.min(placesTarget(g), n) : n}</b>
+                {g && <i>/{placesTarget(g)}</i>}
+                <small>
+                  {g || n !== 1 ? "countries visited" : "country visited"}
+                </small>
+              </p>
+            );
+          })()}
         <svg viewBox="0 0 360 145" class="globe">
           <path fill="var(--land)" d={land} />
           {s.trips.map((trip) => {

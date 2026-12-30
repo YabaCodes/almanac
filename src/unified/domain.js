@@ -290,6 +290,18 @@ export function calc(s, d) {
     plan.assignedBeforeWealth += rounding;
   }
   let pace = flexPace({ id: p }, plan, totals, d);
+  // For drawing only: the month's flexible spending by day, from the same
+  // bookings as the totals above, so it adds up to pace.capsSpent.
+  const capIds = new Set(
+      plan.lines.filter((x) => x.ruleType === "cap").map((x) => x.id),
+    ),
+    flexDays = {};
+  for (const r of rows.filter(expBudget))
+    for (const [k, v] of [
+      [r.split && (shares[r.split.cat] || r.split.cat), r.split?.amount || 0],
+      [spendingKey(s, r), r.amount - (r.split?.amount || 0)],
+    ])
+      if (k && capIds.has(k)) flexDays[r.date] = (flexDays[r.date] || 0) + v;
   let remaining = plan.caps - pace.capsSpent,
     days = pace.ctx.days - Number(d.slice(-2)) + 1;
   let sweep = calculateSweep({
@@ -319,6 +331,7 @@ export function calc(s, d) {
     rows,
     lines,
     pace,
+    flexDays,
     sweep,
     remaining,
     actualSaved,
@@ -490,8 +503,7 @@ export function surplus(s, d, diff = 0) {
   const committed = sum(Object.keys(events), (k) =>
     Math.max(0, predicted(s, k) - annualSpent(s, k, m.p)),
   );
-  const carry =
-    accrued(s, m.p) - accrued(s, mid(+m.p.slice(5) - 1), false);
+  const carry = accrued(s, m.p) - accrued(s, mid(+m.p.slice(5) - 1), false);
   return Math.max(
     0,
     Math.floor(
@@ -816,7 +828,9 @@ export const oneRep = (l) =>
 // each session, oldest first. Favourites lead, then the most-trained lifts.
 export function liftTrends(sessions, exercises, limit = 4) {
   let by = new Map();
-  for (const w of sessions.slice().sort((a, b) => a.date.localeCompare(b.date))) {
+  for (const w of sessions
+    .slice()
+    .sort((a, b) => a.date.localeCompare(b.date))) {
     let best = new Map();
     for (const l of setsOf(w)) {
       let v = l.ex.trackingType === "weight_reps" ? oneRep(l) : 0;
