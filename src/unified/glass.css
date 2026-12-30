@@ -2385,3 +2385,45 @@
     transition: none;
   }
 }
+
+/* Trip planner: the rows inside a trip, and the lists in its own sheets. */
+#almanac27 .tripplanner {
+  margin: 18px 0 6px;
+}
+#almanac27 .tripplanner h4 {
+  margin: 0 0 4px;
+}
+#almanac27 .tripready {
+  display: block;
+  margin: 0 0 6px;
+  color: var(--sea);
+  font-weight: 600;
+}
+#almanac27 .tripready.open {
+  color: #a4572f;
+}
+#almanac27:has(> .aview[data-theme="night"]) .tripready.open {
+  color: #f0b48a;
+}
+#almanac27 .sheet .tripday {
+  margin-top: 18px;
+}
+#almanac27 .sheet .tripday > small {
+  display: block;
+}
+#almanac27 .sheet .tripday .spread > .item {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+#almanac27 .sheet .packfrom > small {
+  margin-bottom: 8px;
+}
+#almanac27 .sheet .tripnote {
+  display: block;
+  margin: 14px 0 4px;
+}
+/* The extra actions under a booking's form keep clear of its Save button. */
+#almanac27 .sheet form + .pill.wide,
+#almanac27 .sheet form + .tripnote {
+  margin-top: 14px;
+}
