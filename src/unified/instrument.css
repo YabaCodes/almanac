@@ -681,4 +681,262 @@
   aside .on svg {
     color: var(--lit);
   }
+
+  /* ---------- Cards as instruments: a label, a figure, one drawing ---------- */
+  /* Large figures are thin, with their unit small and muted beside them. */
+  .metric strong,
+  .cash h2,
+  .trainingtotal h2,
+  .maphead h2 {
+    font-weight: 200;
+    letter-spacing: -0.03em;
+  }
+  .metric {
+    min-height: 168px;
+    padding: 18px 16px;
+  }
+  .metric .row {
+    font-size: 16px;
+    font-weight: 400;
+    color: var(--ink);
+  }
+  .metric .row svg {
+    display: none;
+  }
+  .metric strong {
+    margin-top: 8px;
+    font-size: 34px;
+    line-height: 1.1;
+  }
+  .metric small {
+    font-size: 14px;
+    color: var(--sub);
+  }
+  .metric .steps .inc {
+    background: rgba(255, 255, 255, 0.045);
+    border: 1px solid rgba(200, 236, 246, 0.16);
+    box-shadow: none;
+    color: var(--ink);
+  }
+  .dotgrid {
+    display: grid;
+    grid-template-columns: repeat(4, 12px);
+    gap: 7px 8px;
+    margin-top: 14px;
+  }
+  .dotgrid i {
+    box-sizing: border-box;
+    width: 12px;
+    height: 12px;
+    border: 1.5px solid rgba(238, 245, 246, 0.34);
+    border-radius: 50%;
+  }
+  .dotgrid i.on {
+    border-color: var(--data);
+    background: var(--data);
+    box-shadow: 0 0 9px rgba(127, 214, 232, 0.55);
+  }
+  .spenddays {
+    display: block;
+    width: 100%;
+    max-width: 190px;
+    margin-top: 10px;
+    overflow: visible;
+  }
+  .spenddays line {
+    stroke: var(--data);
+    stroke-width: 1.4;
+    stroke-linecap: round;
+  }
+  .spenddays line.now {
+    stroke: var(--warn);
+  }
+  .spenddays circle {
+    fill: var(--data);
+  }
+  .spenddays circle.now {
+    fill: var(--warn);
+    filter: drop-shadow(0 0 4px rgba(244, 182, 95, 0.7));
+  }
+  .spenddays circle.none {
+    fill: rgba(238, 245, 246, 0.4);
+  }
+  .spenddays circle.open {
+    fill: none;
+    stroke: rgba(238, 245, 246, 0.45);
+    stroke-width: 1.2;
+  }
+  .metric .unit {
+    position: absolute;
+    top: 19px;
+    right: 16px;
+    font-style: normal;
+    font-size: 14px;
+    color: var(--sub);
+  }
+  .spenddays text {
+    fill: var(--sub);
+    font-size: 9px;
+  }
+
+  /* Charts: the figure first, then the drawing. */
+  .trendread {
+    display: block;
+  }
+  .trendread b {
+    display: block;
+    font-size: 40px;
+    line-height: 1.1;
+    font-weight: 200;
+    letter-spacing: -0.03em;
+    color: var(--ink);
+  }
+  .trendread b i {
+    display: block;
+    margin-top: 2px;
+    font-size: 14px;
+    font-weight: 400;
+    letter-spacing: 0;
+    color: var(--sub);
+  }
+  .trendread b i {
+    font-style: normal;
+  }
+  .trend .grid {
+    stroke: rgba(238, 245, 246, 0.07);
+  }
+  .trend .stem {
+    stroke: var(--data);
+    stroke-width: 1.5;
+    stroke-linecap: round;
+  }
+  .trend .stem.open,
+  .trend .dot.open {
+    stroke: var(--warn);
+    fill: var(--warn);
+  }
+  .trend .mark {
+    stroke: #0b1c24;
+    filter: drop-shadow(0 0 5px rgba(127, 214, 232, 0.7));
+  }
+
+  /* Main lifts as three gauges. */
+  .liftrings {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+    margin: 14px 0 6px;
+  }
+  .liftring {
+    position: relative;
+    display: grid;
+    justify-items: center;
+    align-content: start;
+    min-width: 0;
+    padding: 0 0 2px;
+    border: 0;
+    background: none;
+    color: var(--ink);
+    font: inherit;
+  }
+  .liftring svg {
+    width: 100%;
+    max-width: 118px;
+    overflow: visible;
+  }
+  .liftring circle {
+    fill: none;
+    stroke-linecap: round;
+  }
+  .liftring .track {
+    stroke: rgba(238, 245, 246, 0.3);
+    stroke-width: 1;
+    stroke-dasharray: 1 5;
+  }
+  .liftring .track[stroke-dasharray] {
+    stroke-dasharray: 1 5 !important;
+    stroke-dashoffset: 0;
+  }
+  .liftring .arc {
+    stroke: var(--data);
+    stroke-width: 2.6;
+  }
+  .liftring .arc.best {
+    stroke: var(--lit);
+    filter: drop-shadow(0 0 5px rgba(217, 242, 126, 0.7));
+  }
+  .liftring .val {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    aspect-ratio: 1;
+    max-height: 118px;
+    display: flex;
+    align-items: baseline;
+    justify-content: center;
+    gap: 3px;
+    padding-top: 30%;
+    box-sizing: border-box;
+  }
+  .liftring .val b {
+    font-size: 25px;
+    font-weight: 300;
+    letter-spacing: -0.02em;
+  }
+  .liftring .val i {
+    font-style: normal;
+    font-size: 13px;
+    color: var(--sub);
+  }
+  .liftring small {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    padding-top: 58%;
+    text-align: center;
+    font-size: 13px;
+    color: var(--sub);
+  }
+  .liftring u {
+    max-width: 100%;
+    margin-top: -14px;
+    padding: 5px 10px;
+    border: 1px solid rgba(200, 236, 246, 0.16);
+    border-radius: 14px;
+    background: #10252e;
+    text-align: center;
+    text-decoration: none;
+    font-size: 12.5px;
+    line-height: 1.25;
+  }
+  .liftring u span {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+  }
+  .liftring u.best {
+    border-color: rgba(217, 242, 126, 0.5);
+  }
+
+  /* The day's ticks: a kept one is a lit disc. */
+  .dayplan .done .tick .check,
+  .check.yes {
+    box-shadow: 0 0 12px rgba(217, 242, 126, 0.45);
+  }
+
+  /* The top bar: sync as a lit dot, the day as a pill. */
+  .controlbar .demo button::before {
+    content: "";
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    margin-right: 8px;
+    border-radius: 50%;
+    background: var(--lit);
+    box-shadow: 0 0 8px rgba(217, 242, 126, 0.7);
+  }
 }

@@ -29,6 +29,13 @@ test("the dark theme opens Today on a gauge of essentials that follows a tick", 
   await expect(dial.locator("path.lit")).toHaveCount(1);
   await expect(dial.locator(".callout.l")).toContainText("Kept");
 
+  // Water is a grid of dots, one lit for each serving, and spending is the
+  // week drawn day by day.
+  await expect(page.locator(`${APP} .dotgrid i.on`)).toHaveCount(0);
+  await page.locator(`${APP} .metric.aqua .inc`).first().click();
+  await expect(page.locator(`${APP} .dotgrid i.on`)).toHaveCount(1);
+  await expect(page.locator(`${APP} .spenddays circle`)).toHaveCount(7);
+
   // The tab bar shows icons only, and each tab keeps its name.
   for (const name of ["Train", "Money", "Today", "Goals", "Life"])
     await expect(
