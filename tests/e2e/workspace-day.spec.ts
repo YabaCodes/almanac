@@ -72,6 +72,8 @@ test('recording the salary sets a tenth aside and the month stops waiting for in
 // Before the year starts, Money shows January. Salary paid on the last day of
 // December is January's salary, and it has to land there.
 test('before the year starts, starting balances type cleanly and the salary counts toward January', async ({ page, context }) => {
+  // Many steps across more than one sheet, each waiting for its press animation: three times the usual time.
+  test.slow();
   const state = makeState();
   for (const a of state.accounts) a.value = 0;
   const ws = await openWorkspace(page, context, { state, now: '2026-12-31T10:00:00+08:00' });

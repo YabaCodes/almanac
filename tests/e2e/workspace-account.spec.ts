@@ -21,6 +21,8 @@ test('the guide opens from Preferences and its page buttons lead to the page', a
 });
 
 test('a weekly copy is taken on its own, listed in Preferences, and putting it back undoes what came after', async ({ page, context }) => {
+  // Many steps across more than one sheet, each waiting for its press animation: three times the usual time.
+  test.slow();
   const ws = await openWorkspace(page, context);
   // The first copy: the account as it was when everything was first in step.
   await expect.poll(() => ws.server.copies.length, { timeout: 10000 }).toBe(1);
