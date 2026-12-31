@@ -614,7 +614,8 @@
 @container device (max-width:760px) {
   #almanac27 nav {
     position: sticky;
-    margin: 0 10px max(8px, env(safe-area-inset-bottom));
+    /* The bar's edges line up with the cards above it. */
+    margin: 0 16px max(8px, env(safe-area-inset-bottom));
     bottom: max(8px, env(safe-area-inset-bottom));
     padding: 8px 6px;
     border: 1px solid var(--pane-edge);
@@ -2618,4 +2619,13 @@
 }
 #almanac27 .live .extile.fin b {
   opacity: 0.75;
+}
+
+/* On the narrowest phones the page's side padding drops to 10px, and the
+   tab bar follows it. */
+@container device (max-width:370px) {
+  #almanac27 nav {
+    margin-left: 10px;
+    margin-right: 10px;
+  }
 }
