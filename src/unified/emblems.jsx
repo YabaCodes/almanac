@@ -65,12 +65,16 @@ const goalOrbAccent = {
 
 // Recessed obsidian sphere with Direction B's signature glowing bottom-right
 // curved crescent rim and crisp dual-pass optical bloom.
-function OrbMedal({ accent: [hex, soft], children }) {
+function OrbMedal({ accent: [hex, soft], children, bare }) {
   const idRef = useRef(null);
   if (!idRef.current) idRef.current = "ob" + ++orbSeq;
   const u = idRef.current;
   return (
-    <svg class="medal orbmedal" viewBox="0 0 54 54" aria-hidden="true">
+    <svg
+      class={bare ? "orbglyph" : "medal orbmedal"}
+      viewBox={bare ? "13 13 28 28" : "0 0 54 54"}
+      aria-hidden="true"
+    >
       <defs>
         <filter
           id={`${u}-bl`}
@@ -109,22 +113,26 @@ function OrbMedal({ accent: [hex, soft], children }) {
           <stop offset="100%" stop-color={hex} stop-opacity=".03" />
         </linearGradient>
       </defs>
-      <circle
-        cx="27"
-        cy="27"
-        r="24.6"
-        fill={`url(#${u}-ob)`}
-        stroke="rgba(210,244,255,.15)"
-        strokeWidth="1"
-      />
-      <path
-        d="M 48.2 14.5 A 24.6 24.6 0 0 1 20 50.6"
-        fill="none"
-        stroke={`url(#${u}-cr)`}
-        strokeWidth="1.85"
-        strokeLinecap="round"
-        filter={`url(#${u}-bl)`}
-      />
+      {!bare && (
+        <>
+          <circle
+            cx="27"
+            cy="27"
+            r="24.6"
+            fill={`url(#${u}-ob)`}
+            stroke="rgba(210,244,255,.15)"
+            strokeWidth="1"
+          />
+          <path
+            d="M 48.2 14.5 A 24.6 24.6 0 0 1 20 50.6"
+            fill="none"
+            stroke={`url(#${u}-cr)`}
+            strokeWidth="1.85"
+            strokeLinecap="round"
+            filter={`url(#${u}-bl)`}
+          />
+        </>
+      )}
       {children(u, hex, soft)}
     </svg>
   );
@@ -132,6 +140,7 @@ function OrbMedal({ accent: [hex, soft], children }) {
 
 const dotHalo = (
   <circle
+    class="halo"
     cx="27"
     cy="27"
     r="18.2"
@@ -845,6 +854,106 @@ function renderGoalOrb(kind, u, hex) {
         </>
       );
   }
+}
+
+// Marks the pillars and the tab bar need that the budget and goal sets do
+// not hold, drawn in the same hand: pale line work, one accent that glows.
+function renderExtraOrb(kind, u, hex) {
+  const bl = `url(#${u}-bl)`,
+    line = {
+      fill: "none",
+      stroke: "#edf7fa",
+      strokeWidth: "1.65",
+      strokeLinecap: "round",
+      strokeLinejoin: "round",
+    },
+    lit = { ...line, stroke: hex, strokeWidth: "1.9", filter: bl };
+  switch (kind) {
+    case "sunrise":
+      return (
+        <>
+          {dotHalo}
+          <path d="M15.5 33.5 H38.5" {...line} />
+          <path d="M20.5 38 H33.5" {...line} strokeOpacity=".55" />
+          <path d="M20.6 33.5 A6.4 6.4 0 0 1 33.4 33.5" {...lit} />
+          <path
+            d="M27 17.2 V21 M16.9 22.6 L19.5 25.2 M37.1 22.6 L34.5 25.2"
+            {...line}
+          />
+        </>
+      );
+    case "sun":
+      return (
+        <>
+          <circle cx="27" cy="27" r="5.1" {...lit} />
+          <path
+            d="M27 15.4 V18.6 M27 35.4 V38.6 M15.4 27 H18.6 M35.4 27 H38.6 M18.8 18.8 L21.1 21.1 M32.9 32.9 L35.2 35.2 M35.2 18.8 L32.9 21.1 M21.1 32.9 L18.8 35.2"
+            {...line}
+          />
+        </>
+      );
+    case "wallet":
+      return (
+        <>
+          <path
+            d="M17.5 21 V19.4 A2.6 2.6 0 0 1 20.1 16.8 H34.2 V21"
+            {...line}
+            strokeOpacity=".7"
+          />
+          <rect x="15.2" y="21" width="23.6" height="16.2" rx="3.2" {...line} />
+          <path d="M38.8 26.2 H33.6 A2.9 2.9 0 0 0 33.6 32 H38.8" {...lit} />
+          <circle cx="33.9" cy="29.1" r="0.9" fill={hex} />
+        </>
+      );
+    case "map":
+      return (
+        <>
+          <path
+            d="M15.4 19.6 L23 16.6 L31 19.6 L38.6 16.6 V34.4 L31 37.4 L23 34.4 L15.4 37.4 Z"
+            {...line}
+          />
+          <path d="M23 16.6 V34.4 M31 19.6 V37.4" {...lit} />
+        </>
+      );
+  }
+}
+const orbGlyph = (set, kind, u, hex) =>
+  set === "budget"
+    ? renderBudgetOrb(kind, u, hex)
+    : set === "goal"
+      ? renderGoalOrb(kind, u, hex)
+      : renderExtraOrb(kind, u, hex);
+// A pillar on the focus map, by the scene it carries.
+const pillarOrbs = {
+  faith: ["extra", "sunrise", orbAccents.amber],
+  wealth: ["goal", "savings", orbAccents.mint],
+  health: ["budget", "health", orbAccents.teal],
+  career: ["goal", "certificate", orbAccents.violet],
+  family: ["budget", "family", orbAccents.peach],
+  travel: ["goal", "globe", orbAccents.cyan],
+};
+export function PillarOrb({ kind }) {
+  const [set, k, accent] = pillarOrbs[kind] || pillarOrbs.faith;
+  return (
+    <OrbMedal accent={accent}>{(u, hex) => orbGlyph(set, k, u, hex)}</OrbMedal>
+  );
+}
+// A page's mark in the tab bar: the glyph alone, since the bar's own orb
+// glides to the open page.
+const navGlyphs = {
+  Train: ["goal", "strength"],
+  Money: ["extra", "wallet"],
+  Today: ["extra", "sun"],
+  Goals: ["goal", "target"],
+  Life: ["extra", "map"],
+};
+export function NavGlyph({ name }) {
+  const [set, k] = navGlyphs[name] || navGlyphs.Today;
+  return (
+    <OrbMedal accent={orbAccents.mint} bare>
+      {(u, hex) => orbGlyph(set, k, u, hex)}
+    </OrbMedal>
+  );
 }
 
 export function Emblem({ kind, dark }) {

@@ -12,7 +12,13 @@ import {
   changeCategory,
 } from "./groups.js";
 import { annualSpent, annualBudget, suggest, surplus } from "./domain.js";
-import { Emblem, GoalEmblem, EmblemTheme } from "./emblems.jsx";
+import {
+  Emblem,
+  GoalEmblem,
+  EmblemTheme,
+  PillarOrb,
+  NavGlyph,
+} from "./emblems.jsx";
 import { render, createContext, Fragment } from "preact";
 import {
   useState as useS,
@@ -1257,7 +1263,7 @@ function App({ first }) {
         aria-current={n === tab ? "page" : undefined}
         onClick={() => go(n)}
       >
-        <I size={22} />
+        {dark ? <NavGlyph name={n} /> : <I size={22} />}
         <span>{n}</span>
       </Btn>
     );
@@ -7447,7 +7453,11 @@ function MapYear() {
                   onClick={() => J(i)}
                 >
                   <span>
-                    <I size={22} />
+                    {dark ? (
+                      <PillarOrb kind={plan.pillars[i].art} />
+                    ) : (
+                      <I size={22} />
+                    )}
                   </span>
                   <b>{plan.pillars[i].short}</b>
                 </Btn>
