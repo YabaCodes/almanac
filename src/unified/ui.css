@@ -72,6 +72,12 @@ body:has(dialog[open]) {
   margin-top: 0;
 }
 #almanac27 dialog.sheet {
+  inset: 0;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  translate: none;
   margin: auto;
   position: fixed;
   z-index: 60;
@@ -91,7 +97,7 @@ body:has(dialog[open]) {
 }
 #almanac27 dialog > .spread:first-child {
   position: sticky;
-  top: -24px;
+  top: calc(-1 * var(--sp, 23px));
   z-index: 3;
   background: var(--paper);
   padding: 12px 0;
@@ -99,7 +105,7 @@ body:has(dialog[open]) {
 }
 #almanac27 dialog form > .solid:last-child {
   position: sticky;
-  bottom: -13px;
+  bottom: 0;
   z-index: 2;
   box-shadow: 0 0 0 7px var(--paper);
 }
@@ -191,8 +197,11 @@ body:has(dialog[open]) {
 #almanac27 .rest {
   margin-bottom: 12px;
   position: sticky;
-  top: 48px;
+  top: calc(var(--bar, 46px) + 6px);
   z-index: 2;
+}
+#almanac27 dialog .rest {
+  top: 54px;
 }
 #almanac27 .pagehead {
   margin-bottom: 14px;
@@ -470,6 +479,17 @@ body:has(dialog[open]) {
 #almanac27 .globe {
   max-height: 380px;
 }
+#almanac27 .globe circle.hit {
+  cursor: pointer;
+}
+#almanac27 .globe circle.hit:focus-visible {
+  outline: none;
+  stroke: var(--sea);
+  stroke-width: 1.5;
+}
+#almanac27 .training .resume-other {
+  margin-top: 8px;
+}
 #almanac27 .habitgrid button {
   height: 44px;
 }
@@ -611,10 +631,11 @@ body:has(dialog[open]) {
     margin: auto auto 0;
     width: 100%;
     border-radius: 20px 20px 0 0;
+    border-bottom: 0;
     padding: 18px 18px max(22px, env(safe-area-inset-bottom));
   }
   #almanac27 dialog > .spread:first-child {
-    top: -19px;
+    top: calc(-1 * var(--sp, 18px));
   }
   #almanac27 .controlbar .demo {
     font-size: 12px;
@@ -846,12 +867,12 @@ body:has(dialog[open]) {
 #almanac27 .ledgerNumbers b {
   color: var(--ink);
 }
-#almanac27 .parentRow > svg:last-child {
-  transition: transform 0.24s ease;
+#almanac27 .parentRow > :is(.chev, svg:last-child) {
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
   color: var(--sea);
   flex: none;
 }
-#almanac27 .expanded .parentRow > svg:last-child {
+#almanac27 .expanded .parentRow > :is(.chev, svg:last-child) {
   transform: rotate(90deg);
 }
 #almanac27 .expanded .parentRow .medal {
@@ -890,14 +911,12 @@ body:has(dialog[open]) {
 }
 @keyframes revealItems {
   from {
-    opacity: 0.4;
+    opacity: 0;
     transform: translateY(-6px);
-    clip-path: inset(0 0 10% 0 round 14px);
   }
   to {
     opacity: 1;
     transform: none;
-    clip-path: inset(0 round 0);
   }
 }
 @media (hover: hover) {
@@ -1014,10 +1033,25 @@ body:has(dialog[open]) {
   outline-offset: -1px;
 }
 
-#almanac27 .controlbar .ctrls button:first-child { display:inline-flex; align-items:center; gap:6px; }
-#almanac27 .controlbar .demo button { min-height:36px; padding:0 5px; text-align:left; }
-#almanac27 .controlbar{ padding-top:env(safe-area-inset-top,0px);height:calc(46px + env(safe-area-inset-top,0px)); }
-#almanac27 .controlbar:has(+ .stage .night){background:#152e30;color:#e2ece6;border-color:#315053}
+#almanac27 .controlbar .ctrls button:first-child {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+#almanac27 .controlbar .demo button {
+  min-height: 36px;
+  padding: 0 5px;
+  text-align: left;
+}
+#almanac27 .controlbar {
+  padding-top: env(safe-area-inset-top, 0px);
+  height: calc(46px + env(safe-area-inset-top, 0px));
+}
+#almanac27 .controlbar:has(+ .stage .night) {
+  background: #152e30;
+  color: #e2ece6;
+  border-color: #315053;
+}
 
 /* The original app reserves an 84px rail beside #app on wide screens.
    The workspace brings its own rail, so that space must not stay empty. */

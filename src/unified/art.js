@@ -964,11 +964,18 @@ export const anchors = {
   quads: [80.5, 265.8],
   calves: [79, 365.5],
 };
-// The front view as a translucent body, for the dark theme: glass skin, a
-// hairline round each muscle, and the muscles in `hot` lit from within.
+// The front view as a translucent Fresnel-lit obsidian glass body for the
+// dark theme: dark glass interior, luminous cyan rim contours, and worked
+// muscles glowing softly from within.
 export function figure(hot = []) {
   return (
-    '<svg viewBox="23 1 154 440" aria-hidden="true"><defs><linearGradient id="bodyskin" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9fdcec" stop-opacity=".34"/><stop offset=".55" stop-color="#5fb4cf" stop-opacity=".2"/><stop offset="1" stop-color="#3d8fb0" stop-opacity=".05"/></linearGradient><radialGradient id="bodyhot" cx=".5" cy=".4" r=".7"><stop offset="0" stop-color="#eaffb0" stop-opacity=".95"/><stop offset="1" stop-color="#9fe0c0" stop-opacity=".45"/></radialGradient></defs><ellipse cx="100" cy="31" rx="18" ry="24" fill="url(#bodyskin)" stroke="#bfeaf5" stroke-opacity=".35" stroke-width=".8"/>' +
+    '<svg viewBox="23 1 154 440" aria-hidden="true"><defs>' +
+    '<linearGradient id="bodyskin" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#60def5" stop-opacity=".22"/><stop offset=".42" stop-color="#174458" stop-opacity=".36"/><stop offset=".85" stop-color="#0b2230" stop-opacity=".24"/><stop offset="1" stop-color="#07151f" stop-opacity=".06"/></linearGradient>' +
+    '<radialGradient id="bodyrim" cx=".5" cy=".24" r=".72"><stop offset="0" stop-color="#8cebff" stop-opacity=".22"/><stop offset=".6" stop-color="#2c7b96" stop-opacity=".1"/><stop offset="1" stop-color="#081a24" stop-opacity="0"/></radialGradient>' +
+    '<radialGradient id="bodyhot" cx=".48" cy=".38" r=".72"><stop offset="0" stop-color="#c8fff0" stop-opacity=".95"/><stop offset=".45" stop-color="#6ef2d6" stop-opacity=".72"/><stop offset="1" stop-color="#2ea8c4" stop-opacity=".26"/></radialGradient>' +
+    '<filter id="bodybloom" x="-45%" y="-45%" width="190%" height="190%" color-interpolation-filters="sRGB"><feGaussianBlur in="SourceGraphic" stdDeviation="4.5" result="b"/><feColorMatrix in="b" type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 .75 0" result="a"/><feMerge><feMergeNode in="a"/><feMergeNode in="SourceGraphic"/></feMerge></filter>' +
+    "</defs>" +
+    '<ellipse cx="100" cy="31" rx="18" ry="24" fill="url(#bodyskin)" stroke="#88e5fa" stroke-opacity=".42" stroke-width=".9"/>' +
     [1, -1]
       .map(
         (m) =>
@@ -978,18 +985,24 @@ export function figure(hot = []) {
           m +
           ' 1)"><path d="' +
           body.silhouette.join(" ") +
-          '" fill="url(#bodyskin)"/>' +
+          '" fill="url(#bodyskin)" stroke="#7ce2f8" stroke-opacity=".28" stroke-width=".85"/><path d="' +
+          body.silhouette.join(" ") +
+          '" fill="url(#bodyrim)"/>' +
           body.front.muscles
             .map(([k, parts]) =>
               parts
-                .map(([p]) =>
+                .map(([p, l]) =>
                   hot.includes(k)
                     ? '<path d="' +
                       p +
-                      '" fill="url(#bodyhot)" stroke="#f0ffc8" stroke-opacity=".8" stroke-width=".9"/>'
+                      '" fill="url(#bodyhot)" stroke="#d8fff6" stroke-opacity=".88" stroke-width="1" filter="url(#bodybloom)"/><path d="' +
+                      l.join(" ") +
+                      '" fill="none" stroke="#e4fff8" stroke-opacity=".26" stroke-width=".55"/>'
                     : '<path d="' +
                       p +
-                      '" fill="#8fd3e8" fill-opacity=".1" stroke="#c4ecf6" stroke-opacity=".34" stroke-width=".8"/>',
+                      '" fill="#5ecde6" fill-opacity=".075" stroke="#92e3f6" stroke-opacity=".26" stroke-width=".75"/><path d="' +
+                      l.join(" ") +
+                      '" fill="none" stroke="#8adff4" stroke-opacity=".11" stroke-width=".5"/>',
                 )
                 .join(""),
             )

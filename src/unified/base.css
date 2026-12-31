@@ -1,5 +1,5 @@
 #almanac27{color-scheme:light;font:15px/1.4 "Instrument Sans",Arial,sans-serif;text-align:left;color:#183d39;--ser:Georgia,"Times New Roman",serif}
-#almanac27 *{box-sizing:border-box}#almanac27 :is(h1,h2,h3,p,aside,nav,main,section,button,svg,em,span){margin:0;letter-spacing:normal;text-transform:none}#almanac27 button{background:none;color:inherit;font:inherit;line-height:1.2;border:0;padding:0;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-align:left;transition:filter .15s,background-color .15s;box-shadow:none}#almanac27 button:hover{filter:brightness(.92)}#almanac27 button:active{transform:translateY(1px)}#almanac27 svg{flex-shrink:0;vertical-align:middle}
+#almanac27 *{box-sizing:border-box}#almanac27 :is(h1,h2,h3,p,aside,nav,main,section,button,svg,em,span){margin:0;letter-spacing:normal;text-transform:none}#almanac27 button{background:none;color:inherit;font:inherit;line-height:1.2;border:0;padding:0;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-align:left;transition:filter .15s,background-color .15s;box-shadow:none}#almanac27 button:hover{filter:brightness(.92)}#almanac27 svg{flex-shrink:0;vertical-align:middle}
 #almanac27 .aview{container-type:inline-size;background:#e3e7e3}
 #almanac27 .controlbar,#almanac27 .ctrls,#almanac27 .demo{display:flex;align-items:center;gap:8px}
 #almanac27 .controlbar{justify-content:space-between;padding:10px 23px;background:#e5eae6;color:#36504c;font-size:13px;border-bottom:1px solid #193a3c19}#almanac27 .demo b{font:21px var(--ser);margin-right:8px}#almanac27 .ctrls button{padding:9px 12px;border-radius:9px;font-weight:550}#almanac27 .ctrls .picked{background:#fff;box-shadow:0 2px 4px #223d3510}
@@ -203,8 +203,8 @@
 #almanac27 nav{order:3;position:sticky;z-index:4;bottom:0;display:grid;grid-template-columns:repeat(5,1fr);background:var(--paper);border-top:1px solid var(--edge);padding:8px 6px max(10px,env(safe-area-inset-bottom));box-shadow:0 -5px 20px #113c3206}
 #almanac27 nav button{height:52px;flex-direction:column;font-size:11px;gap:4px;color:var(--sub);font-weight:530}
 #almanac27 nav button.on{color:var(--sea);font-weight:700}
-#almanac27 nav button:nth-child(3) svg{width:42px;height:42px;margin-top:-18px;background:var(--lime);color:#143632;padding:9px;border-radius:50%;box-shadow:0 0 0 4px var(--paper)}
-#almanac27 nav .on:not(:nth-child(3)) svg{box-shadow:0 0 0 6px var(--spot);background:var(--spot);border-radius:5px}
+#almanac27 nav button:nth-of-type(3) svg{width:42px;height:42px;margin-top:-18px;background:var(--lime);color:#143632;padding:9px;border-radius:50%;box-shadow:0 0 0 4px var(--paper)}
+#almanac27 nav .on:not(:nth-of-type(3)) svg{box-shadow:0 0 0 6px var(--spot);background:var(--spot);border-radius:5px}
 #almanac27 .switches{justify-content:flex-start;gap:21px;font-size:0;margin-bottom:17px}
 #almanac27 .switches span{display:none}
 #almanac27 .switches button{font-size:14px;min-height:44px}

@@ -12,8 +12,8 @@ import {
   changeCategory,
 } from "./groups.js";
 import { annualSpent, annualBudget, suggest, surplus } from "./domain.js";
-import { Emblem, GoalEmblem } from "./emblems.jsx";
-import { render, createContext } from "preact";
+import { Emblem, GoalEmblem, EmblemTheme } from "./emblems.jsx";
+import { render, createContext, Fragment } from "preact";
 import {
   useState as useS,
   useContext,
@@ -361,47 +361,90 @@ function savefile(name, x, type = "application/json") {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1500);
 }
-// Press feedback. A control gives as the finger lands and springs back on
-// release, so even the quickest tap is seen. It animates `scale` alone, which
-// leaves any transform a control is positioned with untouched and never
-// causes layout, and it is skipped for people who ask for less motion.
+// Press feedback. A control gives cleanly as the finger lands and springs back
+// on release without forcing synchronous layout, interfering with scroll drags,
+// scaling SVG map elements around their viewBox origin, or leaving buttons
+// stuck shrunken after rapid double-taps or focus loss.
 const held = new WeakMap();
+const SMALL_TAP =
+  ".circle, .inc, nav button, .dots button, .pixels button, .exacts button";
 function press(e) {
   let el = e.target.closest?.("button, summary, [role=button]");
   if (
     !el ||
+    el instanceof SVGElement ||
     el.disabled ||
     !el.animate ||
     (e.pointerType === "mouse" && e.button) ||
     matchMedia("(prefers-reduced-motion: reduce)").matches
   )
     return;
-  // Wide rows move a hair; small buttons and tabs visibly dip.
-  let low = el.offsetWidth > 220 ? 0.985 : el.offsetWidth > 120 ? 0.965 : 0.92,
-    down = el.animate(
-      { scale: [1, low] },
-      { duration: 90, easing: "ease-out", fill: "forwards" },
-    );
-  held.set(el, { down, low });
-  const release = () => {
+  // Cancel any prior press or release animation on this element first so rapid
+  // double-taps never leave an orphaned fill:"forwards" animation stuck.
+  const prev = held.get(el);
+  if (prev) {
+    prev.cleanup();
+    prev.down?.cancel();
+    prev.up?.cancel();
+  }
+  const low = el.matches(SMALL_TAP)
+    ? 0.93
+    : el.matches(".item, .parentRow, .story, .dial, .extile, .budgetrow")
+      ? 0.985
+      : 0.968;
+  const startX = e.clientX,
+    startY = e.clientY;
+  const down = el.animate(
+    { scale: [1, low] },
+    { duration: 95, easing: "cubic-bezier(0.2, 0, 0, 1)", fill: "forwards" },
+  );
+  let state;
+  const cleanup = () => {
     removeEventListener("pointerup", release);
-    removeEventListener("pointercancel", release);
-    let h = held.get(el);
-    if (!h || h.down !== down) return;
+    removeEventListener("pointercancel", abort);
+    removeEventListener("pointermove", moved);
+    removeEventListener("blur", abort);
+    removeEventListener("contextmenu", abort);
+  };
+  const abort = () => {
+    cleanup();
+    if (held.get(el) !== state) return;
     held.delete(el);
+    down.cancel();
+  };
+  const moved = (ev) => {
+    if (Math.hypot(ev.clientX - startX, ev.clientY - startY) > 9) abort();
+  };
+  const release = () => {
+    cleanup();
+    if (held.get(el) !== state) return;
     down.finished
       .catch(() => {})
       .then(() => {
+        if (held.get(el) !== state) return;
         down.cancel();
-        if (el.isConnected)
-          el.animate(
-            { scale: [low, 1 + (1 - low) * 0.45, 1] },
-            { duration: 380, easing: "cubic-bezier(.25,.8,.35,1)" },
-          );
+        if (!el.isConnected) {
+          held.delete(el);
+          return;
+        }
+        state.up = el.animate(
+          { scale: [low, 1 + (1 - low) * 0.35, 1] },
+          { duration: 320, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
+        );
+        state.up.finished
+          .catch(() => {})
+          .finally(() => {
+            if (held.get(el) === state) held.delete(el);
+          });
       });
   };
+  state = { down, up: null, cleanup };
+  held.set(el, state);
   addEventListener("pointerup", release);
-  addEventListener("pointercancel", release);
+  addEventListener("pointercancel", abort);
+  addEventListener("pointermove", moved, { passive: true });
+  addEventListener("blur", abort);
+  addEventListener("contextmenu", abort);
 }
 function Art({ kind = "day", night = false }) {
   let r = useRef();
@@ -518,11 +561,18 @@ function Row({ title, sub, end, icon: I, lead, click, cls = "" }) {
 }
 // One way to confirm anything that removes data: the button asks in place,
 // and only the second tap acts. No browser pop-ups, no instant deletions.
-function Sure({ label, ask, yes = "Remove", act, icon: I = Trash2 }) {
+function Sure({
+  label,
+  ask,
+  yes = "Remove",
+  act,
+  icon: I = Trash2,
+  disabled = false,
+}) {
   let [open, O] = useS(false);
   if (!open)
     return (
-      <B danger cls="wide" onClick={() => O(true)}>
+      <B danger cls="wide" disabled={disabled} onClick={() => O(true)}>
         <I size={16} />
         {label}
       </B>
@@ -531,9 +581,12 @@ function Sure({ label, ask, yes = "Remove", act, icon: I = Trash2 }) {
     <div class="sure" role="alertdialog" aria-label={ask}>
       <b>{ask}</b>
       <div class="pills">
-        <B onClick={() => O(false)}>Keep</B>
+        <B disabled={disabled} onClick={() => O(false)}>
+          Keep
+        </B>
         <B
           danger
+          disabled={disabled}
           onClick={() => {
             O(false);
             act();
@@ -547,36 +600,75 @@ function Sure({ label, ask, yes = "Remove", act, icon: I = Trash2 }) {
 }
 function Mark({ on }) {
   // Presentation only: a mark that turns on while on screen gets "pop", so
-  // it animates once. Marks that were already on when the page opened do not.
-  const settled = useRef(on);
-  if (!on) settled.current = false;
+  // it animates once and settles after committing.
+  const prev = useRef(on);
+  const pop = on && !prev.current;
+  useEffect(() => {
+    prev.current = on;
+  }, [on]);
   return (
-    <span
-      class={
-        "check " + (on ? "yes" : "") + (on && !settled.current ? " pop" : "")
-      }
-    >
+    <span class={"check " + (on ? "yes" : "") + (pop ? " pop" : "")}>
       {on ? <Check size={14} /> : null}
     </span>
   );
 }
 function Meter({ v, t = 100 }) {
+  const over = v > t,
+    pct = Math.max(0, Math.min(100, (100 * v) / (t || 1)));
   return (
-    <div class="meter">
+    <div
+      class={"meter" + (over ? " over" : "") + (pct <= 0 ? " unfilled" : "")}
+    >
       <div
+        class={over ? "over" : ""}
         style={{
-          width: Math.max(0, Math.min(100, (100 * v) / (t || 1))) + "%",
-          background: v > t ? "#c26b46" : "var(--sea)",
+          width: pct + "%",
+          background: over ? "#c26b46" : "var(--sea)",
         }}
       />
     </div>
   );
 }
+let svgSeq = 0;
+function useUid(prefix) {
+  const ref = useRef(null);
+  if (!ref.current) ref.current = prefix + ++svgSeq;
+  return ref.current;
+}
+function BloomDef({ id, tight = 1.3, wide = 4.6, alpha = 0.56 }) {
+  return (
+    <filter
+      id={id}
+      x="-45%"
+      y="-45%"
+      width="190%"
+      height="190%"
+      color-interpolation-filters="sRGB"
+    >
+      <feGaussianBlur in="SourceGraphic" stdDeviation={wide} result="wide" />
+      <feColorMatrix
+        in="wide"
+        type="matrix"
+        values={"1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 " + alpha + " 0"}
+        result="aura"
+      />
+      <feGaussianBlur in="SourceGraphic" stdDeviation={tight} result="core" />
+      <feMerge>
+        <feMergeNode in="aura" />
+        <feMergeNode in="core" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+  );
+}
 function Ring({ n, t }) {
+  const count = Math.max(1, t),
+    dash = Math.max(2, 119.38 / count - (count > 12 ? 3 : 7));
   return (
     <svg class="ring" viewBox="0 0 48 48" aria-hidden="true">
       {Array.from({ length: t }, (_, j) => (
         <circle
+          key={j}
           r="19"
           cx="24"
           cy="24"
@@ -584,8 +676,8 @@ function Ring({ n, t }) {
           stroke={j < n ? "currentColor" : "#6c847448"}
           stroke-width="4.5"
           stroke-linecap="round"
-          stroke-dasharray={119.38 / t - 7 + " 140"}
-          transform={"rotate(" + (-80 + (j * 360) / t) + " 24 24)"}
+          stroke-dasharray={dash + " 140"}
+          transform={"rotate(" + (-80 + (j * 360) / count) + " 24 24)"}
         />
       ))}
       <text
@@ -600,14 +692,29 @@ function Ring({ n, t }) {
     </svg>
   );
 }
-// A number field that rests on 0 is shown empty over a grey 0, so the first
-// digit typed is the number's first digit: a real "0" in the field took
-// 45000 typed in front of it as 450000. An untouched field still means 0, so
-// it is only required where 0 is not an answer.
-const zeroField = (v, required, min = 0) =>
-  v !== "" && v != null && +v === 0
-    ? { value: "", placeholder: "0", required: !!required && +min > 0 }
-    : { value: v ?? "", required: !!required };
+// A number field that rests on an initial numeric 0 is shown empty over a
+// grey 0, so the first digit typed is the number's first digit (45000 never
+// becomes 450000). Typed string inputs ("0", "0.", "0.25") are preserved as-is
+// so decimals < 1 work cleanly, and clearing a min="0" field stays submittable.
+const zeroField = (v, required, min, placeholder) => {
+  const allowZero = min !== undefined && +min <= 0;
+  if (typeof v === "number" && v === 0)
+    return {
+      value: "",
+      placeholder: placeholder ?? "0",
+      required: !!required && !allowZero,
+    };
+  const s = v ?? "";
+  return {
+    value: s,
+    ...(placeholder !== undefined
+      ? { placeholder }
+      : allowZero && s === ""
+        ? { placeholder: "0" }
+        : {}),
+    required: !!required && (!allowZero || s !== ""),
+  };
+};
 function Field({ label, v, set, type = "text", ...p }) {
   return (
     <label>
@@ -617,7 +724,7 @@ function Field({ label, v, set, type = "text", ...p }) {
         onInput={(e) => set(e.target.value)}
         {...p}
         {...(type === "number"
-          ? zeroField(v, p.required, p.min)
+          ? zeroField(v, p.required, p.min, p.placeholder)
           : { value: v ?? "" })}
       />
     </label>
@@ -630,6 +737,7 @@ function Chips({ v, set, opts, cls = "" }) {
         let [k, t] = Array.isArray(x) ? x : [x, x];
         return (
           <Btn
+            key={String(k)}
             aria-pressed={v === k}
             cls={v === k ? "solid" : ""}
             onClick={() => set(k)}
@@ -647,6 +755,7 @@ function Form({ submit, label = "Save", children, disabled = false }) {
     <form
       onSubmit={async (e) => {
         e.preventDefault();
+        set("");
         try {
           await submit();
         } catch (e) {
@@ -666,58 +775,107 @@ function Form({ submit, label = "Save", children, disabled = false }) {
     </form>
   );
 }
-function Dialog({ dialog, msg }) {
+function Dialog({ dialog, msg, closing, onClosed }) {
   let { close: shutIt, early, inner } = use(),
-    ref = useRef();
+    ref = useRef(),
+    settled = useRef(false),
+    leaving = useRef(false);
+  // Read by the closing timer below: a sheet opened while this one was on its
+  // way out takes its place, and must not be closed by that timer.
+  leaving.current = !!closing;
   // Closing leaves a view opened inside the sheet before it leaves the
-  // sheet: X on an exercise's demo goes back to the exercise.
+  // sheet: X or Esc on an exercise's demo goes back to the exercise.
   const close = (e) => {
-    if (inner.current) {
-      e?.preventDefault?.();
-      inner.current();
-    } else shutIt();
+    e?.preventDefault?.();
+    if (inner.current) inner.current();
+    else shutIt();
   };
   useEffect(() => {
     let r = ref.current;
-    r.showModal();
-    // Opening a sheet would otherwise put a focus ring on its Close button.
-    r.focus({ preventScroll: true });
+    if (!r) return;
+    if (!r.open) r.showModal();
+    // Respect explicit [autofocus] inputs inside forms; otherwise focus the
+    // dialog itself so the Close circle doesn't get a focus ring on open.
+    if (!r.querySelector("[autofocus]")) r.focus({ preventScroll: true });
     return () => {
       inner.current = null;
-      r.close();
+      if (r.open) r.close();
     };
   }, []);
+  // Smooth exit animation (with reliable fallback for Safari/Firefox and
+  // reduced-motion users) before unmounting the dialog.
+  useEffect(() => {
+    if (!closing) {
+      settled.current = false;
+      return;
+    }
+    let r = ref.current;
+    if (!r) return void onClosed?.();
+    // A sheet opened again before this one has finished leaving must not be
+    // closed by the leaving one's timer.
+    let done = false,
+      called = false;
+    const finish = () => {
+      if (called || done || settled.current || !leaving.current) return;
+      done = true;
+      settled.current = true;
+      if (r.open) r.close();
+      onClosed?.();
+    };
+    const off = () => (called = true);
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches)
+      return void finish();
+    const anims = r.getAnimations?.() || [];
+    if (!anims.length) {
+      const t = setTimeout(finish, 230);
+      return () => {
+        off();
+        clearTimeout(t);
+      };
+    }
+    Promise.race([
+      Promise.allSettled(anims.map((a) => a.finished)),
+      new Promise((res) => setTimeout(res, 280)),
+    ]).then(finish);
+    return off;
+  }, [closing]);
   let C = dialog.C;
   return (
     <dialog
       class="sheet"
       ref={ref}
       tabIndex={-1}
+      data-closing={closing ? "" : undefined}
       onCancel={close}
+      onClose={() => {
+        if (!closing && !settled.current) onClosed?.();
+      }}
       aria-label={dialog.title}
     >
-      {dialog.back ? (
-        <div class="spread nested">
-          <Circle
-            icon={ChevronLeft}
-            title={"Back to " + dialog.back.title}
-            onClick={close}
-          />
-          <h2>{dialog.title}</h2>
-        </div>
-      ) : (
-        <div class="spread">
-          <h2>{dialog.title}</h2>
-          <Circle icon={X} title="Close" onClick={close} />
-        </div>
-      )}
-      {early && datedSheets.has(C) && (
-        <p class="runin">
-          The {YEAR} budget starts on January 1, so this is recorded on Jan 1
-          and counts toward January.
-        </p>
-      )}
-      <C {...dialog.args} />
+      <div class={"sheetstage " + (dialog.dir || "")} key={dialog.uid}>
+        {dialog.back ? (
+          <div class="spread nested sheethead">
+            <Circle
+              icon={ChevronLeft}
+              title={"Back to " + dialog.back.title}
+              onClick={close}
+            />
+            <h2>{dialog.title}</h2>
+          </div>
+        ) : (
+          <div class="spread sheethead">
+            <h2>{dialog.title}</h2>
+            <Circle icon={X} title="Close" onClick={close} />
+          </div>
+        )}
+        {early && datedSheets.has(C) && (
+          <p class="runin">
+            The {YEAR} budget starts on January 1, so this is recorded on Jan 1
+            and counts toward January.
+          </p>
+        )}
+        <C {...dialog.args} />
+      </div>
       {msg && (
         <div class="formmsg" role="status">
           {msg}
@@ -784,8 +942,13 @@ function App({ first }) {
     [date, dateTo] = useS(selectedDay),
     [tab, T] = useS("Today"),
     [sub, U] = useS(""),
+    [navDir, setNavDir] = useS(""),
     [dlg, show] = useS(null),
+    [closingDlg, setClosingDlg] = useS(false),
     [msg, M] = useS(""),
+    [sysDark, setSysDark] = useS(
+      () => matchMedia("(prefers-color-scheme: dark)").matches,
+    ),
     [keepMoney, K] = useS(() => {
       try {
         return localStorage.getItem(KEEP_MONEY) === "1";
@@ -803,6 +966,12 @@ function App({ first }) {
     inner = useRef(null),
     queue = useRef(Promise.resolve()),
     posting = useRef(false);
+  useEffect(() => {
+    const mq = matchMedia("(prefers-color-scheme: dark)");
+    const onChange = (e) => setSysDark(e.matches);
+    mq.addEventListener?.("change", onChange);
+    return () => mq.removeEventListener?.("change", onChange);
+  }, []);
   useEffect(
     () =>
       workspace.listen(setStatus, (remote, own) => {
@@ -816,6 +985,7 @@ function App({ first }) {
         // This device's own housekeeping (a finished year put away or
         // brought back on) changes nothing the person can see being edited.
         if (own) return;
+        setClosingDlg(false);
         show(null);
         tell("Updated from another device");
       }),
@@ -823,16 +993,34 @@ function App({ first }) {
   );
   const open = (title, C, args = {}) => {
       M("");
-      show((cur) => ({
-        title,
-        C,
-        args,
-        uid: id(),
-        back: cur && hubSheets.has(cur.C) ? cur : null,
-      }));
+      setClosingDlg(false);
+      show((cur) => {
+        const nested = cur && !closingDlg && hubSheets.has(cur.C);
+        return {
+          title,
+          C,
+          args,
+          uid: id(),
+          dir: nested ? "push" : "",
+          back: nested ? cur : null,
+        };
+      });
     },
-    close = () => show((cur) => cur?.back ?? null),
-    shut = () => show(null),
+    close = () => {
+      if (dlg?.back) {
+        M("");
+        show((cur) => (cur?.back ? { ...cur.back, dir: "pop" } : null));
+      } else if (dlg) {
+        setClosingDlg(true);
+      }
+    },
+    shut = () => {
+      if (dlg) setClosingDlg(true);
+    },
+    finishClose = () => {
+      setClosingDlg(false);
+      show(null);
+    },
     tell = (m) => {
       M(m);
       clearTimeout(timer.current);
@@ -849,18 +1037,52 @@ function App({ first }) {
     K(v);
     R(v);
   };
+  // Moving to another page, section or day: the new one is shown at once and
+  // slides in from the side it lies on. The change itself never waits for an
+  // animation, so a tap answers on the next frame.
+  const runNav = (dir, fn) => {
+    setNavDir(dir || "fade");
+    fn();
+  };
   const go = (n, b) => {
-    shut();
-    if (n !== "Money" && !keeping.current) R(false);
-    T(n);
-    U(b || sections[n]?.[0] || "");
-    window.scrollTo(0, 0);
+    const nextSub = b || sections[n]?.[0] || "";
+    if (n === tab && nextSub === sub) {
+      if (dlg) shut();
+      window.scrollTo(0, 0);
+      return;
+    }
+    let dir = "fade";
+    if (n !== tab) {
+      const from = titles.indexOf(tab),
+        to = titles.indexOf(n);
+      dir = to > from ? "forward" : "backward";
+    } else if (sections[n]) {
+      const from = sections[n].indexOf(sub),
+        to = sections[n].indexOf(nextSub);
+      dir = to > from ? "forward" : "backward";
+    }
+    if (dlg) {
+      setClosingDlg(false);
+      show(null);
+    }
+    runNav(dir, () => {
+      if (n !== "Money" && !keeping.current) R(false);
+      T(n);
+      U(nextSub);
+      window.scrollTo({ top: 0, behavior: "instant" });
+    });
   };
   const jump = (v) => {
     if (inRange(v)) {
-      dateTo(v);
-      shut();
-      window.scrollTo(0, 0);
+      const dir = v > date ? "forward" : v < date ? "backward" : "fade";
+      if (dlg) {
+        setClosingDlg(false);
+        show(null);
+      }
+      runNav(dir, () => {
+        dateTo(v);
+        window.scrollTo({ top: 0, behavior: "instant" });
+      });
     } else
       tell(
         "Choose a day from " +
@@ -969,10 +1191,27 @@ function App({ first }) {
     edit((x) => {
       (x.checks[d] ??= {})[k] = value(x, d, k) ? 0 : 1;
     });
-  let dark =
-    s.prefs.theme === "Dark" ||
-    (s.prefs.theme === "Auto" &&
-      matchMedia("(prefers-color-scheme:dark)").matches);
+  let dark = s.prefs.theme === "Dark" || (s.prefs.theme === "Auto" && sysDark);
+  // The dark theme colours the page behind the app and the phone's status
+  // bar to match its ground. The light theme is left exactly as it was.
+  useEffect(() => {
+    if (!dark) return;
+    const root = document.documentElement,
+      meta = document.querySelector('meta[name="theme-color"]'),
+      was = [
+        root.style.colorScheme,
+        document.body.style.background,
+        meta?.getAttribute("content"),
+      ];
+    root.style.colorScheme = "dark";
+    document.body.style.background = "#03070a";
+    meta?.setAttribute("content", "#03070a");
+    return () => {
+      root.style.colorScheme = was[0];
+      document.body.style.background = was[1];
+      if (meta && was[2] != null) meta.setAttribute("content", was[2]);
+    };
+  }, [dark]);
   const env = {
     s,
     dark,
@@ -1032,184 +1271,214 @@ function App({ first }) {
     Page = { Today, Train, Money, Goals, Life }[tab],
     settings = () => open("Preferences", SettingsView);
   return (
-    <ctx.Provider value={env}>
-      <div
-        class="aview"
-        data-page={tab}
-        data-theme={dark ? "night" : "day"}
-        onPointerDown={press}
-      >
-        <div class="controlbar">
-          <div class="demo">
-            <b>Tessera</b>
-            <Btn title="Sync status" onClick={settings}>
-              {status}
-            </Btn>
+    <EmblemTheme.Provider value={dark}>
+      <ctx.Provider value={env}>
+        <div
+          class="aview"
+          data-page={tab}
+          data-theme={dark ? "night" : "day"}
+          onPointerDown={press}
+        >
+          <div class="controlbar">
+            <div class="demo">
+              <b>Tessera</b>
+              <Btn title="Sync status" onClick={settings}>
+                {status}
+              </Btn>
+            </div>
+            <div class="ctrls">
+              <Btn
+                title="Choose day"
+                onClick={() => open("Choose day", ChooseDay)}
+              >
+                <Calendar size={15} />
+                {stamp(date, {
+                  day: "numeric",
+                  month: "short",
+                  year: "numeric",
+                })}
+              </Btn>
+            </div>
           </div>
-          <div class="ctrls">
-            <Btn
-              title="Choose day"
-              onClick={() => open("Choose day", ChooseDay)}
-            >
-              <Calendar size={15} />
-              {stamp(date, { day: "numeric", month: "short", year: "numeric" })}
-            </Btn>
-          </div>
-        </div>
-        <div class="stage">
-          <div class="device">
-            <div class={"product " + (dark ? "night" : "")}>
-              <aside>
-                {brand}
-                <div class="snav">
-                  {["Today", "Train", "Money", "Goals", "Life"].map(nav)}
-                </div>
-                <div class="foot">
-                  <Btn onClick={settings}>
-                    <Settings size={20} />
-                    Settings
-                  </Btn>
-                  <div class="person">
-                    <span>{bundle.initials}</span>
-                    <div>
-                      {bundle.name}
-                      <small>Tessera {YEAR}</small>
-                      {workspace.account && (
-                        <small class="account" title={workspace.account}>
-                          {workspace.account}
-                        </small>
-                      )}
+          <div class="stage">
+            <div class="device">
+              <div class={"product " + (dark ? "night" : "")}>
+                <aside>
+                  {brand}
+                  <div class="snav">
+                    {["Today", "Train", "Money", "Goals", "Life"].map(nav)}
+                  </div>
+                  <div class="foot">
+                    <Btn onClick={settings}>
+                      <Settings size={20} />
+                      Settings
+                    </Btn>
+                    <div class="person">
+                      <span>{bundle.initials}</span>
+                      <div>
+                        {bundle.name}
+                        <small>Tessera {YEAR}</small>
+                        {workspace.account && (
+                          <small class="account" title={workspace.account}>
+                            {workspace.account}
+                          </small>
+                        )}
+                      </div>
                     </div>
                   </div>
-                </div>
-              </aside>
-              <main key={tab + sub + date}>
-                <div class="pagehead spread">
-                  <div>
-                    {tab === "Today" ? (
-                      <>
-                        {brand}
-                        <div class="morndate">
-                          <CalendarDays size={18} />
-                          {stamp(date, {
-                            weekday: "long",
-                            month: "long",
-                            day: "numeric",
-                            year: "numeric",
-                          })}
-                        </div>
-                      </>
-                    ) : (
-                      <h1>{tab}</h1>
-                    )}
-                  </div>
-                  <div class="hacts">
-                    {tab === "Money" && (
+                </aside>
+                <main>
+                  <div class="pagehead spread">
+                    <div>
+                      {tab === "Today" ? (
+                        <>
+                          {brand}
+                          <div class="morndate">
+                            <CalendarDays size={18} />
+                            {stamp(date, {
+                              weekday: "long",
+                              month: "long",
+                              day: "numeric",
+                              year: "numeric",
+                            })}
+                          </div>
+                        </>
+                      ) : (
+                        <h1>{tab}</h1>
+                      )}
+                    </div>
+                    <div class="hacts">
+                      {tab === "Money" && (
+                        <Circle
+                          icon={showMoney ? Eye : EyeOff}
+                          title={showMoney ? "Hide balances" : "Show balances"}
+                          onClick={env.reveal}
+                        />
+                      )}
+                      {!viewing && (
+                        <Circle
+                          title="Quick add"
+                          onClick={() => open("Quick add", Quick)}
+                        />
+                      )}
                       <Circle
-                        icon={showMoney ? Eye : EyeOff}
-                        title={showMoney ? "Hide balances" : "Show balances"}
-                        onClick={env.reveal}
+                        title="Preferences"
+                        icon={Settings}
+                        onClick={settings}
                       />
-                    )}
-                    {!viewing && (
-                      <Circle
-                        title="Quick add"
-                        onClick={() => open("Quick add", Quick)}
-                      />
-                    )}
-                    <Circle
-                      title="Preferences"
-                      icon={Settings}
-                      onClick={settings}
-                    />
+                    </div>
                   </div>
-                </div>
-                {tab !== "Today" && (
-                  <div class="switches">
-                    {sections[tab].map((n) => (
-                      <Btn
-                        cls={sub === n ? "chosen" : ""}
-                        onClick={() => go(tab, n)}
-                      >
-                        {subName(n)}
-                      </Btn>
-                    ))}
-                  </div>
-                )}
-                {env.over && (
-                  <div class="daybanner yearbanner" role="status">
-                    <span>
-                      <Sunrise size={17} />
-                      {yearOf(live)} has ended
-                    </span>
-                    <B
-                      onClick={() =>
-                        open("Start " + (yearOf(live) + 1), Handover)
-                      }
+                  {tab !== "Today" && (
+                    <div
+                      class="switches"
+                      // One switcher per page: the highlight glides between
+                      // a page's own sections, and does not sweep across
+                      // (and past the edge of) the screen on a page change.
+                      key={tab}
+                      style={{
+                        "--n": sections[tab].length,
+                        "--i": Math.max(0, sections[tab].indexOf(sub)),
+                      }}
                     >
-                      Start {yearOf(live) + 1}
-                    </B>
-                  </div>
-                )}
-                {viewing && (
-                  <div class="daybanner yearbanner" role="status">
-                    <span>
-                      <History size={17} />
-                      {viewing} · finished year, read only
-                    </span>
-                    <B onClick={() => lookAt(null)}>Back to {yearOf(live)}</B>
-                  </div>
-                )}
-                {date !== realday() && inRange(realday()) && (
-                  <div class="daybanner" role="status">
-                    <span>
-                      <CalendarDays size={17} />
-                      Viewing{" "}
-                      {stamp(date, {
-                        weekday: "short",
-                        month: "short",
-                        day: "numeric",
-                      })}
-                      {date < realday() ? " · a past day" : " · a day ahead"}
-                    </span>
-                    <B onClick={() => jump(realday())}>Back to today</B>
-                  </div>
-                )}
-                {s.active && tab !== "Train" && (
-                  <Big
-                    onClick={() => {
-                      go("Train");
-                      open("Workout", Session);
-                    }}
+                      {sections[tab].map((n) => (
+                        <Btn
+                          key={n}
+                          cls={sub === n ? "chosen" : ""}
+                          onClick={() => go(tab, n)}
+                        >
+                          {subName(n)}
+                        </Btn>
+                      ))}
+                    </div>
+                  )}
+                  {env.over && (
+                    <div class="daybanner yearbanner" role="status">
+                      <span>
+                        <Sunrise size={17} />
+                        {yearOf(live)} has ended
+                      </span>
+                      <B
+                        onClick={() =>
+                          open("Start " + (yearOf(live) + 1), Handover)
+                        }
+                      >
+                        Start {yearOf(live) + 1}
+                      </B>
+                    </div>
+                  )}
+                  {viewing && (
+                    <div class="daybanner yearbanner" role="status">
+                      <span>
+                        <History size={17} />
+                        {viewing} · finished year, read only
+                      </span>
+                      <B onClick={() => lookAt(null)}>Back to {yearOf(live)}</B>
+                    </div>
+                  )}
+                  {date !== realday() && inRange(realday()) && (
+                    <div class="daybanner" role="status">
+                      <span>
+                        <CalendarDays size={17} />
+                        Viewing{" "}
+                        {stamp(date, {
+                          weekday: "short",
+                          month: "short",
+                          day: "numeric",
+                        })}
+                        {date < realday() ? " · a past day" : " · a day ahead"}
+                      </span>
+                      <B onClick={() => jump(realday())}>Back to today</B>
+                    </div>
+                  )}
+                  {s.active && tab !== "Train" && (
+                    <Big
+                      onClick={() => {
+                        go("Train");
+                        open("Workout", Session);
+                      }}
+                    >
+                      Resume · {s.active.title}
+                    </Big>
+                  )}
+                  {s.timer && <FocusBar />}
+                  <div
+                    class={"pageview " + (navDir || "fade")}
+                    key={tab + ":" + sub + ":" + date}
                   >
-                    Resume · {s.active.title}
-                  </Big>
-                )}
-                {s.timer && <FocusBar />}
-                {tab === "Money" ? (
-                  <ctx.Provider value={budget}>
-                    <Page />
+                    {tab === "Money" ? (
+                      <ctx.Provider value={budget}>
+                        <Page />
+                      </ctx.Provider>
+                    ) : (
+                      <Page />
+                    )}
+                  </div>
+                </main>
+                <nav style={{ "--i": Math.max(0, titles.indexOf(tab)) }}>
+                  <i class="dockglow" aria-hidden="true" />
+                  {titles.map(nav)}
+                </nav>
+                {dlg && (
+                  <ctx.Provider value={ledgerSheets.has(dlg.C) ? budget : env}>
+                    <Dialog
+                      dialog={dlg}
+                      msg={msg}
+                      closing={closingDlg}
+                      onClosed={finishClose}
+                    />
                   </ctx.Provider>
-                ) : (
-                  <Page />
                 )}
-              </main>
-              <nav>{titles.map(nav)}</nav>
-              {dlg && (
-                <ctx.Provider value={ledgerSheets.has(dlg.C) ? budget : env}>
-                  <Dialog key={dlg.uid} dialog={dlg} msg={msg} />
-                </ctx.Provider>
-              )}
-              {msg && !dlg && (
-                <div class="notice" role="status">
-                  {msg}
-                </div>
-              )}
+                {msg && !dlg && (
+                  <div class="notice" role="status">
+                    {msg}
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         </div>
-      </div>
-    </ctx.Provider>
+      </ctx.Provider>
+    </EmblemTheme.Provider>
   );
 }
 function ChooseDay() {
@@ -1763,7 +2032,7 @@ function CategorySettings() {
             ["fixed", "cap", "expense_only"].includes(c.ruleType),
         )
         .map((c) => (
-          <>
+          <Fragment key={c.id}>
             <Row
               cls={sel === c.id ? "chosen" : ""}
               title={c.name}
@@ -1812,7 +2081,9 @@ function CategorySettings() {
                       }
                     >
                       {groups.map((g) => (
-                        <option value={g.id}>{g.title}</option>
+                        <option key={g.id} value={g.id}>
+                          {g.title}
+                        </option>
                       ))}
                     </select>
                   </label>
@@ -1851,7 +2122,7 @@ function CategorySettings() {
                 </div>
               </div>
             )}
-          </>
+          </Fragment>
         ))}
     </>
   );
@@ -1920,7 +2191,13 @@ function Income({ per }) {
     est = nextYear ? 0 : suggest(s, at, cat, +a);
   let t = earnType(cat) ? Math.round(a * 0.1) : 0,
     w = cat === "Salary",
-    n = save == null ? est : +save;
+    n = save == null ? est : +save,
+    hasSalaryForM =
+      w &&
+      s.rows.some(
+        (r) =>
+          r.type === "income" && r.cat === "Salary" && budgetMonth(r) === forM,
+      );
   return (
     <Form
       label="Confirm receipt & allocation"
@@ -2017,9 +2294,10 @@ function Income({ per }) {
         your bank transfer happens.
       </small>
       <Row title="Left after allocation" end={nt(a - n - t)} />
-      {w && m.salary > 0 && (
+      {hasSalaryForM && (
         <p>
-          A salary is already recorded this month. Confirm only a new deposit.
+          A salary is already recorded for {monthName(forM)}. Confirm only a new
+          deposit.
         </p>
       )}
       <Field label="Note" v={note} set={Y} />
@@ -2131,12 +2409,14 @@ function Move({ mode = "Transfer", parent }) {
 function itemTitle(c) {
   return c.id === "dining" ? "Dining with friends" : c.name;
 }
-function detail(s, m, c) {
+function detail(s, m, c, hide = false) {
+  const showN = (v) => (hide ? "••••" : N(v)),
+    showNt = (v) => (hide ? "NT$••••" : nt(v));
   if (c.id in events || c.id in annual)
     return (
-      N(annualSpent(s, c.id, m.p)) +
+      showN(annualSpent(s, c.id, m.p)) +
       " / " +
-      N(annualBudget(s, c.id)) +
+      showN(annualBudget(s, c.id)) +
       " this year"
     );
   if (c.id in shares) {
@@ -2144,17 +2424,17 @@ function detail(s, m, c) {
     return pool
       ? pool.name +
           " · " +
-          nt(Math.abs(pool.remaining)) +
+          showNt(Math.abs(pool.remaining)) +
           (pool.remaining < 0 ? " over" : " left")
       : "Shared budget";
   }
   if (c.id in utility && !c.budgetAmount)
-    return c.actual ? nt(c.actual) + " paid" : "No bill planned";
+    return c.actual ? showNt(c.actual) + " paid" : "No bill planned";
   if (c.ruleType === "percentage") return "10% of earned income";
   if (c.ruleType === "buffer") return "Held until month close";
   if (c.ruleType === "expense_only") return "As needed";
   return c.budgetAmount
-    ? nt(Math.abs(c.remaining)) + (c.remaining < 0 ? " over" : " left")
+    ? showNt(Math.abs(c.remaining)) + (c.remaining < 0 ? " over" : " left")
     : "No limit set";
 }
 function Picker({ m, items, chosen, set, label = "Category" }) {
@@ -2325,8 +2605,10 @@ function Budget({ plan = false }) {
         if (!lines.length) return null;
         const visible = active === g.id,
           sumup = groupSummary(s, m, lines),
-          count = lines.length + (lines.length === 1 ? " item" : " items");
-        const money = (n) => (g.id === "faith" && !showMoney ? "••••" : N(n));
+          count = lines.length + (lines.length === 1 ? " item" : " items"),
+          hide = g.id === "faith" && !showMoney;
+        const money = (n) => (hide ? "••••" : N(n)),
+          moneyNt = (n) => (hide ? "NT$••••" : nt(n));
         if (plan) {
           const can = !locked && editable(lines),
             Tap = can ? Btn : "div",
@@ -2408,8 +2690,8 @@ function Budget({ plan = false }) {
               <span class={"ledgerNumbers " + (sumup.over > 0 ? "over" : "")}>
                 <b>{money(sumup.paid)}</b> / {money(sumup.limit)}
               </span>
-              <ChevronRight size={16} />
-              {dark && (g.id !== "faith" || showMoney) && sumup.limit > 0 && (
+              <ChevronRight class="chev" size={16} />
+              {dark && !hide && sumup.limit > 0 && (
                 <i
                   class={"rowmeter" + (sumup.over > 0 ? " over" : "")}
                   style={{
@@ -2443,13 +2725,13 @@ function Budget({ plan = false }) {
                   const amt = key
                     ? pool
                       ? ""
-                      : "of " + nt(target?.budgetAmount || 0)
+                      : "of " + moneyNt(target?.budgetAmount || 0)
                     : yearly(c)
                       ? v
-                        ? nt(v)
+                        ? moneyNt(v)
                         : ""
                       : c.ruleType === "expense_only"
-                        ? nt(v)
+                        ? moneyNt(v)
                         : money(v) + " / " + money(c.budgetAmount);
                   const over =
                     lineOver(s, m, c) > 0 || (key && target?.remaining < 0);
@@ -2473,7 +2755,7 @@ function Budget({ plan = false }) {
                       <span>
                         <b>{itemTitle(c)}</b>
                         <small>
-                          {pool ? "From " + pool.name : detail(s, m, c)}
+                          {pool ? "From " + pool.name : detail(s, m, c, hide)}
                         </small>
                       </span>
                       <span>{amt}</span>
@@ -2488,18 +2770,20 @@ function Budget({ plan = false }) {
                     c.actual > 0 &&
                     c.remaining > 0;
                   return under ? (
-                    <>
+                    <Fragment key={c.id}>
                       {row}
                       <div class="groupFoot settle">
                         <small>
-                          {nt(c.remaining)} of this bill is still planned.
+                          {moneyNt(c.remaining)} of this bill is still planned.
                         </small>
                         <B
                           onClick={() =>
                             edit(
                               (x) =>
                                 void ((x.budgets[m.p] ??= {})[c.id] = c.actual),
-                              itemTitle(c) + " settled at " + nt(c.actual),
+                              hide
+                                ? itemTitle(c) + " settled"
+                                : itemTitle(c) + " settled at " + nt(c.actual),
                             )
                           }
                         >
@@ -2507,7 +2791,7 @@ function Budget({ plan = false }) {
                           Paid in full
                         </B>
                       </div>
-                    </>
+                    </Fragment>
                   ) : (
                     row
                   );
@@ -2621,7 +2905,7 @@ function BudgetEditor({ group }) {
             type="number"
             required
             min="0"
-            {...zeroField(v[c.id], true)}
+            {...zeroField(v[c.id], true, 0)}
             onInput={(e) => V({ ...v, [c.id]: e.target.value })}
           />
         </label>
@@ -2660,7 +2944,7 @@ function Rules() {
           <input
             type="number"
             min={0}
-            {...zeroField(bs[k] ?? 0)}
+            {...zeroField(bs[k] ?? 0, false, 0)}
             onInput={(e) => Bs({ ...bs, [k]: +e.target.value })}
           />
         </label>
@@ -2698,7 +2982,7 @@ function Opening() {
         min="0"
         step="1"
         disabled={locked}
-        {...zeroField(value, true)}
+        {...zeroField(value, true, 0)}
         onInput={(e) => set(e.target.value)}
       />
     </label>
@@ -2750,10 +3034,10 @@ function Opening() {
         them. Nothing here is counted as {YEAR} income.
       </small>
       {locked && (
-        <p role="alert" class="warning">
+        <small role="alert" class="hint">
           Starting balances are locked once a month is closed. Reopen the closed
           months to change them.
-        </p>
+        </small>
       )}
     </Form>
   );
@@ -4162,8 +4446,7 @@ function BodyCard() {
                   step="any"
                   inputMode="decimal"
                   aria-label={name + " in " + unit}
-                  placeholder="–"
-                  {...zeroField(v[k])}
+                  {...zeroField(v[k], false, undefined, "–")}
                   onInput={(e) => V({ ...v, [k]: e.currentTarget.value })}
                 />
                 <small>
@@ -4182,7 +4465,11 @@ function BodyCard() {
             );
           })}
         </div>
-        {msg && <p class="formmsg">{msg}</p>}
+        {msg && (
+          <p class="err" role="alert">
+            {msg}
+          </p>
+        )}
         <Btn submit cls="solid" disabled={!changed}>
           {mine ? (changed ? "Update check-in" : "Saved") : "Save check-in"}
         </Btn>
@@ -4203,6 +4490,7 @@ function BodyCard() {
           {trend.length > 1 ? (
             <>
               <Trend
+                key={metric}
                 label={mname + " over time"}
                 scale={trendScale(trend.map((p) => p.v))}
                 points={trend.map((p) => ({
@@ -4407,7 +4695,7 @@ function Demo({ id }) {
   );
 }
 function Exercise({ item }) {
-  const { s, edit } = use(),
+  const { s, edit, inner } = use(),
     live = s.ex.find((i) => i.id === item.id) || item,
     demo = demoFor(live),
     [pick, K] = useS(false),
@@ -4420,6 +4708,13 @@ function Exercise({ item }) {
       0,
       ...logs.map((l) => (l.reps <= 20 ? l.weight * (1 + l.reps / 30) : 0)),
     );
+  inner.current = pick
+    ? () => {
+        K(false);
+        Q("");
+      }
+    : null;
+  useEffect(() => () => (inner.current = null), []);
   const choose = (v) => {
     edit((x) => {
       let a = x.ex.find((i) => i.id === item.id);
@@ -4432,7 +4727,14 @@ function Exercise({ item }) {
   if (pick)
     return (
       <>
-        <B onClick={() => K(false)}>Back to {live.name}</B>
+        <B
+          onClick={() => {
+            K(false);
+            Q("");
+          }}
+        >
+          Back to {live.name}
+        </B>
         <small>Body shown in every demo</small>
         <Chips
           v={s.prefs.demoBody === "female" ? "female" : "male"}
@@ -4462,6 +4764,7 @@ function Exercise({ item }) {
           d[1].toLowerCase().includes(q.trim().toLowerCase()),
         ).map((d) => (
           <Row
+            key={d[0]}
             title={d[1]}
             click={() => choose(d[0])}
             end={<Mark on={live.demo === d[0]} />}
@@ -4517,7 +4820,7 @@ function Exercise({ item }) {
 // off it and reordered; nothing is saved until "Save program". A workout
 // already started keeps the exercises it began with.
 function PlanEdit({ k }) {
-  let { s, commit } = use(),
+  let { s, commit, inner } = use(),
     at = k ?? s.program,
     [p, P] = useS(clone(s.programs[at])),
     [copy, K] = useS(false),
@@ -4544,12 +4847,14 @@ function PlanEdit({ k }) {
       A(-1);
       Q("");
     };
+  inner.current = adding > -1 ? () => back() : null;
+  useEffect(() => () => (inner.current = null), []);
   if (adding > -1) {
     let d = p.days[adding],
       found = s.ex.filter(
         (z) =>
           !d.items.some((i) => i.exerciseId === z.id) &&
-          [z.name, z.primaryMuscle, z.equipment]
+          [z.name, z.primaryMuscle, muscleName(z.primaryMuscle), z.equipment]
             .join(" ")
             .toLowerCase()
             .includes(q.toLowerCase()),
@@ -4565,6 +4870,7 @@ function PlanEdit({ k }) {
         <B onClick={() => back()}>Back to program</B>
         {found.map((z) => (
           <Row
+            key={z.id}
             title={z.name}
             sub={muscleName(z.primaryMuscle) + " · " + z.equipment}
             click={() => {
@@ -4626,7 +4932,7 @@ function PlanEdit({ k }) {
         click={() => K(!copy)}
       />
       {p.days.map((d, n) => (
-        <div class="planday" data-at={"day" + n}>
+        <div class="planday" key={d.weekday} data-at={"day" + n}>
           <h4>
             {days[d.weekday]} · {d.name}
           </h4>
@@ -4747,7 +5053,7 @@ function MuscleMap() {
         {trained.length ? (
           <div class="musclerows">
             {trained.map((v) => (
-              <div>
+              <div key={v.id}>
                 <span>{v.name}</span>
                 <u>
                   <i
@@ -4781,21 +5087,37 @@ function MuscleMap() {
 // month as a rising line, against an even pace to the month's budget. It
 // shows no amounts; the figures stand beside it.
 function SpendLine({ m, budget }) {
-  const n = m.pace.ctx.days,
+  const uid = useUid("sl"),
+    n = m.pace.ctx.days,
     upto = Math.max(1, m.pace.ctx.elapsed),
+    lastDay = Math.max(
+      upto,
+      ...Object.keys(m.flexDays)
+        .filter((d) => m.flexDays[d] > 0)
+        .map((d) => +d.slice(-2) || 1),
+    ),
+    endDay = Math.min(n, lastDay),
     W = 300,
-    H = 84,
-    T = 8,
+    H = 88,
+    T = 10,
     B = 18;
   let run = 0;
-  const pts = Array.from({ length: upto }, (_, j) => {
+  const pts = Array.from({ length: endDay }, (_, j) => {
       run += m.flexDays[m.p + "-" + pad(j + 1)] || 0;
       return run;
     }),
     hi = Math.max(budget, run, 1),
-    X = (d) => 4 + ((d - 1) / Math.max(1, n - 1)) * (W - 8),
+    X = (d) => 6 + ((d - 1) / Math.max(1, n - 1)) * (W - 12),
     Y = (v) => H - B - (v / hi) * (H - T - B),
-    over = run > budget + 0.5;
+    over = run > budget + 0.5,
+    polyPts =
+      X(1) +
+      "," +
+      Y(0) +
+      " " +
+      pts.map((v, j) => X(j + 1) + "," + Y(v)).join(" "),
+    areaPts =
+      X(1) + "," + (H - B) + " " + polyPts + " " + X(endDay) + "," + (H - B);
   return (
     <svg
       class={"spendline" + (over ? " over" : "")}
@@ -4803,13 +5125,28 @@ function SpendLine({ m, budget }) {
       role="img"
       aria-label={
         "Flexible spending through day " +
-        upto +
+        endDay +
         " of " +
         n +
         ", against an even pace"
       }
     >
-      <line class="base" x1="4" x2={W - 4} y1={H - B} y2={H - B} />
+      <defs>
+        <BloomDef id={uid + "b"} tight={1.2} wide={4.2} alpha={0.5} />
+        <linearGradient id={uid + "g"} x1="0" y1="0" x2="0" y2="1">
+          <stop
+            offset="0%"
+            stop-color={over ? "#ff8b78" : "#6ef2b2"}
+            stop-opacity="0.22"
+          />
+          <stop
+            offset="100%"
+            stop-color={over ? "#ff8b78" : "#6ef2b2"}
+            stop-opacity="0"
+          />
+        </linearGradient>
+      </defs>
+      <line class="base" x1="6" x2={W - 6} y1={H - B} y2={H - B} />
       {budget > 0 && (
         <line
           class="pace"
@@ -4819,23 +5156,23 @@ function SpendLine({ m, budget }) {
           y2={Y(budget)}
         />
       )}
-      <polyline
-        points={
-          X(1) +
-          "," +
-          Y(0) +
-          " " +
-          pts.map((v, j) => X(j + 1) + "," + Y(v)).join(" ")
-        }
+      {run > 0 && (
+        <polygon class="area" points={areaPts} fill={"url(#" + uid + "g)"} />
+      )}
+      <polyline points={polyPts} filter={"url(#" + uid + "b)"} />
+      <circle
+        cx={X(endDay)}
+        cy={Y(run)}
+        r="3.8"
+        filter={"url(#" + uid + "b)"}
       />
-      <circle cx={X(upto)} cy={Y(run)} r="4" />
-      <text x="4" y={H - 4}>
+      <text x="6" y={H - 4}>
         1
       </text>
-      <text x={X(upto)} y={H - 4} text-anchor="middle" class="now">
-        {upto > 2 && upto < n - 1 ? upto : ""}
+      <text x={X(endDay)} y={H - 4} text-anchor="middle" class="now">
+        {endDay > 2 && endDay < n - 1 ? endDay : ""}
       </text>
-      <text x={W - 4} y={H - 4} text-anchor="end">
+      <text x={W - 6} y={H - 4} text-anchor="end">
         {n}
       </text>
     </svg>
@@ -4846,71 +5183,92 @@ function Dots({ n, of }) {
   return (
     <div class="dotgrid line" role="img" aria-label={n + " of " + of}>
       {Array.from({ length: of }, (_, j) => (
-        <i class={j < n ? "on lit" : ""} />
+        <i key={j} class={j < n ? "on lit" : ""} />
       ))}
     </div>
   );
 }
-// The dark theme's mark on a focus goal: a ring drawn from the goal's own
-// status line. "2 of 6 books" fills a third of the ring around "2/6"; a line
-// with a figure but no whole ("14 sessions") shows the figure in an open
-// ring; a line with no figure leaves the ring empty.
+// The dark theme's mark on a focus goal: a full 360° micro-dot ring with a
+// crisp glowing progress arc sweeping clockwise from 12 o'clock.
 function StatusRing({ line }) {
-  const m = /^([\d.,]+)(?:\s+of\s+([\d.,]+))?/.exec(line || ""),
+  const uid = useUid("sr"),
+    text = String(line || ""),
+    achieved = /^Achieved\b/i.test(text),
+    pctM = /^([\d.,]+)%/.exec(text),
+    fracM = !pctM && /^([\d.,]+)(?:\s+of\s+([\d.,]+))?/.exec(text),
     num = (x) => Number(String(x).replace(/,/g, "")),
-    share = m?.[2] ? num(m[1]) / (num(m[2]) || 1) : 0,
-    C = 2 * Math.PI * 44;
+    share = achieved
+      ? 1
+      : pctM
+        ? Math.max(0, Math.min(1, num(pctM[1]) / 100))
+        : fracM?.[2]
+          ? Math.max(0, Math.min(1, num(fracM[1]) / (num(fracM[2]) || 1)))
+          : 0,
+    C = 2 * Math.PI * 43,
+    tone = share >= 1 ? " best" : share > 0 && share < 0.35 ? " warm" : "";
   return (
     <div class="focusring" aria-hidden="true">
       <svg viewBox="0 0 100 100">
-        <circle
-          class="track"
-          cx="50"
-          cy="50"
-          r="44"
-          transform="rotate(135 50 50)"
-        />
-        {share > 0 && (
+        <defs>
+          <BloomDef id={uid} tight={1.2} wide={4.2} alpha={0.55} />
+        </defs>
+        <circle class="track" cx="50" cy="50" r="43" />
+        {share > 0.001 && (
           <circle
-            class={"arc" + (share >= 1 ? " best" : "")}
+            class={"arc" + tone}
             cx="50"
             cy="50"
-            r="44"
-            stroke-dasharray={0.75 * C * Math.min(1, share) + " " + C}
-            transform="rotate(135 50 50)"
+            r="43"
+            stroke-dasharray={C * Math.min(1, share) + " " + C}
+            transform="rotate(-90 50 50)"
+            filter={"url(#" + uid + ")"}
           />
         )}
       </svg>
       <b>
-        {m ? m[1] : "–"}
-        {m?.[2] && <i>/{m[2]}</i>}
+        {achieved ? (
+          <Check size={20} strokeWidth={2.2} />
+        ) : pctM ? (
+          <>
+            {pctM[1]}
+            <i>%</i>
+          </>
+        ) : fracM ? (
+          <>
+            {fracM[1]}
+            {fracM[2] && <i>/{fracM[2]}</i>}
+          </>
+        ) : (
+          "–"
+        )}
       </b>
     </div>
   );
 }
-// The dark theme's ring gauge: a share of a whole as three quarters of a
-// circle, with the percentage inside.
+// The dark theme's ring gauge: a full micro-dot ring with a luminous arc
+// sweeping clockwise from 12 o'clock and the percentage inside.
 function Gauge({ share, sub }) {
-  const C = 2 * Math.PI * 44,
+  const uid = useUid("gg"),
+    C = 2 * Math.PI * 43,
     v = Math.max(0, Math.min(1, share || 0));
   return (
     <div class="ringgauge">
       <svg viewBox="0 0 100 100" aria-hidden="true">
-        <circle
-          class="track"
-          cx="50"
-          cy="50"
-          r="44"
-          transform="rotate(135 50 50)"
-        />
-        <circle
-          class={"arc" + (v >= 1 ? " best" : "")}
-          cx="50"
-          cy="50"
-          r="44"
-          stroke-dasharray={0.75 * C * v + " " + C}
-          transform="rotate(135 50 50)"
-        />
+        <defs>
+          <BloomDef id={uid} tight={1.3} wide={4.8} alpha={0.56} />
+        </defs>
+        <circle class="track" cx="50" cy="50" r="43" />
+        {v > 0.001 && (
+          <circle
+            class={"arc" + (v >= 1 ? " best" : "")}
+            cx="50"
+            cy="50"
+            r="43"
+            stroke-dasharray={C * v + " " + C}
+            transform="rotate(-90 50 50)"
+            filter={"url(#" + uid + ")"}
+          />
+        )}
       </svg>
       <p>
         <b>
@@ -4923,32 +5281,37 @@ function Gauge({ share, sub }) {
   );
 }
 // The dark theme's water reading: the amount in millilitres over a grid of
-// dots, one for each serving of the day's goal (twelve at most).
+// jewel-like glowing dots, one for each serving of the day's goal.
 function WaterDots({ water, goal }) {
   const { s } = use(),
     n = Math.max(1, Math.min(12, Math.ceil(goal / (s.prefs.step || 250)))),
-    full = Math.min(n, Math.floor(water / (goal / n) + 1e-6));
+    full = Math.min(n, Math.floor(water / (goal / n) + 1e-6)),
+    over = water > goal;
   return (
     <div class="read">
       <strong>{N(water)}</strong>
-      <small>of {N(goal)} ml</small>
+      <small>
+        {over
+          ? "+" + N(water - goal) + " ml over goal"
+          : "of " + N(goal) + " ml"}
+      </small>
       <div
-        class="dotgrid"
+        class={"dotgrid" + (over ? " over" : "")}
         role="img"
         aria-label={full + " of " + n + " servings"}
       >
         {Array.from({ length: n }, (_, j) => (
-          <i class={j < full ? "on" : ""} />
+          <i key={j} class={j < full ? "on" : ""} />
         ))}
       </div>
     </div>
   );
 }
 // The dark theme's spending drawing: everyday spending recorded on each day
-// of the week on screen, as stems of relative height. Days still to come are
-// open dots, and the day on screen is marked apart. It shows no amounts.
+// of the week on screen, as fading luminous stems topped with glowing dots.
 function SpendDays() {
   const { s, date } = use(),
+    uid = useUid("sd"),
     first = monday(date),
     days = Array.from({ length: 7 }, (_, j) => shift(first, j)),
     // The same flexible spending the figure above it counts, month by month
@@ -4960,8 +5323,8 @@ function SpendDays() {
     ),
     spent = days.map((d) => by[d] || 0),
     top = Math.max(...spent, 1),
-    X = (j) => 9 + j * 23.6,
-    Y = (v) => 40 - (v / top) * 32;
+    X = (j) => 11 + j * 23,
+    Y = (v) => 40 - (v / top) * 31;
   return (
     <svg
       class="spenddays"
@@ -4973,43 +5336,77 @@ function SpendDays() {
         " days with spending"
       }
     >
-      {days.map((d, j) => (
-        <>
-          {d <= date && spent[j] > 0 && (
-            <line
-              class={d === date ? "now" : ""}
-              x1={X(j)}
-              x2={X(j)}
-              y1="40"
-              y2={Y(spent[j])}
+      <defs>
+        <BloomDef id={uid + "b"} tight={1.1} wide={3.4} alpha={0.58} />
+        <linearGradient
+          id={uid + "c"}
+          gradientUnits="userSpaceOnUse"
+          x1="0"
+          y1="8"
+          x2="0"
+          y2="40"
+        >
+          <stop offset="0%" stop-color="#60def5" stop-opacity="0.95" />
+          <stop offset="100%" stop-color="#60def5" stop-opacity="0.14" />
+        </linearGradient>
+        <linearGradient
+          id={uid + "w"}
+          gradientUnits="userSpaceOnUse"
+          x1="0"
+          y1="8"
+          x2="0"
+          y2="40"
+        >
+          <stop offset="0%" stop-color="#f5b562" stop-opacity="0.95" />
+          <stop offset="100%" stop-color="#f5b562" stop-opacity="0.14" />
+        </linearGradient>
+      </defs>
+      {days.map((d, j) => {
+        const y = d <= date ? Y(spent[j]) : 40,
+          active = d <= date && spent[j] > 0,
+          isNow = d === date;
+        return (
+          <Fragment key={d}>
+            {active && (
+              <line
+                class={isNow ? "now" : ""}
+                x1={X(j)}
+                x2={X(j)}
+                y1={y}
+                y2="40"
+                stroke={"url(#" + uid + (isNow ? "w" : "c") + ")"}
+              />
+            )}
+            <circle
+              class={d > date ? "open" : isNow ? "now" : spent[j] ? "" : "none"}
+              cx={X(j)}
+              cy={y}
+              r={active || isNow ? 2.8 : 2.2}
+              filter={active || isNow ? "url(#" + uid + "b)" : undefined}
             />
-          )}
-          <circle
-            class={
-              d > date ? "open" : d === date ? "now" : spent[j] ? "" : "none"
-            }
-            cx={X(j)}
-            cy={d <= date ? Y(spent[j]) : 40}
-            r="2.6"
-          />
-          <text x={X(j)} y="55" text-anchor="middle">
-            {"MTWTFSS"[j]}
-          </text>
-        </>
-      ))}
+            <text
+              class={isNow ? "now" : ""}
+              x={X(j)}
+              y="55"
+              text-anchor="middle"
+            >
+              {"MTWTFSS"[j]}
+            </text>
+          </Fragment>
+        );
+      })}
     </svg>
   );
 }
 // The dark theme's opening of Today. The greeting runs into the count of
 // essentials kept, and round it stands a half-ring with one tile for each
-// essential, lit as they are kept. The tiles count; they do not stand for a
-// particular essential, so the two callouts point at the lit end and the open
-// end of the ring.
+// essential, lit as they are kept with crisp multi-layer bloom.
 function DayGauge({ part, date, ess, kept, rows, now, onOpen }) {
+  const uid = useUid("dg");
   let n = ess.length,
     done = ess.filter(kept).length,
     R = 150,
-    gap = n > 9 ? 1.6 : 3,
+    gap = n > 9 ? 1.8 : 3.2,
     at = (deg) => [
       171 - R * Math.cos((deg * Math.PI) / 180),
       206 - R * Math.sin((deg * Math.PI) / 180),
@@ -5026,7 +5423,12 @@ function DayGauge({ part, date, ess, kept, rows, now, onOpen }) {
       xy(at(((j + 1) * 180) / n - gap)),
     mid = (j) => at(((j + 0.5) * 180) / n),
     today = date === realday(),
-    mine = rows.filter((r) => ess.includes(r.k)),
+    // Include essentials that have no rhythm row so callouts stay accurate.
+    scheduled = rows.filter((r) => ess.includes(r.k)),
+    extra = ess
+      .filter((k) => !scheduled.some((r) => r.k === k))
+      .map((k) => ({ k, title: hname(k), time: "" })),
+    mine = [...scheduled, ...extra],
     last = mine.filter((r) => kept(r.k)).pop(),
     open = mine.filter((r) => !kept(r.k)),
     // What comes next today, or, with nothing left ahead, what is still open.
@@ -5054,30 +5456,50 @@ function DayGauge({ part, date, ess, kept, rows, now, onOpen }) {
         aria-label={done + " of " + n + " essentials kept. Show the day"}
       >
         <svg viewBox="0 0 342 214" aria-hidden="true">
-          {ess.map((_, j) =>
-            j < done ? (
-              <path class="lit" d={arc(j)} />
-            ) : (
-              <>
-                <path class="unlit" d={arc(j)} />
-                <circle class="pip" cx={mid(j)[0]} cy={mid(j)[1]} r="2" />
-              </>
-            ),
+          <defs>
+            <BloomDef id={uid + "b"} tight={1.4} wide={5.5} alpha={0.6} />
+            <radialGradient id={uid + "a"} cx="50%" cy="94%" r="62%">
+              <stop offset="0%" stop-color="#6ef2b2" stop-opacity="0.16" />
+              <stop offset="55%" stop-color="#60def5" stop-opacity="0.06" />
+              <stop offset="100%" stop-color="#60def5" stop-opacity="0" />
+            </radialGradient>
+          </defs>
+          {done > 0 && (
+            <ellipse
+              class="aura"
+              cx="171"
+              cy="196"
+              rx="145"
+              ry="118"
+              fill={"url(#" + uid + "a)"}
+            />
           )}
-          {last && (
+          <path
+            class="ringrail"
+            d={"M" + xy(at(0)) + "A" + R + " " + R + " 0 0 1 " + xy(at(180))}
+          />
+          {ess.map((k, j) => (
+            <path
+              key={k || j}
+              class={j < done ? "lit" : "unlit"}
+              d={arc(j)}
+              filter={j < done ? "url(#" + uid + "b)" : undefined}
+            />
+          ))}
+          {last && n > 0 && (
             <>
-              <path class="lead" d={"M30 40L" + xy(mid(0))} />
-              <circle class="end" cx={mid(0)[0]} cy={mid(0)[1]} r="3.4" />
+              <path class="lead" d={"M34 38L" + xy(mid(0))} />
+              <circle class="end" cx={mid(0)[0]} cy={mid(0)[1]} r="3.2" />
             </>
           )}
-          {next && (
+          {next && n > 0 && (
             <>
-              <path class="lead" d={"M312 40L" + xy(mid(n - 1))} />
+              <path class="lead" d={"M308 38L" + xy(mid(n - 1))} />
               <circle
                 class="end open"
                 cx={mid(n - 1)[0]}
                 cy={mid(n - 1)[1]}
-                r="3.4"
+                r="3.2"
               />
             </>
           )}
@@ -5091,14 +5513,14 @@ function DayGauge({ part, date, ess, kept, rows, now, onOpen }) {
           <span class="callout l">
             <u class="on" />
             <b>{last.title}</b>
-            Kept
+            <em>Kept</em>
           </span>
         )}
         {next && (
           <span class="callout r">
             <u />
             <b>{next.title}</b>
-            {next.time}
+            {next.time && <em>{next.time}</em>}
           </span>
         )}
       </button>
@@ -5115,12 +5537,13 @@ function DayGauge({ part, date, ess, kept, rows, now, onOpen }) {
   );
 }
 // The dark theme's opening of Train, Progress: the week's training days over
-// a translucent body. One callout names the muscle with the most working sets
-// this week, the other a large muscle with none yet.
+// a translucent Fresnel-lit body. One callout names the muscle with the most
+// working sets this week, the other a large muscle with none yet.
 function BodyGauge() {
   const { s, date } = use(),
     first = monday(date),
     to = shift(first, 6),
+    target = plan.habits.find((h) => h.id === "work")?.target || 5,
     week = s.sessions.filter((t) => t.date >= first && t.date <= to),
     days = new Set(week.map((w) => w.date)).size,
     sets = sum(week, (t) => setsOf(t).length),
@@ -5140,33 +5563,32 @@ function BodyGauge() {
         (v) =>
           v &&
           !(v.count > 0) &&
-          (!top || Math.abs(anchors[v.id][1] - anchors[top.id][1]) > 40),
+          (!top || Math.abs(anchors[v.id][1] - anchors[top.id][1]) > 44),
       ),
     tidy = (x) => Math.round(x * 10) / 10,
     groups = every.filter((v) => v.count > 0).length,
-    // The figure stands in the middle: a box 36 units wide, 32 from the left
-    // and 47 from the top, in hundredths of the hero's width. The muscle in
-    // use is called out from the left, the one with none from the right,
-    // where the figure is mirrored.
+    // The figure stands in the middle: a box 38 units wide, 31 from the left
+    // and 44 from the top, in hundredths of the hero's width.
     call = (v, text, open) => {
       let [x, y] = anchors[v.id],
-        top = (47 + ((y - 1) / 440) * 102.9).toFixed(1),
-        gap = (32 + ((x - 23) / 154) * 36).toFixed(1);
+        topVal = 44 + ((y - 1) / 440) * 108.5,
+        topStr = topVal.toFixed(1),
+        gap = (31 + ((x - 23) / 154) * 38).toFixed(1);
       return (
         <>
           <i
             class={"lead " + (open ? "open r" : "l")}
-            style={{ top: top + "cqw", width: "calc(" + gap + "cqw - 8px)" }}
+            style={{ top: topStr + "cqw", width: "calc(" + gap + "cqw - 8px)" }}
           />
           <span
             class={"callout " + (open ? "r" : "l")}
-            style={{ top: "calc(" + top + "cqw - 21px)" }}
+            style={{ top: "calc(" + topStr + "cqw - 22px)" }}
           >
             <b>
               <u class={open ? "" : "on"} />
               {v.name}
             </b>
-            {text}
+            <span>{text}</span>
           </span>
         </>
       );
@@ -5182,7 +5604,7 @@ function BodyGauge() {
       <div class="bodydial">
         <p class="count">
           <b>{days}</b>
-          <i>/5</i>
+          <i>/{target}</i>
         </p>
         <p class="unit">training days</p>
         <div
@@ -5192,6 +5614,8 @@ function BodyGauge() {
         {top &&
           call(top, tidy(top.count) + (top.count === 1 ? " set" : " sets"))}
         {none && call(none, "none yet", true)}
+      </div>
+      <div class="bodystats">
         <p class="sets">
           Working sets
           <b>{sets}</b>
@@ -5251,6 +5675,7 @@ function Spark({ points, label }) {
 function Trend({ points, scale, tick = (v) => N(v), label, stems }) {
   const [at, At] = useS(null),
     { dark } = use(),
+    uid = useUid("tr"),
     W = 320,
     H = 150,
     L = 38,
@@ -5316,16 +5741,44 @@ function Trend({ points, scale, tick = (v) => N(v), label, stems }) {
           At(Math.max(0, Math.min(n - 1, k + step)));
         }}
       >
+        {dark && (
+          <defs>
+            <BloomDef id={uid + "b"} tight={1.2} wide={3.8} alpha={0.55} />
+            <linearGradient
+              id={uid + "c"}
+              gradientUnits="userSpaceOnUse"
+              x1="0"
+              y1={T}
+              x2="0"
+              y2={H - B}
+            >
+              <stop offset="0%" stop-color="#60def5" stop-opacity="0.95" />
+              <stop offset="100%" stop-color="#60def5" stop-opacity="0.16" />
+            </linearGradient>
+            <linearGradient
+              id={uid + "w"}
+              gradientUnits="userSpaceOnUse"
+              x1="0"
+              y1={T}
+              x2="0"
+              y2={H - B}
+            >
+              <stop offset="0%" stop-color="#f5b562" stop-opacity="0.95" />
+              <stop offset="100%" stop-color="#f5b562" stop-opacity="0.16" />
+            </linearGradient>
+          </defs>
+        )}
         {scale.ticks.map((v) => (
-          <>
+          <Fragment key={v}>
             <line class="grid" x1={L} x2={W - R} y1={y(v)} y2={y(v)} />
             <text class="axis" x={L - 7} y={y(v) + 3.5} text-anchor="end">
               {tick(v)}
             </text>
-          </>
+          </Fragment>
         ))}
         {ends.map((j) => (
           <text
+            key={j}
             class="axis"
             x={x(j)}
             y={H - 7}
@@ -5339,11 +5792,15 @@ function Trend({ points, scale, tick = (v) => N(v), label, stems }) {
         {stems &&
           points.map((p, j) => (
             <line
+              key={j}
               class={"stem" + (p.open ? " open" : "")}
               x1={x(j)}
               x2={x(j)}
-              y1={y(scale.lo)}
-              y2={y(p.v)}
+              y1={y(p.v)}
+              y2={y(scale.lo)}
+              stroke={
+                dark ? "url(#" + uid + (p.open ? "w" : "c") + ")" : undefined
+              }
             />
           ))}
         {n > 1 && !stems && (
@@ -5363,19 +5820,31 @@ function Trend({ points, scale, tick = (v) => N(v), label, stems }) {
               }
             />
             <line class="cross" x1={x(k)} x2={x(k)} y1={T} y2={H - B} />
-            <polyline class="line" points={path} />
+            <polyline
+              class="line"
+              points={path}
+              filter={dark ? "url(#" + uid + "b)" : undefined}
+            />
           </>
         )}
         {n <= 16 &&
           points.map((p, j) => (
             <circle
+              key={j}
               class={"dot" + (p.open ? " open" : "")}
               cx={x(j)}
               cy={y(p.v)}
-              r={stems ? 3.4 : 2.6}
+              r={stems ? 3.2 : 2.6}
+              filter={dark && stems ? "url(#" + uid + "b)" : undefined}
             />
           ))}
-        <circle class="mark" cx={x(k)} cy={y(points[k].v)} r="5" />
+        <circle
+          class={"mark" + (points[k].open ? " open" : "")}
+          cx={x(k)}
+          cy={y(points[k].v)}
+          r="4.8"
+          filter={dark ? "url(#" + uid + "b)" : undefined}
+        />
       </svg>
     </div>
   );
@@ -5447,21 +5916,22 @@ function TrainTrend() {
 }
 function MainLifts() {
   const { s, open, dark } = use(),
+    uid = useUid("ml"),
     [all, A] = useS(false),
     every = liftTrends(s.sessions, s.ex, 99),
-    // The dark theme shows the first three as rings and lists the rest on
-    // request; the light theme lists four.
+    // The dark theme shows the first three as connected rings and lists the
+    // rest on request; the light theme lists four.
     lead = dark ? every.slice(0, 3) : [],
     shown = dark ? 3 : 4,
     list = dark ? (all ? every.slice(3) : []) : all ? every : every.slice(0, 4),
-    C = 2 * Math.PI * 44;
+    C = 2 * Math.PI * 43;
   return (
     <Box cls="lifts">
       <Heading title="Main lifts" />
       {every.length ? (
         <small>
           {dark
-            ? "Estimated one-rep max. Each ring is the latest session against your best; lime marks a new best."
+            ? "Estimated one-rep max. Each ring is the latest session against your best; mint marks a new best."
             : "Estimated one-rep max from your best set in each session. Favourites come first."}
         </small>
       ) : (
@@ -5470,50 +5940,66 @@ function MainLifts() {
         </p>
       )}
       {lead.length > 0 && (
-        <div class="liftrings">
-          {lead.map((t) => {
+        <div class="liftrings" style={{ "--n": lead.length }}>
+          {lead.map((t, idx) => {
             let best = Math.max(...t.points.map((p) => p.v)),
               top = t.points.length > 1 && t.last >= best,
-              pct = t.first ? Math.round((100 * t.change) / t.first) : 0;
+              pct = t.first ? Math.round((100 * t.change) / t.first) : 0,
+              ratio = Math.max(0, Math.min(1, t.last / (best || 1))),
+              tone = top ? "best" : idx === 1 ? "warm" : "cool",
+              fid = uid + "f" + idx;
             return (
-              <Btn
-                cls="liftring"
-                title={t.ex.name}
-                onClick={() => open(t.ex.name, Exercise, { item: t.ex })}
-              >
-                <svg viewBox="0 0 100 100" aria-hidden="true">
-                  <circle
-                    class="track"
-                    cx="50"
-                    cy="50"
-                    r="44"
-                    stroke-dasharray={0.75 * C + " " + C}
-                    transform="rotate(135 50 50)"
-                  />
-                  <circle
-                    class={"arc" + (top ? " best" : "")}
-                    cx="50"
-                    cy="50"
-                    r="44"
-                    stroke-dasharray={
-                      0.75 * C * Math.min(1, t.last / (best || 1)) + " " + C
-                    }
-                    transform="rotate(135 50 50)"
-                  />
-                </svg>
-                <span class="val">
-                  <b>{kg(t.last)}</b>
-                  <i>kg</i>
-                </span>
-                <small>
-                  {!pct
-                    ? "level"
-                    : (pct > 0 ? "up " : "down ") + Math.abs(pct) + "%"}
-                </small>
-                <u class={top ? "best" : ""}>
-                  <span>{t.ex.name}</span>
-                </u>
-              </Btn>
+              <Fragment key={t.ex.id}>
+                {idx > 0 && (
+                  <div class="liftconn" aria-hidden="true">
+                    <i />
+                    <span />
+                    <i />
+                  </div>
+                )}
+                <Btn
+                  cls={"liftring " + tone}
+                  title={t.ex.name}
+                  onClick={() => open(t.ex.name, Exercise, { item: t.ex })}
+                >
+                  <div class="ringbox">
+                    <svg viewBox="0 0 100 100" aria-hidden="true">
+                      <defs>
+                        <BloomDef
+                          id={fid}
+                          tight={1.3}
+                          wide={4.6}
+                          alpha={0.58}
+                        />
+                      </defs>
+                      <circle class="track" cx="50" cy="50" r="43" />
+                      {ratio > 0.001 && (
+                        <circle
+                          class={"arc " + tone}
+                          cx="50"
+                          cy="50"
+                          r="43"
+                          stroke-dasharray={C * ratio + " " + C}
+                          transform="rotate(-90 50 50)"
+                          filter={"url(#" + fid + ")"}
+                        />
+                      )}
+                    </svg>
+                    <span class="val">
+                      <b>{kg(t.last)}</b>
+                      <i>kg</i>
+                    </span>
+                    <small>
+                      {!pct
+                        ? "level"
+                        : (pct > 0 ? "+" : "−") + Math.abs(pct) + "%"}
+                    </small>
+                  </div>
+                  <u class={tone}>
+                    <span>{t.ex.name}</span>
+                  </u>
+                </Btn>
+              </Fragment>
             );
           })}
         </div>
@@ -5642,13 +6128,17 @@ function Train() {
     all = week.flatMap(setsOf),
     finished = hist.find((a) => a.date === d),
     list = p?.items.map((i) => s.ex.find((e) => e.id === i.exerciseId)) || [];
+  let workTarget = plan.habits.find((h) => h.id === "work")?.target || 5,
+    weekDone = new Set(week.map((w) => w.date)).size;
   let trainStats = (
     <Box>
       <Heading title="This week" />
       <div class="trainingtotal row">
-        <Ring n={Math.min(5, new Set(week.map((w) => w.date)).size)} t={5} />
+        <Ring n={Math.min(workTarget, weekDone)} t={workTarget} />
         <div>
-          <h2>{new Set(week.map((w) => w.date)).size} of 5</h2>
+          <h2>
+            {weekDone} of {workTarget}
+          </h2>
           <small>{all.length} working sets</small>
         </div>
       </div>
@@ -5907,6 +6397,7 @@ function Commitments() {
       {!closed &&
         bills.map((l) => (
           <Row
+            key={l.id}
             title={l.name}
             sub="Record payment"
             click={() => open("Pay " + l.name, Expense, { cat: l.id })}
@@ -6187,7 +6678,7 @@ function Tasks({ all = false, goal }) {
         action={() => open("Task", Task, { goal })}
       />
       {shown.map((t) => (
-        <>
+        <Fragment key={t.id}>
           <div class={"spread " + (overdue(t) ? "late" : "")}>
             <Row
               title={t.title}
@@ -6208,6 +6699,7 @@ function Tasks({ all = false, goal }) {
           {!t.done &&
             t.lines.map((l, j) => (
               <Row
+                key={l.name + ":" + j}
                 title={l.name}
                 end={<Mark on={l.done} />}
                 click={() =>
@@ -6217,7 +6709,7 @@ function Tasks({ all = false, goal }) {
                 }
               />
             ))}
-        </>
+        </Fragment>
       ))}
       {!shown.length && !late.length && <small>No open tasks.</small>}
       {fold && !shown.length && late.length > 0 && (
@@ -6313,6 +6805,7 @@ function DayPlan() {
             );
           return (
             <div
+              key={k || time + ":" + title + ":" + j}
               class={
                 "trow " +
                 (k ? "keyed " : "") +
@@ -6666,9 +7159,8 @@ function Today() {
               </p>
             )}
             {supporting.map((h) => (
-              <>
+              <Fragment key={h.id}>
                 <Row
-                  key={h.id}
                   title={h.title}
                   icon={
                     { breakfast: CookingPot, meal: CookingPot }[h.id] || Leaf
@@ -6692,6 +7184,7 @@ function Today() {
                       shift(monday(date), j),
                     ).map((d) => (
                       <Btn
+                        key={d}
                         disabled={d > date || !inRange(d) || !living(h, d)}
                         title={h.title + " · " + d}
                         cls={value(s, d, h.id) ? "met" : ""}
@@ -6703,7 +7196,7 @@ function Today() {
                     ))}
                   </div>
                 )}
-              </>
+              </Fragment>
             ))}
             {h < 12 &&
               inRange(yesterday) &&
@@ -6774,18 +7267,19 @@ function Pillar({ j }) {
         <small>
           {count} of {p.milestones.length} milestones
         </small>
-        {dark && p.milestones.length <= 12 ? (
+        {dark && p.milestones.length > 0 && p.milestones.length <= 12 ? (
           <Dots n={count} of={p.milestones.length} />
         ) : (
-          <Meter v={count} t={p.milestones.length} />
+          <Meter v={count} t={p.milestones.length || 1} />
         )}
         {p.milestones.map((m) => (
           <Row
+            key={m.id}
             title={m.title}
             end={<Mark on={s.milestones[m.id] ?? m.done} />}
             click={() =>
               edit(
-                (x) => (x.milestones[m.id] = !(s.milestones[m.id] ?? m.done)),
+                (x) => (x.milestones[m.id] = !(x.milestones[m.id] ?? m.done)),
               )
             }
           />
@@ -6821,11 +7315,12 @@ function Pillar({ j }) {
   );
 }
 function MapYear() {
-  let { date, go, open } = use(),
+  let { s, date, go, open } = use(),
     [at, J] = useS(0),
     count = plan.pillars.length,
     // A pillar removed while it was selected leaves the last one in view.
-    j = Math.min(at, count - 1);
+    j = Math.min(at, count - 1),
+    toGo = daysInYear(YEAR - 1) - ordinal(date) + 1;
   let points = plan.pillars.map((p, i) => [
     50 + 34 * Math.sin((i * 2 * Math.PI) / count),
     50 - 34 * Math.cos((i * 2 * Math.PI) / count),
@@ -6837,7 +7332,7 @@ function MapYear() {
           <h2>{plans("intention")[0].title}</h2>
           <small>
             {date < START
-              ? daysInYear(YEAR - 1) - ordinal(date) + 1 + " days to " + YEAR
+              ? toGo + (toGo === 1 ? " day to " : " days to ") + YEAR
               : "Day " +
                 ordinal(date) +
                 " of " +
@@ -6857,6 +7352,7 @@ function MapYear() {
             <svg viewBox="0 0 100 100" aria-hidden="true">
               {Array.from({ length: 165 }, (_, i) => (
                 <circle
+                  key={i}
                   cx={50 + 49 * Math.sin(i * 9.34)}
                   cy={50 + 48 * Math.cos(i * i * 2)}
                   r={0.06 + (i % 5) * 0.028}
@@ -6866,6 +7362,7 @@ function MapYear() {
               ))}
               {[15, 21, 27, 34, 41, 47].map((r) => (
                 <circle
+                  key={r}
                   cx="50"
                   cy="50"
                   r={r}
@@ -6878,6 +7375,8 @@ function MapYear() {
               ))}
               {points.map(([x, y], i) => (
                 <line
+                  key={i}
+                  class={i === j ? "spoke active" : "spoke"}
                   x1="50"
                   y1="50"
                   x2={x}
@@ -6896,6 +7395,7 @@ function MapYear() {
                 stroke-dasharray=".14 1.04"
               />
               <circle
+                class="yeararc"
                 cx="50"
                 cy="50"
                 r="18.5"
@@ -6918,6 +7418,7 @@ function MapYear() {
               let I = sceneIcon[plan.pillars[i].art] || Sunrise;
               return (
                 <Btn
+                  key={plan.pillars[i].id}
                   cls="orb"
                   title={plan.pillars[i].title}
                   aria-pressed={j === i}
@@ -7391,13 +7892,14 @@ function HabitGrid() {
         {habitsIn(plan, week)
           .filter((h) => !minutes(h))
           .map((h) => (
-            <>
+            <Fragment key={h.id}>
               <b>{h.title}</b>
               {week.map((day) =>
                 !applies(h, day) || !inRange(day) ? (
-                  <span>–</span>
+                  <span key={day}>–</span>
                 ) : (
                   <Btn
+                    key={day}
                     disabled={h.id === "work" && trained(s, day)}
                     title={h.title + " " + day}
                     onClick={() => toggle(h.id, day)}
@@ -7406,7 +7908,7 @@ function HabitGrid() {
                   </Btn>
                 ),
               )}
-            </>
+            </Fragment>
           ))}
       </div>
       <small>
@@ -7445,6 +7947,7 @@ function HabitTrend() {
       {series.length ? (
         <>
           <RateTrend
+            key={h ? k : "all"}
             series={series}
             unit={h ? (minutes(h) ? "min" : "days") : "essentials"}
             label={
@@ -7473,23 +7976,23 @@ function HabitTrend() {
   );
 }
 function Goals() {
-  let { s, sub, open, go, date, dark } = use();
-  let study = (
+  let { s, sub, open, go, date, dark } = use(),
+    studyHabits = plan.habits.filter((h) => minutes(h) && living(h, date)),
+    focusGoals = s.focus.map(goalOf).filter(Boolean);
+  let study = studyHabits.length > 0 && (
     <Box>
       <Heading title="Learning this week" />
-      {plan.habits
-        .filter((h) => minutes(h) && living(h, date))
-        .map((h) => (
-          <>
-            <Row
-              icon={BookOpen}
-              title={h.title}
-              sub={weekSum(s, date, h.id) + " / " + h.target + " minutes"}
-              click={() => open(h.title, Focus, { k: h.id })}
-            />
-            <Meter v={weekSum(s, date, h.id)} t={h.target} />
-          </>
-        ))}
+      {studyHabits.map((h) => (
+        <Fragment key={h.id}>
+          <Row
+            icon={BookOpen}
+            title={h.title}
+            sub={weekSum(s, date, h.id) + " / " + h.target + " minutes"}
+            click={() => open(h.title, Focus, { k: h.id })}
+          />
+          <Meter v={weekSum(s, date, h.id)} t={h.target} />
+        </Fragment>
+      ))}
     </Box>
   );
   // Goals counted toward a number: tap the plus, name it, done.
@@ -7500,7 +8003,7 @@ function Goals() {
         {countable.map((g) => {
           let n = goalLog(s, g).length;
           return (
-            <>
+            <Fragment key={g.key}>
               <div class="spread tallyrow">
                 <Row
                   lead={<GoalEmblem kind={goalIcon(g)} />}
@@ -7521,7 +8024,7 @@ function Goals() {
               ) : (
                 <Meter v={Math.min(n, g.target)} t={g.target} />
               )}
-            </>
+            </Fragment>
           );
         })}
       </Box>
@@ -7577,12 +8080,11 @@ function Goals() {
         label="All goals"
         action={() => go("Goals", "Goals")}
       />
-      <div class="cards">
-        {s.focus
-          .map(goalOf)
-          .filter(Boolean)
-          .map((g) => (
+      {focusGoals.length > 0 ? (
+        <div class="cards">
+          {focusGoals.map((g) => (
             <Btn
+              key={g.key}
               cls="story"
               onClick={() => open(g.title, GoalDetail, { k: g.key })}
             >
@@ -7608,7 +8110,17 @@ function Goals() {
               </div>
             </Btn>
           ))}
-      </div>
+        </div>
+      ) : (
+        <Box>
+          <p class="quiet">
+            Highlight up to three goals from your list to keep them here.
+          </p>
+          <B cls="wide" onClick={() => go("Goals", "Goals")}>
+            Choose focus goals <ArrowRight size={15} />
+          </B>
+        </Box>
+      )}
       {counting}
       {study}
     </>
@@ -8359,8 +8871,15 @@ function Atlas() {
               [81, 46],
               [301, 60],
             ][i];
+            const openTrip = () => open(trip.name, Trip, { tid: trip.id }),
+              onKey = (e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  openTrip();
+                }
+              };
             return (
-              <g>
+              <g key={trip.id}>
                 <path
                   d={
                     "M301 60Q" +
@@ -8378,17 +8897,29 @@ function Atlas() {
                   stroke-width=".65"
                 />
                 <circle
+                  class="hit"
                   role="button"
+                  tabIndex={0}
                   aria-label={trip.name}
-                  onClick={() => open(trip.name, Trip, { tid: trip.id })}
+                  onClick={openTrip}
+                  onKeyDown={onKey}
+                  cx={x}
+                  cy={y}
+                  r="11"
+                  fill="transparent"
+                  stroke="none"
+                >
+                  <title>{trip.name}</title>
+                </circle>
+                <circle
+                  class="pin"
                   cx={x}
                   cy={y}
                   r="3.6"
                   stroke="#fff"
                   fill={trip.visited ? "#095a50" : "#b96235"}
-                >
-                  <title>{trip.name}</title>
-                </circle>
+                  pointer-events="none"
+                />
               </g>
             );
           })}
@@ -8398,9 +8929,16 @@ function Atlas() {
               // Trips added later are placed by their country.
               const at = tripSpot(trip);
               if (!at) return null;
-              const far = Math.hypot(at.x - 301, at.y - 60);
+              const far = Math.hypot(at.x - 301, at.y - 60),
+                openTrip = () => open(trip.name, Trip, { tid: trip.id }),
+                onKey = (e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    openTrip();
+                  }
+                };
               return (
-                <g>
+                <g key={trip.id}>
                   {far > 6 && (
                     <path
                       d={
@@ -8420,17 +8958,29 @@ function Atlas() {
                     />
                   )}
                   <circle
+                    class="hit"
                     role="button"
+                    tabIndex={0}
                     aria-label={trip.name + " · " + at.name}
-                    onClick={() => open(trip.name, Trip, { tid: trip.id })}
+                    onClick={openTrip}
+                    onKeyDown={onKey}
+                    cx={at.x}
+                    cy={at.y}
+                    r="11"
+                    fill="transparent"
+                    stroke="none"
+                  >
+                    <title>{trip.name}</title>
+                  </circle>
+                  <circle
+                    class="pin"
                     cx={at.x}
                     cy={at.y}
                     r="3.6"
                     stroke="#fff"
                     fill={trip.visited ? "#095a50" : "#b96235"}
-                  >
-                    <title>{trip.name}</title>
-                  </circle>
+                    pointer-events="none"
+                  />
                 </g>
               );
             })}
@@ -8492,14 +9042,14 @@ function YearCalendar() {
   const fill = (d) =>
       // A public holiday is drawn in red; how full the colour is still shows
       // the day's essentials.
-      // The dark theme keeps its two data colours: lime for kept, saffron
-      // for the day off, and a lower ceiling so the number stays readable.
+      // The dark theme keeps its two data colours: bio-mint for kept, warm
+      // amber for the day off, and a lower ceiling so the number stays clear.
       (holiday(d, own)
         ? dark
-          ? "rgba(244,182,95,"
+          ? "rgba(245,181,98,"
           : "rgba(200,72,63,"
         : dark
-          ? "rgba(217,242,126,"
+          ? "rgba(110,242,178,"
           : "rgba(68,158,131,") +
       ((dark ? 0.05 : 0.1) +
         ((dark ? 0.45 : 0.89) *
@@ -8589,9 +9139,9 @@ function YearCalendar() {
           </div>
         )}
         <small class="atlaskey pixelkey">
-          <i style={"background:" + (dark ? "#d9f27e" : "rgb(68,158,131)")} />
+          <i style={"background:" + (dark ? "#6ef2b2" : "rgb(68,158,131)")} />
           Essentials done
-          <i style={"background:" + (dark ? "#f4b65f" : "rgb(200,72,63)")} />
+          <i style={"background:" + (dark ? "#f5b562" : "rgb(200,72,63)")} />
           Public holiday
           {view === "Month" && (
             <>
@@ -8681,7 +9231,7 @@ function Life() {
               ? Math.round((h.target * lived) / 7)
               : period.filter((d) => applies(h, d)).length;
           return (
-            <>
+            <Fragment key={k}>
               <Row
                 title={h.title}
                 sub={
@@ -8701,7 +9251,7 @@ function Life() {
                 }
               />
               <Meter v={n} t={of || 1} />
-            </>
+            </Fragment>
           );
         })}
       </Box>
@@ -8768,7 +9318,7 @@ function DayPick({ v, set }) {
 // fraction: "7 days · target 5", never "7 of 5 days".
 const ofTarget = (n, t) =>
   n > t
-    ? n + " days · target " + t
+    ? n + (n === 1 ? " day" : " days") + " · target " + t
     : n + " of " + t + (t === 1 ? " day" : " days");
 const howMany = (n, word) => n + " " + word + (n === 1 ? "" : "s"),
   habitLine = (h) =>
@@ -10300,6 +10850,7 @@ function Copies() {
             {!viewing && (
               <Sure
                 icon={History}
+                disabled={!!busy}
                 label={busy === c.id ? "Restoring…" : "Restore this copy"}
                 ask={
                   "Replace your account on all synced devices with the copy from " +

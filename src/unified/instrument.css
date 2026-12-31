@@ -1,12 +1,15 @@
-/* The dark theme: a precision instrument.
+/* The dark theme: a precision obsidian instrument.
    Loaded last. Every rule here sits inside the dark theme's own selector, so
-   the light theme never reads a line of it. It changes colour, type and
-   material only: layout, sizes and behaviour stay where the other files put
-   them, except the phone tab bar, which loses its labels.
+   the light theme never reads a line of it.
 
-   One ground of deep teal-navy with fine grain. Text is ink or muted ink.
-   Three colours are kept for data marks and never for panels or prose:
-   lime for kept or good, saffron for attention, aqua for neutral data. */
+   Deep obsidian-charcoal ground (#03070a) with a controlled atmospheric teal
+   backlight behind crisp smoked-glass cards. Text stays luminous white or
+   muted slate-cyan. Four calibrated bioluminescent hues are reserved for data
+   marks and active glow:
+   - bio-mint (#6ef2b2) for kept, PRs, and active focus
+   - electric ice-cyan (#60def5) for neutral data and Fresnel glass depth
+   - warm amber (#f5b562) for attention, mid-rank, and open periods
+   - coral (#ff8b78) for over-budget or destructive actions */
 
 /* Keep OFL-Outfit.txt with this file. */
 @font-face {
@@ -18,106 +21,134 @@
 }
 
 #almanac27:has(> .aview[data-theme="night"]) {
-  --base: #081318;
-  --aura-a: #1a4756;
-  --aura-b: #0d222b;
-  --aura-c: #081318;
-  --lit: #d9f27e;
-  --warn: #f4b65f;
-  --data: #7fd6e8;
+  --base: #03070a;
+  --aura-a: #0f3f4e;
+  --aura-b: #071e29;
+  --aura-c: #03070a;
+  --lit: #6ef2b2;
+  --lit-core: #c8ffe4;
+  --warn: #f5b562;
+  --data: #60def5;
   --acc: var(--lit);
-  --acc-ink: #eef5f6;
-  --acc-glow: #d9f27e;
-  --acc-soft: rgba(255, 255, 255, 0.09);
-  /* Past a limit, or about to remove something: the one warm colour that is
-     not a data mark. */
-  --over: #ff9c86;
-  --over-soft: rgba(255, 156, 134, 0.12);
+  --acc-ink: #f0f6f8;
+  --acc-glow: #6ef2b2;
+  --acc-soft: rgba(110, 242, 178, 0.11);
+  --over: #ff8b78;
+  --over-soft: rgba(255, 139, 120, 0.13);
 
-  /* Clear glass: a sheen from the top-left corner that falls away to almost
-     nothing, a crisp edge, a bright top lip and a soft shadow beneath. */
-  --pane: linear-gradient(
-    158deg,
-    rgba(190, 232, 245, 0.115) 0%,
-    rgba(190, 232, 245, 0.045) 38%,
-    rgba(190, 232, 245, 0.022) 100%
+  /* Direction B obsidian surfaces: deep recessed orb radial depth from subtle
+     upper-left cool mist into abyssal obsidian, framed by a hairline icy rim
+     and surgical curved bottom-right specular light catch. */
+  --pane: radial-gradient(
+    120% 95% at 16% 0%,
+    rgba(17, 42, 56, 0.48) 0%,
+    rgba(6, 15, 22, 0.86) 54%,
+    rgba(3, 8, 13, 0.94) 100%
   );
-  --pane-flat: rgba(190, 232, 245, 0.05);
-  --pane-edge: rgba(200, 236, 246, 0.13);
+  --pane-flat: radial-gradient(
+    115% 95% at 15% 0%,
+    rgba(12, 30, 40, 0.56) 0%,
+    rgba(4, 10, 15, 0.9) 100%
+  );
+  --pane-edge: rgba(210, 244, 255, 0.12);
   --pane-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.14),
-    0 18px 34px -22px rgba(0, 0, 0, 0.75);
-  --raised: rgba(255, 255, 255, 0.07);
-  --raised-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
-  --well: rgba(0, 0, 0, 0.24);
-  --well-edge: rgba(255, 255, 255, 0.11);
-  --well-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.32);
-  --chrome: rgba(8, 20, 26, 0.8);
-  --sheet: rgba(11, 27, 34, 0.88);
-  --sheet-solid: #0d2029;
-  --tray: rgba(16, 38, 47, 0.94);
-  /* No grain: on a phone's dense screen it reads as rough paper. */
+    inset 0 1px 0 rgba(232, 249, 255, 0.13),
+    inset 0 0 0 0.5px rgba(200, 238, 250, 0.045),
+    0 22px 48px -24px rgba(0, 0, 0, 0.92);
+  --raised: radial-gradient(
+    circle at 38% 30%,
+    rgba(16, 38, 50, 0.76) 0%,
+    rgba(5, 13, 19, 0.94) 72%,
+    rgba(3, 8, 12, 0.98) 100%
+  );
+  --raised-shadow:
+    inset 0 1px 0 rgba(230, 248, 255, 0.14),
+    inset -1.2px -1.2px 0 rgba(110, 242, 178, 0.16),
+    0 8px 18px -10px rgba(0, 0, 0, 0.88);
+  --well: rgba(3, 8, 13, 0.78);
+  --well-edge: rgba(200, 238, 250, 0.13);
+  --well-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.65);
+  --chrome: rgba(5, 12, 18, 0.86);
+  --sheet: radial-gradient(
+    125% 90% at 22% 0%,
+    rgba(14, 35, 47, 0.96) 0%,
+    rgba(5, 13, 19, 0.98) 54%,
+    rgba(3, 8, 12, 0.99) 100%
+  );
+  --sheet-solid: #050d13;
+  --tray: rgba(6, 15, 22, 0.96);
   --grain: none;
   --ser: "Outfit", "Instrument Sans", Arial, sans-serif;
   font-family: "Outfit", "Instrument Sans", Arial, sans-serif;
 
-  /* The old dark theme set a palette per page. Here every page shares one,
-     and keeps a hue of its own only in the light behind it. */
+  /* Unified obsidian ground with subtle atmospheric backlight hue per page. */
   &:has(> .aview[data-page]) {
-    --aura-a: #1a4756;
-    --aura-b: #0d222b;
-    --aura-c: #081318;
+    --aura-a: #0f3f4e;
+    --aura-b: #071e29;
+    --aura-c: #03070a;
     --acc: var(--lit);
-    --acc-ink: #eef5f6;
+    --acc-ink: #f0f6f8;
   }
   &:has(> .aview[data-page="Train"]) {
-    --aura-a: #1b3f5e;
+    --aura-a: #103a52;
   }
   &:has(> .aview[data-page="Money"]) {
-    --aura-a: #17514a;
+    --aura-a: #0d4540;
   }
   &:has(> .aview[data-page="Goals"]) {
-    --aura-a: #2a3c66;
+    --aura-a: #1a3457;
   }
   &:has(> .aview[data-page="Life"]) {
-    --aura-a: #16496a;
+    --aura-a: #0f3f59;
   }
 
-  /* One light, high and to the right, falling away into the ground, and a
-     fainter one low on the left so glass has something to show through. */
+  /* Atmospheric depth light: cool luminous wash above and behind the frosted
+     glass cards so translucent panels catch light cleanly without washing
+     out the obsidian ground. */
   &::before {
     background:
       radial-gradient(
-        120% 44% at 78% 0%,
-        var(--aura-a) 0%,
-        var(--aura-b) 48%,
+        115% 42% at 76% 0%,
+        color-mix(in srgb, var(--aura-a) 88%, transparent) 0%,
+        color-mix(in srgb, var(--aura-b) 62%, transparent) 44%,
         transparent 100%
       ),
       radial-gradient(
-        90% 38% at 0% 100%,
-        color-mix(in srgb, var(--aura-a) 55%, transparent) 0%,
+        78% 36% at 50% 42%,
+        color-mix(in srgb, var(--aura-a) 34%, transparent) 0%,
+        transparent 100%
+      ),
+      radial-gradient(
+        82% 38% at 4% 100%,
+        color-mix(in srgb, var(--aura-a) 44%, transparent) 0%,
         transparent 100%
       );
   }
 
   .product.night {
-    --ink: #eef5f6;
-    --sub: #8fa7b1;
-    --bg: rgba(255, 255, 255, 0.04);
-    --paper: #0f232c;
-    --edge: rgba(255, 255, 255, 0.085);
-    --spot: rgba(255, 255, 255, 0.07);
-    --aqua: rgba(127, 214, 232, 0.12);
-    --mint: rgba(217, 242, 126, 0.12);
-    --land: #3f6b7a;
-    --sea: #d9f27e;
-    --lime: #d9f27e;
+    --ink: #f0f6f8;
+    --sub: #829aa6;
+    --bg: rgba(205, 238, 248, 0.04);
+    --paper: #0a171f;
+    --edge: rgba(205, 238, 248, 0.08);
+    --spot: rgba(205, 238, 248, 0.07);
+    --aqua: rgba(96, 222, 245, 0.12);
+    --mint: rgba(110, 242, 178, 0.12);
+    --land: #2d5564;
+    --sea: #6ef2b2;
+    --lime: #6ef2b2;
   }
 
-  /* ---------- Type ---------- */
+  /* Harmonize keyboard focus ring with dark palette. */
+  button:focus-visible {
+    outline: 2px solid var(--data);
+    outline-offset: 2px;
+  }
+
+  /* ---------- Typography ---------- */
   :is(h1, h2, h3) {
     font-weight: 300;
-    letter-spacing: -0.015em;
+    letter-spacing: -0.018em;
   }
   .kicker {
     font-family: inherit;
@@ -128,17 +159,52 @@
     color: var(--sub);
   }
 
-  /* ---------- Phone tab bar: icons only, the open one lit by an arc ---------- */
+  /* ---------- Floating bottom dock: icons only, gliding luminous orb ---------- */
   @container device (max-width:760px) {
-    /* The bar runs the width of the screen, as in the light theme. */
     nav {
       padding: 6px;
-      border-radius: 34px;
-      border-color: rgba(200, 236, 246, 0.13);
-      background: rgba(9, 22, 28, 0.8);
+      border-radius: 36px;
+      border: 1px solid rgba(196, 236, 248, 0.13);
+      background: linear-gradient(
+        180deg,
+        rgba(14, 28, 36, 0.78) 0%,
+        rgba(6, 13, 18, 0.88) 100%
+      );
+      -webkit-backdrop-filter: blur(30px) saturate(1.7);
+      backdrop-filter: blur(30px) saturate(1.7);
       box-shadow:
-        inset 0 1px 0 rgba(255, 255, 255, 0.12),
-        0 18px 40px rgba(0, 0, 0, 0.5);
+        inset 0 1px 0 rgba(235, 250, 255, 0.14),
+        0 20px 44px rgba(0, 0, 0, 0.75);
+      isolation: isolate;
+    }
+    nav .dockglow {
+      display: grid;
+      place-items: center;
+      position: absolute;
+      z-index: 0;
+      top: 50%;
+      left: 6px;
+      width: calc((100% - 12px) / 5);
+      height: 54px;
+      transform: translate3d(calc(var(--i, 0) * 100%), -50%, 0);
+      transition: transform 0.38s cubic-bezier(0.22, 1.12, 0.32, 1);
+      pointer-events: none;
+    }
+    nav .dockglow::before {
+      content: "";
+      width: 54px;
+      height: 54px;
+      border-radius: 50%;
+      background: radial-gradient(
+        circle at 75% 58%,
+        rgba(110, 242, 178, 0.14) 0%,
+        rgba(4, 11, 15, 0.96) 64%
+      );
+      box-shadow:
+        inset -2px 0 0 rgba(180, 255, 224, 0.92),
+        inset -6px 0 12px -4px rgba(110, 242, 178, 0.5),
+        inset 0 1px 0 rgba(235, 250, 255, 0.12),
+        5px 0 18px -6px rgba(110, 242, 178, 0.62);
     }
     nav button {
       justify-self: center;
@@ -147,8 +213,10 @@
       border-radius: 50%;
       color: var(--sub);
       gap: 0;
+      background: none;
+      box-shadow: none;
     }
-    /* The name stays for screen readers and is hidden from sight. */
+    /* The accessible name remains for screen readers. */
     nav button span {
       position: absolute;
       width: 1px;
@@ -158,10 +226,10 @@
       white-space: nowrap;
     }
     nav button svg,
-    nav button:nth-child(3) svg,
-    nav .on:not(:nth-child(3)) svg {
-      width: 23px;
-      height: 23px;
+    nav button:nth-of-type(3) svg,
+    nav .on:not(:nth-of-type(3)) svg {
+      width: 22px;
+      height: 22px;
       margin: 0;
       padding: 0;
       border-radius: 0;
@@ -170,31 +238,163 @@
       color: inherit;
     }
     nav button.on,
-    nav button:nth-child(3).on {
-      color: var(--ink);
-      background: #06141a;
-      box-shadow:
-        inset -2px 0 0 var(--lit),
-        inset -8px 0 10px -6px rgba(217, 242, 126, 0.35),
-        8px 0 18px -8px rgba(217, 242, 126, 0.75);
+    nav button:nth-of-type(3).on {
+      color: #f4fbfc;
+      background: transparent;
+      box-shadow: none;
+    }
+    nav button.on svg {
+      filter: drop-shadow(0 0 6px rgba(180, 255, 226, 0.45));
     }
   }
 
-  /* ---------- Panes: one quiet glass, almost no edge ---------- */
+  /* ---------- Panes: Direction B recessed obsidian cards with curved crescent rim ---------- */
   :is(.box, .story, .metric, .strip, .darkpanel, .hero, .box.world) {
+    position: relative;
     background: var(--pane);
     border: 1px solid var(--pane-edge);
     box-shadow: var(--pane-shadow);
     color: var(--ink);
   }
   :is(.box, .metric, .darkpanel, .hero) {
-    border-radius: 26px;
+    border-radius: 24px;
+  }
+  .story {
+    border-radius: 22px;
+  }
+  /* Signature Direction B curved bottom-right specular rim arc across cards,
+     matching the floating dock orb and every dark medallion. */
+  :is(
+    .box,
+    .story,
+    .metric,
+    .strip,
+    .darkpanel,
+    .hero,
+    .box.world,
+    .bodystats,
+    .receipt,
+    .rest,
+    .daybanner,
+    .pickGroup,
+    .emblempick button
+  )::after {
+    content: "";
+    position: absolute;
+    inset: -1px;
+    border-radius: inherit;
+    padding: 1.35px;
+    background: conic-gradient(
+      from 0deg at 50% 50%,
+      transparent 0deg,
+      transparent 72deg,
+      color-mix(in srgb, var(--card-rim, var(--data)) 62%, transparent) 118deg,
+      color-mix(in srgb, var(--card-rim, var(--data)) 96%, #ffffff 30%) 146deg,
+      color-mix(in srgb, var(--card-rim, var(--data)) 40%, transparent) 174deg,
+      transparent 204deg,
+      transparent 360deg
+    );
+    -webkit-mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    mask-composite: exclude;
+    pointer-events: none;
+    opacity: var(--rim-o, 0.34);
+    transition: opacity 0.24s ease;
+  }
+  /* Semantic rim hierarchy: calm by default, illuminated on hero/active cards. */
+  .metric.aqua {
+    --card-rim: var(--data);
+    --rim-o: 0.72;
+  }
+  .metric.cash,
+  .box.cash,
+  .box:has(.liftrings),
+  .rest,
+  .daybanner {
+    --card-rim: var(--lit);
+    --rim-o: 0.74;
+  }
+  .box.cash:has(.over, .overflag),
+  .metric:has(.over, .overflag) {
+    --card-rim: var(--over);
+    --rim-o: 0.86;
+  }
+  .bodystats,
+  .box.world,
+  .story:has(> .focusring) {
+    --card-rim: var(--data);
+    --rim-o: 0.64;
+  }
+  .story:has(> .focusring .arc.best) {
+    --card-rim: var(--lit);
+    --rim-o: 0.88;
+  }
+  .box:has(.expanded) {
+    --card-rim: var(--lit);
+    --rim-o: 0.56;
+  }
+  @media (hover: hover) {
+    :is(
+        button.story,
+        .story:has(> .focusring),
+        .metric,
+        .receipt,
+        .pickGroup,
+        .emblempick button
+      ):hover::after {
+      opacity: 0.88;
+    }
   }
   .box .box,
   dialog .box {
     background: var(--pane-flat);
     border-radius: 18px;
-    box-shadow: none;
+    border-color: rgba(200, 238, 250, 0.085);
+    box-shadow: inset 0 1px 0 rgba(232, 249, 255, 0.06);
+  }
+  :is(.box .box, dialog .box)::after {
+    display: none;
+  }
+  .summaryline,
+  .receipt {
+    position: relative;
+    background: var(--pane-flat);
+    border: 1px solid var(--pane-edge);
+    box-shadow: inset 0 1px 0 rgba(232, 249, 255, 0.08);
+    color: var(--ink);
+  }
+  .pickGroup,
+  .emblempick button {
+    position: relative;
+    background: var(--pane-flat);
+    border: 1px solid rgba(200, 238, 250, 0.11);
+    box-shadow: inset 0 1px 0 rgba(232, 249, 255, 0.07);
+    --rim-o: 0.24;
+  }
+  .pickGroup[aria-pressed="true"],
+  .emblempick button[aria-pressed="true"] {
+    background: radial-gradient(
+      circle at 42% 30%,
+      rgba(16, 42, 54, 0.78) 0%,
+      rgba(5, 13, 19, 0.94) 72%,
+      rgba(3, 8, 12, 0.98) 100%
+    );
+    border-color: rgba(110, 242, 178, 0.32);
+    --card-rim: var(--lit);
+    --rim-o: 0.95;
+  }
+  .rest {
+    position: relative;
+    background: var(--pane);
+    border: 1px solid rgba(110, 242, 178, 0.22);
+    box-shadow:
+      inset 0 1px 0 rgba(232, 249, 255, 0.1),
+      0 14px 28px -16px rgba(0, 0, 0, 0.85);
   }
   .darkpanel p {
     color: var(--sub);
@@ -203,35 +403,183 @@
   .darkpanel .kicker {
     color: var(--sub);
   }
+  .daybanner {
+    position: relative;
+    background: var(--pane-flat);
+    border-color: rgba(110, 242, 178, 0.24);
+  }
+  .runin {
+    background: var(--pane-flat);
+    border-color: var(--pane-edge);
+  }
 
-  /* ---------- Controls: text is ink, colour is for marks ---------- */
+  /* Recessed obsidian dialogs & form fields. */
+  dialog.sheet {
+    background: var(--sheet);
+    border: 1px solid rgba(210, 244, 255, 0.15);
+    box-shadow:
+      inset 0 1px 0 rgba(232, 249, 255, 0.18),
+      inset -1.5px -1.5px 0 rgba(96, 222, 245, 0.24),
+      0 42px 94px -22px rgba(0, 0, 0, 0.94);
+  }
+  dialog.sheet > .spread:first-child {
+    background: rgba(5, 13, 19, 0.94);
+    border-bottom: 1px solid rgba(210, 244, 255, 0.08);
+  }
+  :is(input, textarea, select):focus,
+  .sheet :is(input, select):focus {
+    border-color: rgba(96, 222, 245, 0.56);
+    box-shadow:
+      inset 0 2px 6px rgba(0, 0, 0, 0.6),
+      0 0 0 1px rgba(96, 222, 245, 0.26),
+      0 0 14px -4px rgba(96, 222, 245, 0.45);
+  }
+
+  /* ---------- Controls: recessed orb pills, curved-rim active states ---------- */
+  .circle,
+  .inc {
+    background: var(--raised);
+    border-color: rgba(210, 244, 255, 0.14);
+    box-shadow: var(--raised-shadow);
+    color: var(--ink);
+  }
+  @media (hover: hover) {
+    :is(.circle, .inc):hover {
+      border-color: rgba(110, 242, 178, 0.36);
+      box-shadow:
+        inset 0 1px 0 rgba(232, 249, 255, 0.18),
+        inset -1.6px -1.4px 0 rgba(110, 242, 178, 0.62),
+        0 8px 18px -8px rgba(110, 242, 178, 0.28);
+    }
+  }
   .pill,
   .darkpanel .pill {
     color: var(--ink);
+    background: var(--raised);
+    border-color: rgba(210, 244, 255, 0.13);
+    box-shadow:
+      inset 0 1px 0 rgba(232, 249, 255, 0.12),
+      inset -1.2px -1px 0 rgba(96, 222, 245, 0.16);
+  }
+  .pill.danger {
+    color: var(--over);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 220, 214, 0.12),
+      inset -1.2px -1px 0 rgba(255, 139, 120, 0.28);
+  }
+  .overflag {
+    color: var(--over);
   }
   .chips .solid,
   .sheet .chips .solid,
   .darkpanel .chips .solid {
-    background: rgba(255, 255, 255, 0.15);
+    background: radial-gradient(
+      circle at 42% 30%,
+      rgba(18, 44, 56, 0.88) 0%,
+      rgba(5, 14, 20, 0.96) 100%
+    );
     color: var(--ink);
+    box-shadow:
+      inset 0 1px 0 rgba(235, 250, 255, 0.2),
+      inset -1.6px -1.2px 0 rgba(110, 242, 178, 0.72),
+      0 0 14px -6px rgba(110, 242, 178, 0.42);
+  }
+  .switches {
+    background: rgba(3, 9, 14, 0.88);
+    border-color: rgba(210, 244, 255, 0.12);
+    box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.62);
+  }
+  .switches::before {
+    background: radial-gradient(
+      115% 110% at 36% 24%,
+      rgba(18, 44, 56, 0.88) 0%,
+      rgba(5, 13, 19, 0.98) 76%
+    );
+    box-shadow:
+      inset 0 1px 0 rgba(235, 250, 255, 0.16),
+      inset -1.8px -1.2px 0 rgba(110, 242, 178, 0.76),
+      inset 0 0 0 1px rgba(210, 244, 255, 0.1),
+      4px 0 14px -6px rgba(110, 242, 178, 0.42);
   }
   .switches button.chosen {
     color: var(--ink);
     font-weight: 500;
-    background: rgba(255, 255, 255, 0.11);
-    box-shadow: none;
   }
   .week .sel {
-    background: rgba(255, 255, 255, 0.11);
-    border-color: rgba(238, 245, 246, 0.55);
+    background: radial-gradient(
+      circle at 42% 30%,
+      rgba(16, 42, 54, 0.86) 0%,
+      rgba(5, 13, 19, 0.96) 100%
+    );
+    border-color: rgba(110, 242, 178, 0.42);
     color: var(--ink);
-    box-shadow: none;
+    box-shadow:
+      inset 0 1px 0 rgba(235, 250, 255, 0.16),
+      inset -1.6px -1.4px 0 rgba(110, 242, 178, 0.82),
+      0 0 16px -4px rgba(110, 242, 178, 0.36);
   }
   .product.night .solid:not(.chips .solid) {
-    color: #06141a;
+    background: linear-gradient(
+      180deg,
+      rgba(110, 242, 178, 0.22) 0%,
+      rgba(18, 68, 58, 0.56) 54%,
+      rgba(6, 22, 21, 0.92) 100%
+    );
+    border: 1px solid rgba(110, 242, 178, 0.42);
+    color: #ecfff6;
+    box-shadow:
+      inset 0 1px 0 rgba(215, 255, 236, 0.34),
+      inset -2px -1.4px 0 rgba(146, 250, 210, 0.9),
+      0 12px 26px -10px rgba(110, 242, 178, 0.42);
+  }
+  @media (hover: hover) {
+    .product.night .solid:not(.chips .solid):hover {
+      background: linear-gradient(
+        180deg,
+        rgba(110, 242, 178, 0.3) 0%,
+        rgba(22, 82, 68, 0.64) 54%,
+        rgba(8, 28, 26, 0.94) 100%
+      );
+      box-shadow:
+        inset 0 1px 0 rgba(225, 255, 242, 0.42),
+        inset -2.2px -1.6px 0 rgba(168, 255, 220, 0.96),
+        0 14px 28px -8px rgba(110, 242, 178, 0.55);
+    }
+  }
+  .product.night .quick button.solid {
+    background: linear-gradient(
+      180deg,
+      rgba(110, 242, 178, 0.22) 0%,
+      rgba(18, 68, 58, 0.56) 54%,
+      rgba(6, 22, 21, 0.92) 100%
+    );
+    border-color: rgba(110, 242, 178, 0.46);
+    color: #ecfff6;
+    box-shadow:
+      inset 0 1px 0 rgba(215, 255, 236, 0.34),
+      inset -1.8px -1.2px 0 rgba(146, 250, 210, 0.88);
+  }
+  .product.night .quick button:not(.solid) {
+    background: var(--raised);
+    border-color: rgba(210, 244, 255, 0.13);
   }
 
-  /* ---------- Data: hairlines that end in a dot ---------- */
+  /* Timeline micro-dotted telemetry spine & orb checks. */
+  .dayplan .trow:not(:last-child) em::after {
+    background: none;
+    border-left: 1px dotted rgba(210, 244, 255, 0.24);
+  }
+  .dayplan .tick .check,
+  .check {
+    background: radial-gradient(
+      circle at 40% 34%,
+      rgba(14, 34, 46, 0.72) 0%,
+      rgba(4, 10, 15, 0.94) 100%
+    );
+    border-color: rgba(210, 244, 255, 0.22);
+  }
+
+  /* ---------- Data: hairlines ending in crisp glowing beads ---------- */
   .ring {
     color: var(--lit);
   }
@@ -239,10 +587,11 @@
     overflow: visible;
     border-radius: 0;
     background: linear-gradient(
-        rgba(238, 245, 246, 0.16),
-        rgba(238, 245, 246, 0.16)
+        rgba(220, 240, 248, 0.14),
+        rgba(220, 240, 248, 0.14)
       )
       center / 100% 1px no-repeat;
+    box-shadow: none;
   }
   .meter div {
     position: relative;
@@ -250,62 +599,90 @@
     margin-top: 2px;
     border-radius: 0;
     background: var(--data) !important;
+    box-shadow: 0 0 8px rgba(96, 222, 245, 0.45);
   }
+  .meter.over div,
+  .meter div.over,
   .meter div[style*="c26b46"] {
-    background: var(--warn) !important;
+    background: var(--over) !important;
+    box-shadow: 0 0 8px rgba(255, 139, 120, 0.5);
   }
   .meter div::after {
     content: "";
     position: absolute;
-    right: -4px;
-    top: -3px;
-    width: 8px;
-    height: 8px;
+    right: -3.5px;
+    top: -2.5px;
+    width: 7px;
+    height: 7px;
     border-radius: 50%;
     background: inherit;
+    box-shadow:
+      0 0 0 1px rgba(255, 255, 255, 0.35),
+      0 0 8px currentColor;
+  }
+  .meter.unfilled div {
+    box-shadow: none;
+  }
+  .meter.unfilled div::after {
+    display: none;
   }
   .trend .line {
     stroke: var(--data);
-    stroke-width: 1.5;
+    stroke-width: 1.6;
   }
   .trend .area {
-    fill: rgba(127, 214, 232, 0.07);
+    fill: rgba(96, 222, 245, 0.08);
   }
   .trend :is(.dot, .mark) {
     fill: var(--data);
   }
   .trend .cross {
-    stroke: var(--ink);
+    stroke: rgba(235, 248, 252, 0.45);
   }
   .spark polyline {
     stroke: var(--data);
-    stroke-width: 1.5;
+    stroke-width: 1.6;
   }
   .spark circle {
     fill: var(--data);
+    stroke: #07131a;
   }
 
-  /* ---------- Pictures: one tone, so they sit in the instrument ---------- */
-  :is(.medal, .emblem) {
-    filter: grayscale(1) brightness(1.2) contrast(0.92);
-    opacity: 0.88;
+  /* ---------- Medallions & scene art: Direction B native obsidian orbs ---------- */
+  .medal,
+  .medal.orbmedal {
+    filter: none;
+    opacity: 1;
+    overflow: visible;
   }
-  :is(.story .art, .pillarart, .legendary) {
-    filter: grayscale(1) sepia(0.5) hue-rotate(150deg) saturate(1.5)
-      brightness(0.78);
+  .emblem {
+    filter: saturate(0.8) brightness(0.95);
+    opacity: 0.92;
+  }
+  /* Only tint canvas art, NEVER .legendary text containers! */
+  :is(.story .art, .pillarart) {
+    filter: grayscale(0.85) sepia(0.28) hue-rotate(155deg) saturate(1.45)
+      brightness(0.72) contrast(1.08);
+  }
+  .legendary h3 {
+    color: var(--ink);
+  }
+  .legendary small {
+    color: var(--sub);
   }
 
   /* ---------- The opening of Today and of Train, Progress ---------- */
   .gauge {
     max-width: 460px;
-    margin: 0 auto 6px;
+    margin: 0 auto 8px;
     padding: 4px 6px 0;
   }
   .gauge h1 {
     margin: 0;
-    font-size: 23px;
-    line-height: 1.3;
-    letter-spacing: -0.01em;
+    font-size: 22px;
+    line-height: 1.32;
+    letter-spacing: -0.015em;
+    font-weight: 300;
   }
   .gauge h1 span {
     color: var(--sub);
@@ -314,34 +691,44 @@
     margin: 0;
     line-height: 1;
     font-weight: 200;
-    letter-spacing: -0.04em;
+    letter-spacing: -0.045em;
     white-space: nowrap;
   }
   .gauge .count b {
     font-weight: 200;
-    background: linear-gradient(180deg, #fff 25%, #86aab8 100%);
+    background: linear-gradient(180deg, #ffffff 18%, #7fa0ae 100%);
     -webkit-background-clip: text;
     background-clip: text;
     color: transparent;
   }
   .gauge .count i {
     font-style: normal;
-    color: rgba(238, 245, 246, 0.46);
+    color: rgba(235, 246, 250, 0.38);
   }
   .gauge .callout {
     position: absolute;
-    z-index: 1;
+    z-index: 2;
     max-width: 46%;
     height: 30px;
     box-sizing: border-box;
-    padding: 0 12px;
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    padding: 0 11px;
+    border: 1px solid rgba(210, 244, 255, 0.14);
     border-radius: 15px;
-    background: rgba(13, 32, 40, 0.86);
+    background: radial-gradient(
+      115% 110% at 28% 18%,
+      rgba(16, 38, 50, 0.88) 0%,
+      rgba(5, 13, 19, 0.94) 100%
+    );
+    -webkit-backdrop-filter: blur(16px);
+    backdrop-filter: blur(16px);
+    box-shadow:
+      inset 0 1px 0 rgba(235, 250, 255, 0.13),
+      inset -1.4px -1px 0 rgba(96, 222, 245, 0.24),
+      0 8px 18px -8px rgba(0, 0, 0, 0.78);
     display: flex;
     align-items: center;
-    gap: 7px;
-    font-size: 13px;
+    gap: 6px;
+    font-size: 12.5px;
     font-weight: 300;
     color: var(--sub);
     white-space: nowrap;
@@ -350,8 +737,13 @@
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
-    font-weight: 400;
+    font-weight: 450;
     color: var(--ink);
+  }
+  .gauge .callout em {
+    font-style: normal;
+    flex: none;
+    color: var(--sub);
   }
   .gauge .callout u {
     flex: none;
@@ -364,6 +756,7 @@
   .gauge .callout u.on {
     border-color: var(--lit);
     background: var(--lit);
+    box-shadow: 0 0 7px rgba(110, 242, 178, 0.75);
   }
   .dial {
     position: relative;
@@ -390,31 +783,38 @@
     fill: none;
     stroke-linecap: round;
   }
+  .dial .aura {
+    stroke: none;
+  }
+  .dial .ringrail {
+    stroke: rgba(210, 238, 248, 0.14);
+    stroke-width: 1;
+    stroke-dasharray: 1.2 4.4;
+  }
   .dial .lit {
     stroke: var(--lit);
-    stroke-width: 3.2;
-    filter: drop-shadow(0 0 5px rgba(217, 242, 126, 0.7));
+    stroke-width: 2.8;
   }
   .dial .unlit {
-    stroke: rgba(238, 245, 246, 0.24);
-    stroke-width: 1.5;
-  }
-  .dial svg .pip {
-    display: none;
+    stroke: rgba(220, 240, 248, 0.24);
+    stroke-width: 1.25;
   }
   .dial .lead {
-    stroke: rgba(238, 245, 246, 0.45);
+    stroke: rgba(220, 240, 248, 0.36);
+    stroke-width: 1;
   }
   .dial svg .end {
-    fill: #06141a;
+    fill: #eefbf5;
     stroke: var(--lit);
-    stroke-width: 1.6;
+    stroke-width: 1.5;
   }
   .dial svg .end.open {
+    fill: #050d12;
     stroke: var(--warn);
   }
   .dial .floor {
-    stroke: rgba(238, 245, 246, 0.16);
+    stroke: rgba(220, 240, 248, 0.12);
+    stroke-width: 1;
   }
   .dial .count {
     position: absolute;
@@ -422,10 +822,10 @@
     right: 0;
     bottom: 3.6%;
     text-align: center;
-    font-size: 39cqw;
+    font-size: 38cqw;
   }
   .dial .callout {
-    top: 12%;
+    top: 10%;
   }
   .dial .callout.l {
     left: 0;
@@ -436,21 +836,22 @@
   .gaugenote {
     margin: 8px 0 14px;
     text-align: center;
-    font-size: 15px;
+    font-size: 14.5px;
     color: var(--sub);
   }
 
+  /* ---------- Train -> Progress hero: Fresnel body over obsidian ---------- */
   .gauge.body {
     container-type: inline-size;
-    margin-bottom: 14px;
+    margin-bottom: 18px;
   }
   .gauge.body h1 {
     text-align: center;
   }
   .bodydial {
     position: relative;
-    height: 152cqw;
-    margin-top: 4px;
+    height: 154cqw;
+    margin-top: 2px;
   }
   .bodydial .count {
     position: absolute;
@@ -458,39 +859,40 @@
     right: 0;
     top: 0;
     text-align: center;
-    font-size: 44cqw;
+    font-size: 42cqw;
     line-height: 0.9;
   }
   .bodydial .unit {
     position: absolute;
     left: 0;
     right: 0;
-    top: 39.5cqw;
+    top: 36.5cqw;
     margin: 0;
     text-align: center;
-    font-size: 15px;
+    font-size: 14px;
     color: var(--sub);
   }
   .bodydial .figure {
     position: absolute;
-    left: 32cqw;
-    top: 47cqw;
-    width: 36cqw;
+    left: 31cqw;
+    top: 44cqw;
+    width: 38cqw;
   }
   .bodydial .figure svg {
     display: block;
     width: 100%;
     overflow: visible;
-    filter: drop-shadow(0 0 22px rgba(110, 205, 232, 0.32));
+    filter: drop-shadow(0 0 24px rgba(96, 222, 245, 0.22));
   }
-  /* A callout stands beside the body: the name over its figure. */
+  /* Callouts sit cleanly beside the body; leader lines end in glowing pins. */
   .bodydial .callout {
-    display: block;
+    display: grid;
+    gap: 1px;
     height: auto;
-    max-width: 30cqw;
-    padding: 5px 11px 6px;
+    max-width: 32cqw;
+    padding: 6px 11px;
     border-radius: 14px;
-    line-height: 1.3;
+    line-height: 1.28;
     white-space: normal;
   }
   .bodydial .callout b {
@@ -498,6 +900,10 @@
     align-items: center;
     gap: 6px;
     white-space: nowrap;
+  }
+  .bodydial .callout span {
+    font-size: 12px;
+    color: var(--sub);
   }
   .bodydial .callout.l {
     left: 0;
@@ -507,8 +913,9 @@
   }
   .bodydial .lead {
     position: absolute;
+    z-index: 1;
     height: 0;
-    border-top: 1px solid rgba(238, 245, 246, 0.5);
+    border-top: 1px solid rgba(220, 242, 248, 0.48);
   }
   .bodydial .lead.l {
     left: 8px;
@@ -524,60 +931,75 @@
     width: 7px;
     height: 7px;
     border-radius: 50%;
-    background: var(--ink);
+    background: #ffffff;
+    box-shadow:
+      0 0 0 2.5px rgba(110, 242, 178, 0.35),
+      0 0 10px rgba(200, 255, 240, 0.9);
   }
   .bodydial .lead.r::after {
     right: auto;
     left: -4px;
     box-sizing: border-box;
     border: 1.6px solid var(--warn);
-    background: #06141a;
+    background: #040b0f;
+    box-shadow: 0 0 8px rgba(245, 181, 98, 0.55);
   }
-  .bodydial .sets {
-    position: absolute;
-    left: 0.5cqw;
-    top: 124cqw;
+  .bodystats {
+    position: relative;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 16px;
+    margin-top: 6px;
+    padding: 12px 16px;
+    border-radius: 18px;
+    background: var(--pane);
+    border: 1px solid var(--pane-edge);
+    box-shadow: var(--pane-shadow);
+  }
+  .bodystats .sets {
     margin: 0;
     font-size: 13px;
     color: var(--sub);
   }
-  .bodydial .sets.r {
-    left: auto;
-    right: 0.5cqw;
+  .bodystats .sets.r {
     text-align: right;
   }
-  .bodydial .sets b {
+  .bodystats .sets b {
     display: block;
-    font-size: 13cqw;
+    margin-top: 2px;
+    font-size: clamp(28px, 8cqw, 40px);
     line-height: 1.05;
     font-weight: 200;
     letter-spacing: -0.03em;
     color: var(--ink);
   }
-  .bodydial .sets b i {
+  .bodystats .sets b i {
     font-style: normal;
-    color: rgba(238, 245, 246, 0.46);
+    color: rgba(235, 246, 250, 0.42);
   }
 
   /* ---------- Calendar, focus map, muscle map, spending bar ---------- */
   .monthgrid button.holiday,
   .pixels button.holiday {
-    color: #ffd9a3;
-    box-shadow: inset 0 0 0 1.5px rgba(244, 182, 95, 0.7);
+    color: #ffdca8;
+    box-shadow: inset 0 0 0 1.5px rgba(245, 181, 98, 0.72);
   }
   .monthgrid button.highlight,
   .pixels button.highlight {
     outline-color: var(--ink);
   }
   .monthgrid button.today {
-    box-shadow: inset 0 0 0 2px var(--lit);
+    box-shadow:
+      inset 0 0 0 1.6px var(--lit),
+      0 0 10px -2px rgba(110, 242, 178, 0.45);
   }
   .universe {
     background: radial-gradient(
       ellipse at 50% 46%,
-      rgba(95, 180, 207, 0.2) 0,
-      rgba(95, 180, 207, 0.05) 46%,
-      transparent 72%
+      rgba(96, 222, 245, 0.14) 0,
+      rgba(16, 48, 62, 0.12) 48%,
+      rgba(4, 10, 14, 0.5) 100%
     );
     border: 1px solid var(--pane-edge);
   }
@@ -586,8 +1008,10 @@
   }
   .nucleus {
     color: var(--ink);
-    background: rgba(8, 20, 26, 0.72);
-    box-shadow: inset 0 0 0 1px rgba(238, 245, 246, 0.2);
+    background: rgba(5, 13, 18, 0.84);
+    box-shadow:
+      inset 0 0 0 1px rgba(196, 236, 248, 0.18),
+      0 0 24px rgba(96, 222, 245, 0.14);
   }
   .nucleus span {
     font-weight: 200;
@@ -596,16 +1020,27 @@
     --hue: #eef5f6 !important;
   }
   .orb span {
-    background: rgba(8, 20, 26, 0.72);
+    background: radial-gradient(
+      circle at 42% 34%,
+      rgba(12, 30, 40, 0.86) 0%,
+      rgba(4, 10, 15, 0.96) 100%
+    );
     color: var(--ink);
-    box-shadow: inset 0 0 0 1px rgba(238, 245, 246, 0.24);
+    box-shadow:
+      inset 0 1px 0 rgba(230, 248, 255, 0.16),
+      inset 0 0 0 1px rgba(210, 244, 255, 0.16);
   }
   .orb[aria-pressed="true"] span {
-    background: #06141a;
+    background: radial-gradient(
+      circle at 45% 38%,
+      rgba(14, 38, 48, 0.92) 0%,
+      rgba(3, 9, 13, 0.98) 100%
+    );
     color: var(--lit);
     box-shadow:
-      inset 0 0 0 1.6px var(--lit),
-      0 0 16px rgba(217, 242, 126, 0.4);
+      inset -2px -1.6px 0 rgba(180, 255, 224, 0.92),
+      inset 0 0 0 1px rgba(110, 242, 178, 0.42),
+      0 0 18px rgba(110, 242, 178, 0.48);
   }
   .orb b {
     background: none;
@@ -615,50 +1050,60 @@
   .orb[aria-pressed="true"] b {
     color: var(--ink);
   }
-  .orbit line {
-    stroke: rgba(238, 245, 246, 0.3);
+  .orbit .spoke {
+    stroke: rgba(210, 238, 248, 0.2);
+  }
+  .orbit .spoke.active {
+    stroke: var(--lit);
+    filter: drop-shadow(0 0 3px rgba(110, 242, 178, 0.7));
+  }
+  .orbit .yeararc {
+    stroke: var(--lit);
   }
 
-  /* The app's body figure, wherever it is drawn: glass skin, lit muscles. */
+  /* The anatomy figure in Train -> Workout & Muscle map: cohesive Fresnel
+     glass skin (including the head!) with luminous cyan->mint volume fills. */
   .anatomy svg {
-    filter: drop-shadow(0 0 10px rgba(110, 205, 232, 0.25));
+    filter: drop-shadow(0 0 12px rgba(96, 222, 245, 0.22));
   }
-  .anatomy svg :is(path, ellipse)[fill="#91b2aa"] {
-    fill: rgba(140, 205, 228, 0.16);
+  .anatomy svg :is(path, ellipse):is([fill="#91b2aa"], [fill="#99b6ae"]) {
+    fill: rgba(96, 222, 245, 0.13);
+    stroke: rgba(146, 228, 248, 0.28);
+    stroke-width: 0.75;
   }
   .anatomy svg path[stroke="#173f40"] {
-    stroke: rgba(196, 236, 246, 0.32);
-    stroke-width: 0.9;
+    stroke: rgba(164, 230, 248, 0.28);
+    stroke-width: 0.85;
   }
   .anatomy svg path[fill="none"] {
-    stroke: rgba(196, 236, 246, 0.14);
+    stroke: rgba(164, 230, 248, 0.12);
   }
   .anatomy svg path[fill="#53817b"] {
-    fill: rgba(143, 211, 232, 0.08);
+    fill: rgba(96, 222, 245, 0.065);
   }
   .anatomy svg path[fill="#7fa77d"] {
-    fill: rgba(217, 242, 126, 0.26);
+    fill: rgba(96, 222, 245, 0.28);
   }
   .anatomy svg path[fill="#b2d383"] {
-    fill: rgba(217, 242, 126, 0.55);
+    fill: rgba(102, 234, 210, 0.56);
   }
   .anatomy svg path:is([fill="#e8fb8f"], [fill="#e0f58a"]) {
-    fill: #e2f890;
+    fill: #7ef8be;
   }
   .heatkey i:nth-of-type(1) {
-    background: rgba(217, 242, 126, 0.26) !important;
+    background: rgba(96, 222, 245, 0.34) !important;
   }
   .heatkey i:nth-of-type(2) {
-    background: rgba(217, 242, 126, 0.55) !important;
+    background: rgba(102, 234, 210, 0.62) !important;
   }
   .heatkey i:nth-of-type(3) {
-    background: #e2f890 !important;
+    background: #7ef8be !important;
   }
   .musclerows u {
     height: 1px;
     overflow: visible;
     border-radius: 0;
-    background: rgba(238, 245, 246, 0.16);
+    background: rgba(220, 240, 248, 0.14);
   }
   .musclerows u i {
     position: relative;
@@ -666,16 +1111,18 @@
     margin-top: -0.5px;
     border-radius: 0;
     background: var(--data) !important;
+    box-shadow: 0 0 8px rgba(96, 222, 245, 0.4);
   }
   .musclerows u i::after {
     content: "";
     position: absolute;
-    right: -3px;
+    right: -3.5px;
     top: -2.5px;
     width: 7px;
     height: 7px;
     border-radius: 50%;
     background: var(--data);
+    box-shadow: 0 0 7px rgba(96, 222, 245, 0.75);
   }
 
   .spendbar {
@@ -683,7 +1130,7 @@
     border-radius: 0;
     background: repeating-linear-gradient(
       90deg,
-      rgba(238, 245, 246, 0.3) 0 1px,
+      rgba(220, 240, 248, 0.25) 0 1px,
       transparent 1px 6px
     );
   }
@@ -699,7 +1146,6 @@
     background: var(--ink);
   }
 
-  /* Labels are written in sentence case, here as everywhere. */
   :is(.guide h4, .goalhead p small) {
     text-transform: none;
     letter-spacing: 0;
@@ -709,36 +1155,74 @@
 
   /* ---------- The side rail on a wide screen ---------- */
   aside {
-    background: rgba(8, 20, 26, 0.72);
+    background: radial-gradient(
+      120% 90% at 15% 0%,
+      rgba(14, 34, 46, 0.72) 0%,
+      rgba(4, 10, 15, 0.92) 72%,
+      rgba(3, 7, 11, 0.96) 100%
+    );
     border: 1px solid var(--pane-edge);
     box-shadow: var(--pane-shadow);
   }
   aside .on {
-    background: #06141a;
+    background: radial-gradient(
+      circle at 42% 45%,
+      rgba(14, 36, 48, 0.84) 0%,
+      rgba(4, 11, 16, 0.96) 72%
+    );
     color: var(--ink);
     box-shadow:
-      inset -2px 0 0 var(--lit),
-      -6px 0 16px -8px rgba(217, 242, 126, 0.5) inset;
+      inset -2.2px -1px 0 var(--lit),
+      inset -8px 0 14px -8px rgba(110, 242, 178, 0.58),
+      inset 0 1px 0 rgba(235, 250, 255, 0.14),
+      4px 0 16px -8px rgba(110, 242, 178, 0.45);
   }
   aside .on svg {
     color: var(--lit);
+    filter: drop-shadow(0 0 6px rgba(110, 242, 178, 0.55));
+  }
+  .word {
+    color: #f0f7f9;
+  }
+  .word svg {
+    color: var(--lit);
+    filter: drop-shadow(0 0 6px rgba(110, 242, 178, 0.42));
+  }
+  .person {
+    border-top-color: rgba(210, 244, 255, 0.1);
+  }
+  .person small {
+    color: var(--sub);
+  }
+  .person span,
+  .avatar {
+    background: radial-gradient(
+      circle at 40% 34%,
+      rgba(16, 40, 52, 0.86) 0%,
+      rgba(4, 11, 16, 0.98) 76%
+    );
+    color: #edf7fa;
+    border: 1px solid rgba(210, 244, 255, 0.16);
+    box-shadow:
+      inset 0 1px 0 rgba(235, 250, 255, 0.16),
+      inset -1.6px -1.2px 0 rgba(110, 242, 178, 0.78),
+      0 0 14px -6px rgba(110, 242, 178, 0.45);
   }
 
-  /* ---------- Cards as instruments: a label, a figure, one drawing ---------- */
-  /* Large figures are thin, with their unit small and muted beside them. */
+  /* ---------- Instrument cards: label, figure, luminous drawing ---------- */
   .metric strong,
   .cash h2,
   .trainingtotal h2,
   .maphead h2 {
     font-weight: 200;
-    letter-spacing: -0.03em;
+    letter-spacing: -0.032em;
   }
   .metric {
-    min-height: 168px;
+    min-height: 170px;
     padding: 18px 16px;
   }
   .metric .row {
-    font-size: 16px;
+    font-size: 15px;
     font-weight: 400;
     color: var(--ink);
   }
@@ -747,81 +1231,90 @@
   }
   .metric strong {
     margin-top: 8px;
-    font-size: 34px;
+    font-size: clamp(23px, 6.4vw, 34px);
     line-height: 1.1;
   }
   .metric small {
-    font-size: 14px;
+    font-size: 13.5px;
     color: var(--sub);
   }
   .metric .steps .inc {
-    background: rgba(255, 255, 255, 0.045);
-    border: 1px solid rgba(200, 236, 246, 0.16);
-    box-shadow: none;
+    background: var(--raised);
+    border: 1px solid rgba(210, 244, 255, 0.14);
+    box-shadow: var(--raised-shadow);
     color: var(--ink);
   }
+
+  /* Jewel-like dot matrix (Hydration & Goal counts). */
   .dotgrid {
     display: grid;
-    grid-template-columns: repeat(4, 12px);
-    gap: 7px 8px;
+    grid-template-columns: repeat(4, 10px);
+    gap: 8px 9px;
     margin-top: 14px;
   }
   .dotgrid i {
     box-sizing: border-box;
-    width: 12px;
-    height: 12px;
-    border: 1.5px solid rgba(238, 245, 246, 0.34);
+    width: 10px;
+    height: 10px;
+    border: 1.3px solid rgba(210, 236, 246, 0.28);
     border-radius: 50%;
+    background: rgba(4, 10, 14, 0.45);
   }
   .dotgrid i.on {
-    border-color: var(--data);
-    background: var(--data);
-    box-shadow: 0 0 9px rgba(127, 214, 232, 0.55);
+    border-color: #a6f2ff;
+    background: radial-gradient(circle at 38% 35%, #ecfcff 0%, var(--data) 72%);
+    box-shadow: 0 0 8px rgba(96, 222, 245, 0.72);
   }
+  .dotgrid.over i.on:nth-last-child(-n + 2) {
+    border-color: #ffdfad;
+    background: radial-gradient(circle at 38% 35%, #fff4df 0%, var(--warn) 72%);
+    box-shadow: 0 0 8px rgba(245, 181, 98, 0.75);
+  }
+
+  /* Fading luminous stems (Spending by day). */
   .spenddays {
     display: block;
     width: 100%;
-    max-width: 190px;
+    max-width: 192px;
     margin-top: 10px;
     overflow: visible;
   }
   .spenddays line {
-    stroke: var(--data);
-    stroke-width: 1.4;
+    stroke-width: 1.5;
     stroke-linecap: round;
   }
-  .spenddays line.now {
-    stroke: var(--warn);
-  }
   .spenddays circle {
-    fill: var(--data);
+    fill: #c6f6ff;
   }
   .spenddays circle.now {
-    fill: var(--warn);
-    filter: drop-shadow(0 0 4px rgba(244, 182, 95, 0.7));
+    fill: #ffe6ba;
   }
   .spenddays circle.none {
-    fill: rgba(238, 245, 246, 0.4);
+    fill: rgba(210, 236, 246, 0.34);
   }
   .spenddays circle.open {
     fill: none;
-    stroke: rgba(238, 245, 246, 0.45);
-    stroke-width: 1.2;
+    stroke: rgba(210, 236, 246, 0.38);
+    stroke-width: 1.15;
   }
   .metric .unit {
     position: absolute;
     top: 19px;
     right: 16px;
     font-style: normal;
-    font-size: 14px;
+    font-size: 13.5px;
     color: var(--sub);
   }
   .spenddays text {
     fill: var(--sub);
     font-size: 9px;
   }
+  .spenddays text.now {
+    fill: var(--ink);
+    font-weight: 500;
+  }
 
-  /* Charts: the figure first, then the drawing. */
+  /* Trend charts: big thin figure, clean grid, fading stems & glowing dots. */
   .trendread {
     display: block;
   }
@@ -836,44 +1329,50 @@
   .trendread b i {
     display: block;
     margin-top: 2px;
+    font-style: normal;
     font-size: 14px;
     font-weight: 400;
     letter-spacing: 0;
     color: var(--sub);
   }
-  .trendread b i {
-    font-style: normal;
-  }
   .trend .grid {
-    stroke: rgba(238, 245, 246, 0.07);
+    stroke: rgba(210, 238, 248, 0.065);
   }
   .trend .stem {
-    stroke: var(--data);
     stroke-width: 1.5;
     stroke-linecap: round;
   }
-  .trend .stem.open,
+  .trend .dot {
+    fill: #b8f3ff;
+  }
   .trend .dot.open {
-    stroke: var(--warn);
-    fill: var(--warn);
+    fill: #ffe2b3;
   }
   .trend .mark {
-    stroke: #0b1c24;
-    filter: drop-shadow(0 0 5px rgba(127, 214, 232, 0.7));
+    fill: var(--data);
+    stroke: #050d12;
+    stroke-width: 1.8;
+  }
+  .trend .mark.open {
+    fill: var(--warn);
   }
 
-  /* Main lifts as three gauges. */
+  /* ---------- Main lifts: 3 connected luminous rings (Oripio style) ---------- */
   .liftrings {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 10px;
-    margin: 14px 0 6px;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 0;
+    margin: 18px 0 8px;
+    container-type: inline-size;
   }
   .liftring {
+    flex: 1 1 0;
+    max-width: 132px;
     position: relative;
-    display: grid;
-    justify-items: center;
-    align-content: start;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
     min-width: 0;
     padding: 0 0 2px;
     border: 0;
@@ -881,9 +1380,17 @@
     color: var(--ink);
     font: inherit;
   }
-  .liftring svg {
+  .liftring .ringbox {
+    position: relative;
     width: 100%;
     max-width: 118px;
+    aspect-ratio: 1;
+    container-type: inline-size;
+  }
+  .liftring svg {
+    display: block;
+    width: 100%;
+    height: 100%;
     overflow: visible;
   }
   .liftring circle {
@@ -891,67 +1398,79 @@
     stroke-linecap: round;
   }
   .liftring .track {
-    stroke: rgba(238, 245, 246, 0.3);
+    stroke: rgba(220, 242, 248, 0.28);
     stroke-width: 1;
-    stroke-dasharray: 1 5;
-  }
-  .liftring .track[stroke-dasharray] {
-    stroke-dasharray: 1 5 !important;
-    stroke-dashoffset: 0;
+    stroke-dasharray: 1.2 4.2;
   }
   .liftring .arc {
     stroke: var(--data);
-    stroke-width: 2.6;
+    stroke-width: 2.3;
   }
   .liftring .arc.best {
     stroke: var(--lit);
-    filter: drop-shadow(0 0 5px rgba(217, 242, 126, 0.7));
+  }
+  .liftring .arc.warm {
+    stroke: var(--warn);
+  }
+  .liftring .arc.cool {
+    stroke: var(--data);
   }
   .liftring .val {
     position: absolute;
-    top: 0;
-    left: 0;
-    right: 0;
-    aspect-ratio: 1;
-    max-height: 118px;
+    left: 8%;
+    right: 8%;
+    top: 26%;
     display: flex;
     align-items: baseline;
     justify-content: center;
-    gap: 3px;
-    padding-top: 30%;
-    box-sizing: border-box;
+    gap: 2px;
+    line-height: 1;
   }
   .liftring .val b {
-    font-size: 25px;
+    font-size: clamp(16px, 21cqw, 24px);
     font-weight: 300;
-    letter-spacing: -0.02em;
+    letter-spacing: -0.025em;
+    color: var(--ink);
   }
   .liftring .val i {
     font-style: normal;
-    font-size: 13px;
+    font-size: clamp(10px, 11.5cqw, 13px);
     color: var(--sub);
   }
   .liftring small {
     position: absolute;
-    top: 0;
-    left: 0;
-    right: 0;
-    padding-top: 58%;
+    left: 10%;
+    right: 10%;
+    top: 56%;
     text-align: center;
-    font-size: 13px;
+    font-size: clamp(10px, 11cqw, 12.5px);
     color: var(--sub);
+    line-height: 1.2;
   }
   .liftring u {
-    max-width: 100%;
-    margin-top: -14px;
-    padding: 5px 10px;
-    border: 1px solid rgba(200, 236, 246, 0.16);
-    border-radius: 14px;
-    background: #10252e;
+    position: relative;
+    z-index: 2;
+    max-width: 98%;
+    margin-top: -13px;
+    padding: 4px 8px;
+    border: 1px solid rgba(210, 244, 255, 0.14);
+    border-radius: 13px;
+    background: radial-gradient(
+      115% 110% at 30% 20%,
+      rgba(15, 36, 48, 0.92) 0%,
+      rgba(4, 11, 16, 0.96) 100%
+    );
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+    box-shadow:
+      inset 0 1px 0 rgba(235, 250, 255, 0.13),
+      inset -1.4px -1px 0 rgba(210, 244, 255, 0.16),
+      0 6px 14px -6px rgba(0, 0, 0, 0.82);
     text-align: center;
     text-decoration: none;
-    font-size: 12.5px;
-    line-height: 1.25;
+    font-size: 11.5px;
+    line-height: 1.18;
+    color: var(--ink);
   }
   .liftring u span {
     display: -webkit-box;
@@ -961,16 +1480,58 @@
     overflow: hidden;
   }
   .liftring u.best {
-    border-color: rgba(217, 242, 126, 0.5);
+    border-color: rgba(110, 242, 178, 0.36);
+    box-shadow:
+      inset 0 1px 0 rgba(235, 250, 255, 0.14),
+      inset -1.6px -1.2px 0 rgba(110, 242, 178, 0.72),
+      0 6px 14px -6px rgba(0, 0, 0, 0.82);
+  }
+  .liftring u.warm {
+    border-color: rgba(245, 181, 98, 0.36);
+    box-shadow:
+      inset 0 1px 0 rgba(235, 250, 255, 0.14),
+      inset -1.6px -1.2px 0 rgba(245, 181, 98, 0.72),
+      0 6px 14px -6px rgba(0, 0, 0, 0.82);
+  }
+  .liftring u.cool {
+    border-color: rgba(96, 222, 245, 0.34);
+    box-shadow:
+      inset 0 1px 0 rgba(235, 250, 255, 0.14),
+      inset -1.6px -1.2px 0 rgba(96, 222, 245, 0.68),
+      0 6px 14px -6px rgba(0, 0, 0, 0.82);
+  }
+  /* Horizontal dotted connector with bright white anchor dots between rings. */
+  .liftconn {
+    flex: 0 1 32px;
+    min-width: 10px;
+    height: min(118px, 28cqw);
+    display: flex;
+    align-items: center;
+    margin-inline: -4px;
+    position: relative;
+    z-index: 1;
+  }
+  .liftconn span {
+    flex: 1;
+    height: 0;
+    border-top: 1px dotted rgba(220, 242, 248, 0.36);
+  }
+  .liftconn i {
+    flex: none;
+    width: 4.5px;
+    height: 4.5px;
+    border-radius: 50%;
+    background: #f0f9fc;
+    box-shadow: 0 0 6px rgba(200, 246, 255, 0.85);
   }
 
-  /* The day's ticks: a kept one is a lit disc. */
+  /* ---------- Ticks & status dot ---------- */
   .dayplan .done .tick .check,
   .check.yes {
-    box-shadow: 0 0 12px rgba(217, 242, 126, 0.45);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.4),
+      0 0 12px rgba(110, 242, 178, 0.5);
   }
-
-  /* The top bar: sync as a lit dot, the day as a pill. */
   .controlbar .demo button::before {
     content: "";
     display: inline-block;
@@ -979,11 +1540,10 @@
     margin-right: 8px;
     border-radius: 50%;
     background: var(--lit);
-    box-shadow: 0 0 8px rgba(217, 242, 126, 0.7);
+    box-shadow: 0 0 8px rgba(110, 242, 178, 0.78);
   }
 
-  /* ---------- Money, Goals and Life: the same instruments ---------- */
-  /* Flexible budget: the month's spending as a line against an even pace. */
+  /* ---------- Money, Goals and Life instruments ---------- */
   .cash h2 {
     font-size: 46px;
     line-height: 1.1;
@@ -995,32 +1555,31 @@
     overflow: visible;
   }
   .spendline .base {
-    stroke: rgba(238, 245, 246, 0.16);
+    stroke: rgba(210, 238, 248, 0.14);
   }
   .spendline .pace {
-    stroke: rgba(238, 245, 246, 0.42);
-    stroke-dasharray: 1 5;
+    stroke: rgba(210, 238, 248, 0.36);
+    stroke-dasharray: 1.2 4.4;
     stroke-linecap: round;
   }
   .spendline polyline {
     fill: none;
     stroke: var(--lit);
-    stroke-width: 1.8;
+    stroke-width: 1.85;
     stroke-linecap: round;
     stroke-linejoin: round;
-    filter: drop-shadow(0 0 5px rgba(217, 242, 126, 0.45));
   }
   .spendline circle {
-    fill: var(--lit);
-    filter: drop-shadow(0 0 6px rgba(217, 242, 126, 0.8));
+    fill: #dcffec;
+    stroke: var(--lit);
+    stroke-width: 1.2;
   }
   .spendline.over polyline {
     stroke: var(--over);
-    filter: none;
   }
   .spendline.over circle {
-    fill: var(--over);
-    filter: none;
+    fill: #ffe0da;
+    stroke: var(--over);
   }
   .spendline text {
     fill: var(--sub);
@@ -1029,7 +1588,8 @@
   .spendline text.now {
     fill: var(--ink);
   }
-  /* A category row: spent against planned as a hairline under the row. */
+
+  /* Budget category hairline progress under each parent row. */
   .parentRow {
     position: relative;
   }
@@ -1039,7 +1599,7 @@
     right: 26px;
     bottom: 3px;
     height: 1px;
-    background: rgba(238, 245, 246, 0.12);
+    background: rgba(210, 238, 248, 0.11);
   }
   .rowmeter::before {
     content: "";
@@ -1049,45 +1609,50 @@
     width: var(--p);
     height: 2px;
     background: var(--data);
+    box-shadow: 0 0 7px rgba(96, 222, 245, 0.45);
   }
   .rowmeter::after {
     content: "";
     position: absolute;
     left: calc(var(--p) - 3px);
-    top: -3px;
-    width: 7px;
-    height: 7px;
+    top: -2.5px;
+    width: 6px;
+    height: 6px;
     border-radius: 50%;
-    background: var(--data);
+    background: #c8f6ff;
+    box-shadow: 0 0 7px rgba(96, 222, 245, 0.8);
   }
   .rowmeter.over::before,
   .rowmeter.over::after {
     background: var(--over);
+    box-shadow: 0 0 8px rgba(255, 139, 120, 0.65);
   }
 
-  /* Ring gauges, shared by savings and the focus goals. */
+  /* Ring gauges shared by savings outlook and focus goals. */
   :is(.ringgauge, .focusring) circle {
     fill: none;
     stroke-linecap: round;
   }
   :is(.ringgauge, .focusring) .track {
-    stroke: rgba(238, 245, 246, 0.3);
+    stroke: rgba(220, 242, 248, 0.28);
     stroke-width: 1;
-    stroke-dasharray: 1 5;
+    stroke-dasharray: 1.2 4.2;
   }
   :is(.ringgauge, .focusring) .arc {
     stroke: var(--data);
-    stroke-width: 3;
+    stroke-width: 2.5;
   }
   :is(.ringgauge, .focusring) .arc.best {
     stroke: var(--lit);
-    filter: drop-shadow(0 0 5px rgba(217, 242, 126, 0.7));
+  }
+  :is(.ringgauge, .focusring) .arc.warm {
+    stroke: var(--warn);
   }
   .ringgauge {
     display: flex;
     align-items: center;
     gap: 18px;
-    margin: 12px 0 6px;
+    margin: 14px 0 8px;
   }
   .ringgauge svg {
     flex: none;
@@ -1108,7 +1673,7 @@
   .focusring b i,
   .atlasfig i {
     font-style: normal;
-    color: rgba(238, 245, 246, 0.5);
+    color: rgba(235, 246, 250, 0.44);
   }
   .ringgauge b i {
     margin-left: 2px;
@@ -1123,12 +1688,15 @@
     position: relative;
     flex: none;
     align-self: center;
-    width: 76px;
-    margin: 12px 0 12px 14px;
+    width: 78px;
+    margin: 14px 0 14px 16px;
   }
+  /* Explicitly display: grid so desktop focus cards place StatusRing beside text. */
   .story:has(> .focusring) {
+    display: grid;
     grid-template-columns: auto minmax(0, 1fr);
-    column-gap: 16px;
+    align-items: center;
+    column-gap: 12px;
   }
   .focusring svg {
     display: block;
@@ -1142,41 +1710,49 @@
     place-content: center;
     grid-auto-flow: column;
     align-items: baseline;
-    font-size: 21px;
+    font-size: 20px;
     font-weight: 300;
     letter-spacing: -0.02em;
     color: var(--ink);
   }
   .focusring b i {
-    font-size: 14px;
+    font-size: 13px;
   }
-  /* A count of a few things in one line. */
+  .focusring b svg {
+    width: 22px;
+    height: 22px;
+    color: var(--lit);
+    filter: drop-shadow(0 0 6px rgba(110, 242, 178, 0.7));
+  }
+
+  /* Inline dot counts (Goals & Pillars). */
   .dotgrid.line {
-    grid-template-columns: repeat(12, 12px);
-    margin: 4px 0 10px;
+    grid-template-columns: repeat(12, 10px);
+    margin: 6px 0 12px;
   }
   .dotgrid i.on.lit {
-    border-color: var(--lit);
-    background: var(--lit);
-    box-shadow: 0 0 9px rgba(217, 242, 126, 0.55);
+    border-color: #c2ffe0;
+    background: radial-gradient(circle at 38% 35%, #f0fff7 0%, var(--lit) 72%);
+    box-shadow: 0 0 8px rgba(110, 242, 178, 0.72);
   }
   .inset .dotgrid.line {
+    clear: both;
     margin: 10px 0 12px;
   }
 
-  /* Atlas: the count as a figure over a glass map. */
+  /* Atlas: crisp glass map with glowing pins. */
   .atlasfig {
     margin: 4px 0 2px;
     line-height: 1;
   }
   .atlasfig b {
-    font-size: 64px;
+    font-size: 62px;
     font-weight: 200;
     letter-spacing: -0.04em;
     color: var(--ink);
   }
   .atlasfig i {
-    font-size: 64px;
+    font-size: 62px;
     font-weight: 200;
     letter-spacing: -0.04em;
   }
@@ -1187,22 +1763,34 @@
     color: var(--sub);
   }
   .globe path[fill="var(--land)"] {
-    fill: rgba(140, 205, 228, 0.13);
-    stroke: rgba(196, 236, 246, 0.34);
+    fill: rgba(96, 222, 245, 0.11);
+    stroke: rgba(170, 232, 248, 0.3);
     stroke-width: 0.35;
   }
   .globe path[stroke="var(--sea)"] {
-    stroke: rgba(238, 245, 246, 0.45);
+    stroke: rgba(210, 238, 248, 0.36);
   }
-  .globe circle {
-    stroke: #06141a;
+  .globe circle.hit {
+    fill: transparent;
+    stroke: none;
+    filter: none;
+    cursor: pointer;
   }
-  .globe circle[fill="#095a50"] {
+  .globe circle.hit:focus-visible {
+    outline: none;
+    stroke: var(--data);
+    stroke-width: 1.5;
+  }
+  .globe circle.pin {
+    stroke: #040b0f;
+  }
+  .globe circle.pin[fill="#095a50"] {
     fill: var(--lit);
-    filter: drop-shadow(0 0 4px rgba(217, 242, 126, 0.9));
+    filter: drop-shadow(0 0 4px rgba(110, 242, 178, 0.9));
   }
-  .globe circle[fill="#b96235"] {
+  .globe circle.pin[fill="#b96235"] {
     fill: var(--warn);
+    filter: drop-shadow(0 0 4px rgba(245, 181, 98, 0.75));
   }
   .atlaskey i[style*="095a50"],
   .atlaskey i[style*="9, 90, 80"] {
@@ -1211,5 +1799,8 @@
   .atlaskey i[style*="b96235"],
   .atlaskey i[style*="185, 98, 53"] {
     background: var(--warn) !important;
+  }
+  .atlaskey i {
+    box-shadow: 0 0 0 1.5px rgba(235, 250, 255, 0.25);
   }
 }
