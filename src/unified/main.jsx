@@ -12,7 +12,13 @@ import {
   changeCategory,
 } from "./groups.js";
 import { annualSpent, annualBudget, suggest, surplus } from "./domain.js";
-import { Emblem, GoalEmblem, EmblemTheme } from "./emblems.jsx";
+import {
+  Emblem,
+  GoalEmblem,
+  EmblemTheme,
+  PillarOrb,
+  NavGlyph,
+} from "./emblems.jsx";
 import { render, createContext, Fragment } from "preact";
 import {
   useState as useS,
@@ -1257,7 +1263,7 @@ function App({ first }) {
         aria-current={n === tab ? "page" : undefined}
         onClick={() => go(n)}
       >
-        <I size={22} />
+        {dark ? <NavGlyph name={n} /> : <I size={22} />}
         <span>{n}</span>
       </Btn>
     );
@@ -5190,7 +5196,15 @@ function Dots({ n, of }) {
 }
 // The dark theme's mark on a focus goal: a full 360° micro-dot ring with a
 // crisp glowing progress arc sweeping clockwise from 12 o'clock.
-function StatusRing({ line }) {
+// A goal's figure with the week's pace after it: "19 h logged · 120 of 210
+// min this week". Before anything counts toward the goal, the pace alone.
+const focusLine = (status, pace) =>
+  !pace?.note || / of /.test(status)
+    ? status
+    : /^No actions yet/.test(status)
+      ? pace.note
+      : status + " · " + pace.note;
+function StatusRing({ line, share: given }) {
   const uid = useUid("sr"),
     text = String(line || ""),
     achieved = /^Achieved\b/i.test(text),
@@ -5203,7 +5217,9 @@ function StatusRing({ line }) {
         ? Math.max(0, Math.min(1, num(pctM[1]) / 100))
         : fracM?.[2]
           ? Math.max(0, Math.min(1, num(fracM[1]) / (num(fracM[2]) || 1)))
-          : 0,
+          : given || 0,
+    // An open-ended figure shows the share it was given as a percentage.
+    paced = !achieved && !pctM && !fracM?.[2] && given != null,
     C = 2 * Math.PI * 43,
     tone = share >= 1 ? " best" : share > 0 && share < 0.35 ? " warm" : "";
   return (
@@ -5228,6 +5244,11 @@ function StatusRing({ line }) {
       <b>
         {achieved ? (
           <Check size={20} strokeWidth={2.2} />
+        ) : paced ? (
+          <>
+            {Math.round(share * 100)}
+            <i>%</i>
+          </>
         ) : pctM ? (
           <>
             {pctM[1]}
@@ -7315,7 +7336,7 @@ function Pillar({ j }) {
   );
 }
 function MapYear() {
-  let { s, date, go, open } = use(),
+  let { s, date, go, open, dark } = use(),
     [at, J] = useS(0),
     count = plan.pillars.length,
     // A pillar removed while it was selected leaves the last one in view.
@@ -7377,8 +7398,10 @@ function MapYear() {
                 <line
                   key={i}
                   class={i === j ? "spoke active" : "spoke"}
-                  x1="50"
-                  y1="50"
+                  // In the dark theme the centre is glass, so a line starts
+                  // at its edge and does not show through it.
+                  x1={dark ? 50 + ((x - 50) * 15) / 34 : 50}
+                  y1={dark ? 50 + ((y - 50) * 15) / 34 : 50}
                   x2={x}
                   y2={y}
                   stroke={i === j ? "#e2f399" : "#c2dcd757"}
@@ -7430,7 +7453,11 @@ function MapYear() {
                   onClick={() => J(i)}
                 >
                   <span>
-                    <I size={22} />
+                    {dark ? (
+                      <PillarOrb kind={plan.pillars[i].art} />
+                    ) : (
+                      <I size={22} />
+                    )}
                   </span>
                   <b>{plan.pillars[i].short}</b>
                 </Btn>
@@ -7480,6 +7507,43 @@ function goalStatus(s, g) {
             placesTarget(g) +
             " visited"
           : goalLine(goalProgress(s, g, g.habit), s.goals[g.key] || 0);
+}
+// What a focus card's ring fills toward when the goal's own figure is
+// open-ended ("19 h logged", "14 sessions"): this week against the weekly
+// target of the habit behind it, or, for the reading plan, the days read out
+// of the plan's days. Null when the goal's figure already has a total.
+function focusPace(s, g, date) {
+  const week = (k) => {
+    const h = habitOf(k),
+      t = h?.target || 0,
+      n = t ? weekSum(s, date, k) : 0;
+    return t
+      ? {
+          share: Math.min(1, n / t),
+          note: n + " of " + t + (minutes(h) ? " min" : "") + " this week",
+        }
+      : null;
+  };
+  if (g.kind === "reading") {
+    const all = guide.reading?.days?.length || daysInYear(),
+      n = sum(Object.entries(s.checks), ([d, x]) => +(d >= START && !!x.read));
+    return { share: Math.min(1, n / all), note: "" };
+  }
+  if (g.kind === "training") {
+    // Training days this week against the week's target, as on Train.
+    const first = monday(date),
+      to = shift(first, 6),
+      t = habitOf("work")?.target || 5,
+      n = new Set(
+        s.sessions
+          .filter((x) => x.date >= first && x.date <= to)
+          .map((x) => x.date),
+      ).size;
+    return { share: Math.min(1, n / t), note: n + " of " + t + " this week" };
+  }
+  if (g.kind === "progress" && g.habit && !reachedOn(s, g))
+    return week(g.habit);
+  return null;
 }
 // Recording something done toward a goal. For a counted goal it is one more
 // toward the number, named if you like ("which book"). For any other it is
@@ -7780,6 +7844,13 @@ function GoalDetail({ k, add = false }) {
                     : "Counted from your next actions and logged time. The goal is done when you mark it achieved."}
                 </small>
               </div>
+            )}
+            {g.habit && realday() < START && (
+              <small class="hint">
+                This goal counts from January 1, {YEAR}. Time you log on{" "}
+                {habitOf(g.habit)?.title || "its habit"} before then still shows
+                in Today’s weekly total, but is not added here.
+              </small>
             )}
             {hint && (
               <div class="made hintcard">
@@ -8089,7 +8160,10 @@ function Goals() {
               onClick={() => open(g.title, GoalDetail, { k: g.key })}
             >
               {dark ? (
-                <StatusRing line={goalStatus(s, g)} />
+                <StatusRing
+                  line={goalStatus(s, g)}
+                  share={focusPace(s, g, date)?.share}
+                />
               ) : (
                 <div class="art">
                   <Art
@@ -8106,7 +8180,11 @@ function Goals() {
               <div class="legendary">
                 <div class="kicker">{g.area}</div>
                 <h3>{g.title}</h3>
-                <small>{goalStatus(s, g)}</small>
+                <small>
+                  {dark
+                    ? focusLine(goalStatus(s, g), focusPace(s, g, date))
+                    : goalStatus(s, g)}
+                </small>
               </div>
             </Btn>
           ))}
