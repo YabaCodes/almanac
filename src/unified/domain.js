@@ -119,6 +119,40 @@ export function categories(s, period) {
   }));
 }
 export const monthId = (y, j) => y + "-" + pad(j);
+// Pay day. A salary that arrives in the closing days of a month is the next
+// month's salary: it pays for the month ahead, not the one ending. Such an
+// entry keeps the day it arrived and names the month it is for in `period`.
+// The cash is in the account from the day it arrived, so a month still
+// closes on what the bank shows; everything else about it (the month's plan,
+// the tithe, the savings set aside) belongs to the month it is for.
+export const PAY_WINDOW = 7;
+// The month an entry is budgeted in.
+export const budgetMonth = (r) =>
+  (r.type === "income" && r.period) || month(r.date);
+// The month a salary received on this day is for.
+export function salaryMonth(d) {
+  const y = +d.slice(0, 4),
+    j = +d.slice(5, 7),
+    last = new Date(y, j, 0).getDate();
+  if (+d.slice(8, 10) <= last - PAY_WINDOW) return month(d);
+  return j === 12 ? monthId(y + 1, 1) : monthId(y, j + 1);
+}
+// The salary to ask for on a day: the next month's in the closing days of a
+// month, this month's otherwise, and none once it is recorded or the day's
+// month is closed.
+export function salaryDue(s, d) {
+  const p = salaryMonth(d);
+  if (
+    Object.keys(s.closed || {}).some((k) => k >= month(d)) ||
+    s.rows.some(
+      (r) => r.type === "income" && r.cat === "Salary" && budgetMonth(r) === p,
+    )
+  )
+    return null;
+  return p;
+}
+export const monthName = (p, opts = { month: "long" }) =>
+  stamp(p + "-01", opts);
 export const earnType = (t) =>
   ["Salary", "Bonus", "Other earned income"].includes(t);
 // What a year starts with besides its account balances, carried over from
@@ -140,12 +174,25 @@ export function balances(s, until = "9999-12") {
     held = o.held || 0,
     unpaid = o.unpaid || 0,
     claim = sum(carriedClaims(s), (c) => c.amount),
-    buckets = { travel: 0, equipment: 0, ...(o.buckets || {}) };
+    buckets = { travel: 0, equipment: 0, ...(o.buckets || {}) },
+    // Salary already received for a month after `until`: in the account, and
+    // not yet anyone's to spend, give or save. One received in December for
+    // next January stays ahead to the end of the year it arrived in.
+    ahead = 0,
+    aheadTithe = 0,
+    aheadIn = {};
+  const through = until > month(END) ? month(END) : until;
   for (let r of s.rows.filter((r) => month(r.date) <= until)) {
     let v = r.amount,
       from = r.from;
     if (r.type === "income") {
       a[from] += v;
+      if (r.period && r.period > through) {
+        ahead += v;
+        aheadTithe += r.tithe || 0;
+        aheadIn[from] = (aheadIn[from] || 0) + v;
+        continue;
+      }
       tithe += r.tithe || 0;
       saving += r.save || 0;
       reserve += r.reserve || 0;
@@ -190,7 +237,8 @@ export function balances(s, until = "9999-12") {
       saving -
       kept -
       sum(Object.values(buckets)) -
-      held;
+      held -
+      ahead;
   return {
     a,
     cash,
@@ -203,7 +251,9 @@ export function balances(s, until = "9999-12") {
     held,
     claim,
     buckets,
-    net: cash - unpaid + claim + s.asset - tithe,
+    ahead,
+    aheadIn,
+    net: cash - unpaid + claim + s.asset - tithe - aheadTithe,
   };
 }
 export const expBudget = (r) =>
@@ -248,7 +298,8 @@ export function setOpening(x, { values, saved, tithe, kept }) {
 }
 export function calc(s, d) {
   let p = month(d),
-    rows = s.rows.filter((r) => month(r.date) === p),
+    // A salary is one of the month's entries in the month it is for.
+    rows = s.rows.filter((r) => budgetMonth(r) === p),
     inc = rows.filter((r) => r.type === "income");
   let earned = sum(inc, (r) => (earnType(r.cat) ? r.amount : 0)),
     paid = sum(inc, (r) => r.tithe || 0),
@@ -290,6 +341,18 @@ export function calc(s, d) {
     plan.assignedBeforeWealth += rounding;
   }
   let pace = flexPace({ id: p }, plan, totals, d);
+  // For drawing only: the month's flexible spending by day, from the same
+  // bookings as the totals above, so it adds up to pace.capsSpent.
+  const capIds = new Set(
+      plan.lines.filter((x) => x.ruleType === "cap").map((x) => x.id),
+    ),
+    flexDays = {};
+  for (const r of rows.filter(expBudget))
+    for (const [k, v] of [
+      [r.split && (shares[r.split.cat] || r.split.cat), r.split?.amount || 0],
+      [spendingKey(s, r), r.amount - (r.split?.amount || 0)],
+    ])
+      if (k && capIds.has(k)) flexDays[r.date] = (flexDays[r.date] || 0) + v;
   let remaining = plan.caps - pace.capsSpent,
     days = pace.ctx.days - Number(d.slice(-2)) + 1;
   let sweep = calculateSweep({
@@ -319,6 +382,7 @@ export function calc(s, d) {
     rows,
     lines,
     pace,
+    flexDays,
     sweep,
     remaining,
     actualSaved,
@@ -408,7 +472,7 @@ function accrued(s, p, current = true) {
           (current && key === p) ||
           s.rows.some(
             (r) =>
-              month(r.date) === key && r.type === "income" && earnType(r.cat),
+              budgetMonth(r) === key && r.type === "income" && earnType(r.cat),
           )
             ? categories(s, key).find((c) => c.id === k && c.active)
                 ?.defaultAmount || 0
@@ -490,8 +554,7 @@ export function surplus(s, d, diff = 0) {
   const committed = sum(Object.keys(events), (k) =>
     Math.max(0, predicted(s, k) - annualSpent(s, k, m.p)),
   );
-  const carry =
-    accrued(s, m.p) - accrued(s, mid(+m.p.slice(5) - 1), false);
+  const carry = accrued(s, m.p) - accrued(s, mid(+m.p.slice(5) - 1), false);
   return Math.max(
     0,
     Math.floor(
@@ -624,6 +687,17 @@ export function post(s, r) {
       r.split.cat === r.cat)
   )
     throw Error("Invalid category split.");
+  if (r.period !== undefined) {
+    if (r.period === month(r.date) || r.period == null) delete r.period;
+    else if (r.type !== "income" || r.cat !== "Salary")
+      throw Error("Only a salary can count toward another month.");
+    else if (r.period !== salaryMonth(r.date) || r.period < month(r.date))
+      throw Error(
+        "A salary counts toward the next month only in the last " +
+          PAY_WINDOW +
+          " days of a month.",
+      );
+  }
   if (r.type === "income")
     r.tithe = earnType(r.cat) ? Math.round(r.amount * 0.1) : 0;
   if (r.type === "transfer" && r.from === r.to)
@@ -816,7 +890,9 @@ export const oneRep = (l) =>
 // each session, oldest first. Favourites lead, then the most-trained lifts.
 export function liftTrends(sessions, exercises, limit = 4) {
   let by = new Map();
-  for (const w of sessions.slice().sort((a, b) => a.date.localeCompare(b.date))) {
+  for (const w of sessions
+    .slice()
+    .sort((a, b) => a.date.localeCompare(b.date))) {
     let best = new Map();
     for (const l of setsOf(w)) {
       let v = l.ex.trackingType === "weight_reps" ? oneRep(l) : 0;
@@ -1042,6 +1118,14 @@ export function auditLedger(s) {
     )
       throw Error("Invalid or duplicate transaction.");
     if (
+      r.period !== undefined &&
+      (r.type !== "income" ||
+        r.cat !== "Salary" ||
+        r.period === month(r.date) ||
+        r.period !== salaryMonth(r.date))
+    )
+      throw Error("A salary names a month it cannot count toward.");
+    if (
       !Number.isSafeInteger(r.amount) ||
       r.amount === 0 ||
       Math.abs(r.amount) > 1e10 ||
@@ -1078,7 +1162,9 @@ export function auditLedger(s) {
       seen.add(r.id);
     ids.add(r.id);
   }
-  for (let p of new Set(s.rows.map((r) => month(r.date)))) {
+  for (let p of new Set(
+    s.rows.flatMap((r) => [month(r.date), budgetMonth(r)]),
+  )) {
     let b = balances(s, p);
     if (
       [
@@ -1106,7 +1192,7 @@ export function paidSummary(s, date) {
 export function contributions(s, d) {
   let p = month(d);
   return s.rows
-    .filter((r) => month(r.date) === p && r.type === "income")
+    .filter((r) => budgetMonth(r) === p && r.type === "income")
     .map((r) => ({
       label: r.cat,
       amount: r.amount,

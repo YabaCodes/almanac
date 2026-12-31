@@ -255,3 +255,34 @@ test("with nothing to count the stored percentage is shown as set by hand", () =
   expect(p.hand).toBe(true);
   expect(goalLine(p, 40)).toBe("40% · set by hand");
 });
+
+// ---- The month's flexible spending by day, for the dark theme's chart ----
+
+test("flexible spending by day adds up to the month's flexible spending", () => {
+  const s = state([
+    spend("e1", "food", 650),
+    { ...spend("e2", "medical", 120), date: "2027-03-10" },
+    { ...spend("e3", "food", 80), date: "2027-03-10" },
+    // A fixed bill is not flexible spending.
+    spend("e4", "rent", 15000),
+    // A split books part of one expense to a second flexible line.
+    {
+      ...spend("e5", "food", 500),
+      date: "2027-03-12",
+      split: { cat: "medical", amount: 200 },
+    },
+    // Another month does not count.
+    { ...spend("e6", "food", 999), date: "2027-02-27" },
+  ]);
+  const m = calc(s, "2027-03-17");
+  expect(m.flexDays).toEqual({
+    "2027-03-08": 650,
+    "2027-03-10": 200,
+    "2027-03-12": 500,
+  });
+  const total = Object.values(m.flexDays as Record<string, number>).reduce(
+    (a, b) => a + b,
+    0,
+  );
+  expect(total).toBe(m.pace.capsSpent);
+});

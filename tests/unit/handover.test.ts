@@ -659,3 +659,100 @@ test("starting balances can still be adjusted, within what the accounts hold", (
   d.setOpening(first, { values: {}, saved: 50000, tithe: 4000 });
   expect("opening" in first).toBe(false);
 });
+
+// ---- A December salary that is next January's ----
+
+const decemberPay = () => {
+  const s = account();
+  d.post(s, {
+    id: "pay28",
+    type: "income",
+    cat: "Salary",
+    from: "salary",
+    date: "2027-12-31",
+    amount: 62000,
+    save: 7000,
+    note: "",
+    period: "2028-01",
+  });
+  return s;
+};
+
+test("a salary received on December 31 for January is held through the year's end", () => {
+  const before = d.balances(account()),
+    after = d.balances(decemberPay());
+  expect(after.a.salary).toBe(before.a.salary + 62000);
+  expect(after.ahead).toBe(62000);
+  for (const k of ["free", "tithe", "saving"])
+    expect([k, after[k]]).toEqual([k, before[k]]);
+  // December's own figures do not see it.
+  expect(d.calc(decemberPay(), "2027-12-31").salary).toBe(0);
+  const c = h.closing(decemberPay());
+  expect(c.ahead).toBe(62000);
+  expect(c.aheadIn).toEqual({ salary: 62000 });
+  expect(c.saving).toBe(before.saving);
+});
+
+test("starting the next year makes it January's first entry, and no money moves", () => {
+  const old = decemberPay(),
+    before = d.balances(old),
+    x = h.startYear(decemberPay(), bundle, {}, "2028-01-01");
+  expect(x.rows).toHaveLength(1);
+  expect(x.rows[0]).toMatchObject({
+    id: "pay28",
+    date: "2028-01-01",
+    received: "2027-12-31",
+    carried: true,
+    amount: 62000,
+    tithe: 6200,
+    save: 7000,
+  });
+  expect("period" in x.rows[0]).toBe(false);
+  // The year opens on what was held before that salary.
+  expect(x.accounts.find((a: { id: string }) => a.id === "salary").value).toBe(
+    before.a.salary - 62000,
+  );
+  d.enterYear(x);
+  const after = d.balances(x);
+  // The same cash in the same accounts, now with January's tithe and savings.
+  expect(after.a).toEqual(before.a);
+  expect(after.cash).toBe(before.cash);
+  expect(after.ahead).toBe(0);
+  expect(after.tithe).toBe(before.tithe + 6200);
+  expect(after.saving).toBe(7000);
+  expect(d.balances(x, "2028-00").a.salary).toBe(before.a.salary - 62000);
+  const jan = d.calc(x, "2028-01-10");
+  expect(jan.salary).toBe(62000);
+  expect(d.salaryDue(x, "2028-01-10")).toBe(null);
+  d.auditLedger(x);
+  // The finished year still reads as it ended.
+  expect(
+    x.past[2027].rows.find((r: { id: string }) => r.id === "pay28").period,
+  ).toBe("2028-01");
+});
+
+test("a year that holds only the salary brought over can still be undone", () => {
+  const x = h.startYear(decemberPay(), bundle, {}, "2028-01-01");
+  expect(h.canUndo(x)).toBe(true);
+  const back = h.undoYear(structuredClone(x));
+  d.enterYear(back);
+  expect(back.year).toBe(2027);
+  expect(back.rows.find((r: { id: string }) => r.id === "pay28")).toMatchObject(
+    {
+      date: "2027-12-31",
+      period: "2028-01",
+    },
+  );
+  expect(d.balances(back).ahead).toBe(62000);
+  // Anything recorded in the new year itself closes the way back.
+  d.enterYear(x);
+  d.post(x, {
+    id: "n9",
+    type: "expense",
+    cat: "food",
+    from: "salary",
+    date: "2028-01-02",
+    amount: 100,
+  });
+  expect(h.canUndo(x)).toBe(false);
+});

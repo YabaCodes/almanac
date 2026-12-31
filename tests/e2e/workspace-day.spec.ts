@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { TODAY } from './workspace/account';
+import { TODAY, makeState } from './workspace/account';
 import { APP, go, notice, openWorkspace, saved, sheet } from './workspace/open';
 
 // The app's offline worker would carry the page's requests past the test's
@@ -66,6 +66,66 @@ test('recording the salary sets a tenth aside and the month stops waiting for in
   await expect(page.locator(`${APP} main`)).not.toContainText('Income not recorded yet');
   await expect.poll(() => ws.server.row.payload.rows.length).toBeGreaterThan(0);
   expect(ws.server.row.payload.rows[0]).toMatchObject({ type: 'income', cat: 'Salary', amount: 50000, tithe: 5000 });
+  expect(ws.errors).toEqual([]);
+});
+
+// Before the year starts, Money shows January. Salary paid on the last day of
+// December is January's salary, and it has to land there.
+test('before the year starts, starting balances type cleanly and the salary counts toward January', async ({ page, context }) => {
+  // Many steps across more than one sheet, each waiting for its press animation: three times the usual time.
+  test.slow();
+  const state = makeState();
+  for (const a of state.accounts) a.value = 0;
+  const ws = await openWorkspace(page, context, { state, now: '2026-12-31T10:00:00+08:00' });
+  await go(page, 'Money', 'Overview');
+  const main = page.locator(`${APP} main`);
+  await main.getByRole('button', { name: 'Set starting balances' }).click();
+  // A balance of zero is an empty field, so the digits typed are the amount.
+  const first = sheet(page).locator('input[type="number"]').first();
+  await expect(first).toHaveValue('');
+  await first.click();
+  await page.keyboard.type('45000');
+  await expect(first).toHaveValue('45000');
+  await sheet(page).getByRole('button', { name: 'Save starting balances' }).click();
+  await expect(sheet(page)).toHaveCount(0);
+  await expect(main).toContainText('Your starting balances are saved');
+  await expect(main.getByRole('button', { name: 'Edit starting balances' })).toBeVisible();
+  await expect.poll(() => ws.server.row.payload.accounts[0].value).toBe(45000);
+
+  await main.getByRole('button', { name: 'Income' }).first().click();
+  await expect(sheet(page)).toContainText('counts toward January');
+  await sheet(page).getByRole('button', { name: 'Confirm receipt & allocation' }).click();
+  await expect(sheet(page)).toHaveCount(0);
+  await expect.poll(() => ws.server.row.payload.rows.length).toBeGreaterThan(0);
+  expect(ws.server.row.payload.rows[0]).toMatchObject({ type: 'income', cat: 'Salary', date: '2027-01-01' });
+  await expect(main).not.toContainText('Income not recorded yet');
+  expect(ws.errors).toEqual([]);
+});
+
+// Pay day: a salary that arrives in the last seven days of a month is the
+// next month's salary, and the app asks for it by that month's name.
+test('in the last days of March the app asks for April salary, and it counts toward April', async ({ page, context }) => {
+  const ws = await openWorkspace(page, context, { now: '2027-03-28T10:00:00+08:00' });
+  const main = page.locator(`${APP} main`);
+  await main.getByRole('button', { name: /Enter April salary/ }).click();
+  await expect(sheet(page).locator('h2')).toHaveText('April salary');
+  await expect(sheet(page)).toContainText('Received Mar 28 · counts toward');
+  await expect(sheet(page).locator('.payfor').getByRole('button', { name: 'April' })).toHaveAttribute('aria-pressed', 'true');
+  await sheet(page).getByRole('button', { name: 'Confirm receipt & allocation' }).click();
+  await expect(sheet(page)).toHaveCount(0);
+  await expect.poll(() => ws.server.row.payload.rows.length).toBeGreaterThan(0);
+  expect(ws.server.row.payload.rows[0]).toMatchObject({ type: 'income', cat: 'Salary', date: '2027-03-28', period: '2027-04', tithe: 5000 });
+  // Asked once: the prompt is gone from Today and from Money.
+  await expect(main.getByRole('button', { name: /Enter April salary/ })).toHaveCount(0);
+  await go(page, 'Money', 'Overview');
+  await expect(main.getByRole('button', { name: /salary/ })).toHaveCount(0);
+  // March still runs on the expected salary; April has its own.
+  await expect(main).toContainText('Income not recorded yet');
+  await main.getByRole('button', { name: 'Next month' }).click();
+  await expect(main).toContainText('April 2027');
+  await expect(main).not.toContainText('Income not recorded yet');
+  await go(page, 'Money', 'Activity');
+  await expect(main).toContainText('for April');
   expect(ws.errors).toEqual([]);
 });
 

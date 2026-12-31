@@ -85,6 +85,8 @@ test('a project goal moves by logging what was done and ends when it is marked a
 });
 
 test('a goal shows an emblem picked from its name, and another can be chosen', async ({ page, context }) => {
+  // Many steps across more than one sheet, each waiting for its press animation: three times the usual time.
+  test.slow();
   const ws = await openWorkspace(page, context);
   await go(page, 'Goals', 'Goals');
   const line = page.locator(`${APP} main button.item`).filter({ hasText: 'Plant a balcony garden' });

@@ -112,6 +112,11 @@ import {
   monday,
   ordinal,
   month,
+  budgetMonth,
+  salaryMonth,
+  salaryDue,
+  monthName,
+  PAY_WINDOW,
   dayname,
   realday,
   YEAR,
@@ -595,15 +600,25 @@ function Ring({ n, t }) {
     </svg>
   );
 }
+// A number field that rests on 0 is shown empty over a grey 0, so the first
+// digit typed is the number's first digit: a real "0" in the field took
+// 45000 typed in front of it as 450000. An untouched field still means 0, so
+// it is only required where 0 is not an answer.
+const zeroField = (v, required, min = 0) =>
+  v !== "" && v != null && +v === 0
+    ? { value: "", placeholder: "0", required: !!required && +min > 0 }
+    : { value: v ?? "", required: !!required };
 function Field({ label, v, set, type = "text", ...p }) {
   return (
     <label>
       {label}
       <input
         type={type}
-        value={v ?? ""}
         onInput={(e) => set(e.target.value)}
         {...p}
+        {...(type === "number"
+          ? zeroField(v, p.required, p.min)
+          : { value: v ?? "" })}
       />
     </label>
   );
@@ -652,14 +667,25 @@ function Form({ submit, label = "Save", children, disabled = false }) {
   );
 }
 function Dialog({ dialog, msg }) {
-  let { close, early } = use(),
+  let { close: shutIt, early, inner } = use(),
     ref = useRef();
+  // Closing leaves a view opened inside the sheet before it leaves the
+  // sheet: X on an exercise's demo goes back to the exercise.
+  const close = (e) => {
+    if (inner.current) {
+      e?.preventDefault?.();
+      inner.current();
+    } else shutIt();
+  };
   useEffect(() => {
     let r = ref.current;
     r.showModal();
     // Opening a sheet would otherwise put a focus ring on its Close button.
     r.focus({ preventScroll: true });
-    return () => r.close();
+    return () => {
+      inner.current = null;
+      r.close();
+    };
   }, []);
   let C = dialog.C;
   return (
@@ -772,6 +798,9 @@ function App({ first }) {
     [clock, C] = useS(Date.now()),
     [status, setStatus] = useS("Connecting…"),
     timer = useRef(),
+    // A sheet showing a view inside itself (a demo, a picker) sets this to
+    // the way back, so that its close button leaves that view first.
+    inner = useRef(null),
     queue = useRef(Promise.resolve()),
     posting = useRef(false);
   useEffect(
@@ -971,6 +1000,7 @@ function App({ first }) {
     val: (k) => value(s, date, k),
     viewing,
     lookAt,
+    inner,
     whole: live,
     // The year has ended and the next one has not been started.
     over: !viewing && yearOver(live, realday()),
@@ -1830,19 +1860,67 @@ function CategorySettings() {
 // always had, earned or not, so earlier entries and the tithe rule are
 // unchanged.
 const OTHER_INCOME = ["Other earned income", "Other Income"];
-function Income() {
+// The prompt for a salary that is due: next month's in the closing days of a
+// month, this month's otherwise. It opens the income sheet on that month.
+function PayDue({ today = false }) {
+  const { s, date, open, viewing } = use(),
+    day = fy(date),
+    p = viewing ? null : salaryDue(s, day);
+  if (!p) return null;
+  const ahead = p !== month(day),
+    go = () => open(monthName(p) + " salary", Income, { per: p }),
+    sub = ahead
+      ? "Paid in the last " +
+        PAY_WINDOW +
+        " days of " +
+        monthName(month(day)) +
+        ", it counts toward " +
+        monthName(p)
+      : monthName(p) + " is running on your expected salary until you do";
+  return today ? (
+    <Box cls="paynow">
+      <Row
+        title={"Enter " + monthName(p) + " salary"}
+        icon={Wallet}
+        sub={sub}
+        click={go}
+      />
+    </Box>
+  ) : (
+    <p class="runin paydue">
+      {ahead
+        ? monthName(p) + " salary. " + sub + "."
+        : monthName(p) + " salary is not recorded yet."}
+      <B onClick={go}>Enter {monthName(p)} salary</B>
+    </p>
+  );
+}
+function Income({ per }) {
   const { s, date, commit } = use(),
-    m = calc(s, date);
+    m = calc(s, date),
+    // What the day says a salary is for, and whether that is another month.
+    rule = salaryMonth(date),
+    here = month(date);
   let [cat, K] = useS("Salary"),
+    [forM, F] = useS([here, rule].includes(per) ? per : rule),
     [a, A] = useS(s.prefs.salary),
     [from, P] = useS("salary"),
     // null follows the suggestion; once typed in, the field is the user's,
     // and an emptied field means nothing to savings.
     [save, S] = useS(null),
     [note, Y] = useS("");
+  // Only a salary follows the pay-day rule; anything else is for the month
+  // it arrives in.
+  const period = cat === "Salary" && forM !== here ? forM : undefined,
+    // A salary for next January, before that year is started: its savings
+    // are for that year's goal, which is not set yet.
+    nextYear = !!period && +period.slice(0, 4) !== YEAR,
+    // The day the suggestion is worked out for: within the month it funds.
+    at = period && !nextYear ? period + "-01" : date,
+    est = nextYear ? 0 : suggest(s, at, cat, +a);
   let t = earnType(cat) ? Math.round(a * 0.1) : 0,
     w = cat === "Salary",
-    n = save == null ? suggest(s, date, cat, +a) : +save;
+    n = save == null ? est : +save;
   return (
     <Form
       label="Confirm receipt & allocation"
@@ -1857,10 +1935,10 @@ function Income() {
               from,
               amount: +a,
               save: n,
-
+              ...(period ? { period } : {}),
               note,
             }),
-          "Income posted",
+          period ? monthName(period) + " salary recorded" : "Income posted",
         )
       }
     >
@@ -1894,6 +1972,33 @@ function Income() {
           end={<Mark on={earnType(cat)} />}
         />
       )}
+      {w && rule !== here && (
+        <div class="payfor">
+          <small>Received {stamp(date)} · counts toward</small>
+          <Chips
+            v={forM}
+            set={(v) => {
+              F(v);
+              S(null);
+            }}
+            opts={[
+              [rule, monthName(rule)],
+              [here, monthName(here)],
+            ]}
+          />
+          <small>
+            A salary paid in the last {PAY_WINDOW} days of a month is for the
+            month ahead. The money is in your account from today
+            {nextYear
+              ? "; its tithe and savings count once " +
+                period.slice(0, 4) +
+                " is started."
+              : "; its tithe, savings and budget belong to " +
+                monthName(forM) +
+                "."}
+          </small>
+        </div>
+      )}
       <Amount label="Received · NT$" v={a} set={A} />
       <Pay v={from} set={P} />
       <Row
@@ -1903,8 +2008,8 @@ function Income() {
       <Amount min="0" v={save ?? n} set={S} label="To savings" />
       {earnType(cat) && (
         <small>
-          Dynamic estimate · {nt(suggest(s, date, cat, +a))} after bills,
-          spending limits and the operating buffer.
+          Dynamic estimate · {nt(est)} after bills, spending limits and the
+          operating buffer.
         </small>
       )}
       <small>
@@ -2178,7 +2283,7 @@ function nested(lines) {
 // left": tap a group for its items and to record an expense. With `plan` it
 // is the Budgets page: what each group is planned at, tap to change it.
 function Budget({ plan = false }) {
-  const { s, date, open, edit, showMoney } = use(),
+  const { s, date, open, edit, showMoney, dark } = use(),
     m = calc(s, date),
     [active, to] = useS(""),
     locked = s.closed[m.p];
@@ -2304,6 +2409,15 @@ function Budget({ plan = false }) {
                 <b>{money(sumup.paid)}</b> / {money(sumup.limit)}
               </span>
               <ChevronRight size={16} />
+              {dark && (g.id !== "faith" || showMoney) && sumup.limit > 0 && (
+                <i
+                  class={"rowmeter" + (sumup.over > 0 ? " over" : "")}
+                  style={{
+                    "--p":
+                      Math.min(100, (100 * sumup.paid) / sumup.limit) + "%",
+                  }}
+                />
+              )}
             </Btn>
             {visible && (
               <div class="openGroup">
@@ -2507,7 +2621,7 @@ function BudgetEditor({ group }) {
             type="number"
             required
             min="0"
-            value={v[c.id]}
+            {...zeroField(v[c.id], true)}
             onInput={(e) => V({ ...v, [c.id]: e.target.value })}
           />
         </label>
@@ -2546,7 +2660,7 @@ function Rules() {
           <input
             type="number"
             min={0}
-            value={bs[k] ?? 0}
+            {...zeroField(bs[k] ?? 0)}
             onInput={(e) => Bs({ ...bs, [k]: +e.target.value })}
           />
         </label>
@@ -2584,7 +2698,7 @@ function Opening() {
         min="0"
         step="1"
         disabled={locked}
-        value={value}
+        {...zeroField(value, true)}
         onInput={(e) => set(e.target.value)}
       />
     </label>
@@ -2728,9 +2842,15 @@ function Entry({ r }) {
     <>
       <h3>{nt(r.amount)}</h3>
       <p>
-        {stamp(r.date)} ·{" "}
+        {stamp(r.received || r.date)} ·{" "}
         {s.accounts.find((a) => a.id === r.from)?.name || r.from} · {r.note}
       </p>
+      {(r.period || r.received) && (
+        <p>
+          Counts toward {monthName(r.period || month(r.date))}: its tithe,
+          savings and budget belong to that month.
+        </p>
+      )}
       {r.trip && (
         <p>
           {r.detail} · {r.fund} · {r.original} {r.currency}
@@ -2844,7 +2964,9 @@ function Activity({ short = false }) {
             icon={spend ? undefined : entryIcons[r.type] || Wallet}
             cls="entry"
             sub={[
-              stamp(r.date),
+              stamp(r.received || r.date),
+              r.period && "for " + monthName(r.period),
+              r.received && "for " + monthName(month(r.date)),
               r.note,
               r.fund && r.fund !== "Personal"
                 ? r.fund
@@ -2882,7 +3004,7 @@ function csv(rows) {
 }
 
 function Projection({ full = false }) {
-  let { s, date, open, mask, showMoney, reveal, edit } = use(),
+  let { s, date, open, mask, showMoney, reveal, edit, dark } = use(),
     [extra, E] = useS(""),
     q = outlook(s, date, +extra),
     m = calc(s, date),
@@ -2899,7 +3021,15 @@ function Projection({ full = false }) {
         <span>Saved to date</span>
         <b>{mask(m.bal.saving)}</b>
       </div>
-      {showMoney && <Meter t={p.target} v={m.bal.saving} />}
+      {showMoney &&
+        (dark ? (
+          <Gauge
+            share={p.target > 0 ? m.bal.saving / p.target : 0}
+            sub="of the year's goal"
+          />
+        ) : (
+          <Meter t={p.target} v={m.bal.saving} />
+        ))}
       <Row
         title="December prediction"
         sub="After included annual costs"
@@ -3070,6 +3200,13 @@ function Reconcile() {
         Enter verified balances. Each difference will be recorded as an explicit
         adjustment.
       </p>
+      {salaryMonth(date) !== m.p && salaryDue(s, date) && (
+        <p role="note" class="warning">
+          If {monthName(salaryMonth(date))}'s salary has already arrived, record
+          it before closing {monthName(m.p)}: the balances you verify here
+          include it.
+        </p>
+      )}
       {s.accounts.map((a) => (
         <>
           <Amount
@@ -3182,7 +3319,7 @@ function Asset() {
   );
 }
 function Money() {
-  let { s, date, sub, open, go, mask, jump, early } = use(),
+  let { s, date, sub, open, go, mask, jump, early, dark } = use(),
     m = calc(s, date),
     a = m.plan,
     c = m.closed || s.closed[m.p],
@@ -3235,11 +3372,16 @@ function Money() {
         <p class="runin">
           The {YEAR} budget starts on January 1. Until then Money shows January,
           and anything you record here counts toward it.
+          {sum(s.accounts, (a) => a.value) !== 0 &&
+            " Your starting balances are saved."}
           <B onClick={() => open("Starting balances", Opening)}>
-            Set starting balances
+            {sum(s.accounts, (a) => a.value) !== 0
+              ? "Edit starting balances"
+              : "Set starting balances"}
           </B>
         </p>
       )}
+      {sub === "Overview" && <PayDue />}
       {c && (
         <Box>
           <Heading title="Verified month" />
@@ -3258,10 +3400,14 @@ function Money() {
               <p>
                 {nt(m.daily)} per day · {m.days} days left
               </p>
-              <div class="spendbar">
-                <div style={{ width: m.pace.fillPct + "%" }} />
-                <i style={{ left: m.pace.markPct + "%" }} />
-              </div>
+              {dark ? (
+                <SpendLine m={m} budget={a.caps} />
+              ) : (
+                <div class="spendbar">
+                  <div style={{ width: m.pace.fillPct + "%" }} />
+                  <i style={{ left: m.pace.markPct + "%" }} />
+                </div>
+              )}
               <div class="spread">
                 <span>Spent {nt(m.pace.capsSpent)}</span>
                 <span>Budget {nt(a.caps)}</span>
@@ -3558,7 +3704,7 @@ const toTop = (el) => {
   for (let n = el; n; n = n.parentElement) if (n.scrollTop > 0) n.scrollTop = 0;
 };
 function Session() {
-  let { s, edit, close, commit, tell, open } = use(),
+  let { s, edit, close, commit, tell, open, inner } = use(),
     w = s.active,
     [more, Z] = useS(-1),
     [swap, W] = useS(false),
@@ -3566,6 +3712,18 @@ function Session() {
     [adding, AD] = useS(false),
     [q, Q] = useS(""),
     [summary, H] = useS(false);
+  // With a demo or a picker open, the sheet's close button returns to the
+  // sets instead of closing the workout.
+  inner.current =
+    w && (demo || swap || adding)
+      ? () => {
+          DM(false);
+          W(false);
+          AD(false);
+          Q("");
+        }
+      : null;
+  useEffect(() => () => (inner.current = null), []);
   if (!w) return null;
   let idx = w.index,
     it = w.items[idx],
@@ -3754,14 +3912,37 @@ function Session() {
       )}
       {w.items.map((item, k) =>
         k !== idx ? (
-          <Row
-            title={item.ex.name}
-            end={sum(item.logs, (l) => +l.done) + " / " + item.logs.length}
-            click={() => {
-              Z(-1);
-              apply((a) => (a.index = k));
-            }}
-          />
+          // A closed exercise is a tile of its own, numbered in the order of
+          // the session and ticked once every set is logged, so it cannot be
+          // read as the heading of the one that is open.
+          (() => {
+            const done = sum(item.logs, (l) => +l.done),
+              all = item.logs.length,
+              fin = all > 0 && done === all;
+            return (
+              <Row
+                cls={"extile" + (fin ? " fin" : done ? " part" : "")}
+                lead={
+                  <i class="exmark" aria-hidden="true">
+                    {fin ? <Check size={16} /> : k + 1}
+                  </i>
+                }
+                title={item.ex.name}
+                sub={
+                  fin
+                    ? "Done"
+                    : done
+                      ? "In progress"
+                      : item.min + "–" + item.max + " reps"
+                }
+                end={<span class="excount">{done + " / " + all}</span>}
+                click={() => {
+                  Z(-1);
+                  apply((a) => (a.index = k));
+                }}
+              />
+            );
+          })()
         ) : (
           <Box cls="current">
             <h3>{e.name}</h3>
@@ -3810,7 +3991,7 @@ function Session() {
                       step="any"
                       inputMode="decimal"
                       disabled={l.done}
-                      value={l[name]}
+                      {...zeroField(l[name])}
                       onInput={(evt) => upd(j, name, evt.currentTarget.value)}
                     />
                   ))}
@@ -3982,7 +4163,7 @@ function BodyCard() {
                   inputMode="decimal"
                   aria-label={name + " in " + unit}
                   placeholder="–"
-                  value={v[k]}
+                  {...zeroField(v[k])}
                   onInput={(e) => V({ ...v, [k]: e.currentTarget.value })}
                 />
                 <small>
@@ -4596,6 +4777,151 @@ function MuscleMap() {
     </section>
   );
 }
+// The dark theme's drawing on the flexible-budget card: spending so far this
+// month as a rising line, against an even pace to the month's budget. It
+// shows no amounts; the figures stand beside it.
+function SpendLine({ m, budget }) {
+  const n = m.pace.ctx.days,
+    upto = Math.max(1, m.pace.ctx.elapsed),
+    W = 300,
+    H = 84,
+    T = 8,
+    B = 18;
+  let run = 0;
+  const pts = Array.from({ length: upto }, (_, j) => {
+      run += m.flexDays[m.p + "-" + pad(j + 1)] || 0;
+      return run;
+    }),
+    hi = Math.max(budget, run, 1),
+    X = (d) => 4 + ((d - 1) / Math.max(1, n - 1)) * (W - 8),
+    Y = (v) => H - B - (v / hi) * (H - T - B),
+    over = run > budget + 0.5;
+  return (
+    <svg
+      class={"spendline" + (over ? " over" : "")}
+      viewBox={"0 0 " + W + " " + H}
+      role="img"
+      aria-label={
+        "Flexible spending through day " +
+        upto +
+        " of " +
+        n +
+        ", against an even pace"
+      }
+    >
+      <line class="base" x1="4" x2={W - 4} y1={H - B} y2={H - B} />
+      {budget > 0 && (
+        <line
+          class="pace"
+          x1={X(1)}
+          y1={Y(budget / n)}
+          x2={X(n)}
+          y2={Y(budget)}
+        />
+      )}
+      <polyline
+        points={
+          X(1) +
+          "," +
+          Y(0) +
+          " " +
+          pts.map((v, j) => X(j + 1) + "," + Y(v)).join(" ")
+        }
+      />
+      <circle cx={X(upto)} cy={Y(run)} r="4" />
+      <text x="4" y={H - 4}>
+        1
+      </text>
+      <text x={X(upto)} y={H - 4} text-anchor="middle" class="now">
+        {upto > 2 && upto < n - 1 ? upto : ""}
+      </text>
+      <text x={W - 4} y={H - 4} text-anchor="end">
+        {n}
+      </text>
+    </svg>
+  );
+}
+// The dark theme's count of a few things: a row of dots, lit for each done.
+function Dots({ n, of }) {
+  return (
+    <div class="dotgrid line" role="img" aria-label={n + " of " + of}>
+      {Array.from({ length: of }, (_, j) => (
+        <i class={j < n ? "on lit" : ""} />
+      ))}
+    </div>
+  );
+}
+// The dark theme's mark on a focus goal: a ring drawn from the goal's own
+// status line. "2 of 6 books" fills a third of the ring around "2/6"; a line
+// with a figure but no whole ("14 sessions") shows the figure in an open
+// ring; a line with no figure leaves the ring empty.
+function StatusRing({ line }) {
+  const m = /^([\d.,]+)(?:\s+of\s+([\d.,]+))?/.exec(line || ""),
+    num = (x) => Number(String(x).replace(/,/g, "")),
+    share = m?.[2] ? num(m[1]) / (num(m[2]) || 1) : 0,
+    C = 2 * Math.PI * 44;
+  return (
+    <div class="focusring" aria-hidden="true">
+      <svg viewBox="0 0 100 100">
+        <circle
+          class="track"
+          cx="50"
+          cy="50"
+          r="44"
+          transform="rotate(135 50 50)"
+        />
+        {share > 0 && (
+          <circle
+            class={"arc" + (share >= 1 ? " best" : "")}
+            cx="50"
+            cy="50"
+            r="44"
+            stroke-dasharray={0.75 * C * Math.min(1, share) + " " + C}
+            transform="rotate(135 50 50)"
+          />
+        )}
+      </svg>
+      <b>
+        {m ? m[1] : "–"}
+        {m?.[2] && <i>/{m[2]}</i>}
+      </b>
+    </div>
+  );
+}
+// The dark theme's ring gauge: a share of a whole as three quarters of a
+// circle, with the percentage inside.
+function Gauge({ share, sub }) {
+  const C = 2 * Math.PI * 44,
+    v = Math.max(0, Math.min(1, share || 0));
+  return (
+    <div class="ringgauge">
+      <svg viewBox="0 0 100 100" aria-hidden="true">
+        <circle
+          class="track"
+          cx="50"
+          cy="50"
+          r="44"
+          transform="rotate(135 50 50)"
+        />
+        <circle
+          class={"arc" + (v >= 1 ? " best" : "")}
+          cx="50"
+          cy="50"
+          r="44"
+          stroke-dasharray={0.75 * C * v + " " + C}
+          transform="rotate(135 50 50)"
+        />
+      </svg>
+      <p>
+        <b>
+          {Math.round((share || 0) * 100)}
+          <i>%</i>
+        </b>
+        <small>{sub}</small>
+      </p>
+    </div>
+  );
+}
 // The dark theme's water reading: the amount in millilitres over a grid of
 // dots, one for each serving of the day's goal (twelve at most).
 function WaterDots({ water, goal }) {
@@ -4625,12 +4951,14 @@ function SpendDays() {
   const { s, date } = use(),
     first = monday(date),
     days = Array.from({ length: 7 }, (_, j) => shift(first, j)),
-    spent = days.map((d) =>
-      sum(
-        s.rows.filter((r) => expBudget(r) && r.date === d),
-        (r) => r.amount,
+    // The same flexible spending the figure above it counts, month by month
+    // where a week runs across two.
+    by = Object.fromEntries(
+      [...new Set(days.map(month))].flatMap((p) =>
+        Object.entries(calc(s, fy(p + "-15")).flexDays),
       ),
     ),
+    spent = days.map((d) => by[d] || 0),
     top = Math.max(...spent, 1),
     X = (j) => 9 + j * 23.6,
     Y = (v) => 40 - (v / top) * 32;
@@ -4796,13 +5124,15 @@ function BodyGauge() {
     week = s.sessions.filter((t) => t.date >= first && t.date <= to),
     days = new Set(week.map((w) => w.date)).size,
     sets = sum(week, (t) => setsOf(t).length),
-    vol = muscleVolume(
+    every = muscleVolume(
       s.sessions,
       bundle.muscles,
       first,
       to,
       s.prefs.secondary,
-    ).filter((v) => anchors[v.id]),
+    ),
+    // Callouts point at the front view, so they name muscles drawn on it.
+    vol = every.filter((v) => anchors[v.id]),
     top = vol.filter((v) => v.count > 0).sort((a, b) => b.count - a.count)[0],
     none = ["quads", "chest", "abs", "calves", "biceps"]
       .map((k) => vol.find((v) => v.id === k))
@@ -4813,21 +5143,29 @@ function BodyGauge() {
           (!top || Math.abs(anchors[v.id][1] - anchors[top.id][1]) > 40),
       ),
     tidy = (x) => Math.round(x * 10) / 10,
-    // The figure fills a box 40 units wide, 52 from the left and 32 from the
-    // top, in hundredths of the hero's width.
+    groups = every.filter((v) => v.count > 0).length,
+    // The figure stands in the middle: a box 36 units wide, 32 from the left
+    // and 47 from the top, in hundredths of the hero's width. The muscle in
+    // use is called out from the left, the one with none from the right,
+    // where the figure is mirrored.
     call = (v, text, open) => {
       let [x, y] = anchors[v.id],
-        top = (32 + ((y - 1) / 440) * 114.3).toFixed(1),
-        end = (52 + ((x - 23) / 154) * 40).toFixed(1);
+        top = (47 + ((y - 1) / 440) * 102.9).toFixed(1),
+        gap = (32 + ((x - 23) / 154) * 36).toFixed(1);
       return (
         <>
           <i
-            class={"lead " + (open ? "open" : "")}
-            style={{ top: top + "cqw", width: "calc(" + end + "cqw - 8px)" }}
+            class={"lead " + (open ? "open r" : "l")}
+            style={{ top: top + "cqw", width: "calc(" + gap + "cqw - 8px)" }}
           />
-          <span class="callout" style={{ top: "calc(" + top + "cqw - 15px)" }}>
-            <u class={open ? "" : "on"} />
-            <b>{v.name}</b>
+          <span
+            class={"callout " + (open ? "r" : "l")}
+            style={{ top: "calc(" + top + "cqw - 21px)" }}
+          >
+            <b>
+              <u class={open ? "" : "on"} />
+              {v.name}
+            </b>
             {text}
           </span>
         </>
@@ -4857,6 +5195,13 @@ function BodyGauge() {
         <p class="sets">
           Working sets
           <b>{sets}</b>
+        </p>
+        <p class="sets r">
+          Muscle groups
+          <b>
+            {groups}
+            <i>/{bundle.muscles.length}</i>
+          </b>
         </p>
       </div>
     </div>
@@ -6260,6 +6605,7 @@ function Today() {
               </div>
             </section>
           </div>
+          {date === realday() && <PayDue today />}
           {active && (
             <Box cls="tripnow">
               <Row
@@ -6402,7 +6748,7 @@ const sceneIcon = {
   },
   linkLabel = Object.fromEntries(LINKS);
 function Pillar({ j }) {
-  let { s, edit, open, go } = use(),
+  let { s, edit, open, go, dark } = use(),
     p = plan.pillars[j],
     I = sceneIcon[p.art] || Sunrise;
   const visit = () => {
@@ -6428,7 +6774,11 @@ function Pillar({ j }) {
         <small>
           {count} of {p.milestones.length} milestones
         </small>
-        <Meter v={count} t={p.milestones.length} />
+        {dark && p.milestones.length <= 12 ? (
+          <Dots n={count} of={p.milestones.length} />
+        ) : (
+          <Meter v={count} t={p.milestones.length} />
+        )}
         {p.milestones.map((m) => (
           <Row
             title={m.title}
@@ -7123,7 +7473,7 @@ function HabitTrend() {
   );
 }
 function Goals() {
-  let { s, sub, open, go, date } = use();
+  let { s, sub, open, go, date, dark } = use();
   let study = (
     <Box>
       <Heading title="Learning this week" />
@@ -7166,7 +7516,11 @@ function Goals() {
                   }
                 />
               </div>
-              <Meter v={Math.min(n, g.target)} t={g.target} />
+              {dark && g.target <= 12 ? (
+                <Dots n={Math.min(n, g.target)} of={g.target} />
+              ) : (
+                <Meter v={Math.min(n, g.target)} t={g.target} />
+              )}
             </>
           );
         })}
@@ -7232,17 +7586,21 @@ function Goals() {
               cls="story"
               onClick={() => open(g.title, GoalDetail, { k: g.key })}
             >
-              <div class="art">
-                <Art
-                  kind={
-                    ["day", "peak", "pages", "steps", "city", "blue"][
-                      (typeof g.key === "number"
-                        ? g.key
-                        : plan.goals.indexOf(g)) % 6
-                    ]
-                  }
-                />
-              </div>
+              {dark ? (
+                <StatusRing line={goalStatus(s, g)} />
+              ) : (
+                <div class="art">
+                  <Art
+                    kind={
+                      ["day", "peak", "pages", "steps", "city", "blue"][
+                        (typeof g.key === "number"
+                          ? g.key
+                          : plan.goals.indexOf(g)) % 6
+                      ]
+                    }
+                  />
+                </div>
+              )}
               <div class="legendary">
                 <div class="kicker">{g.area}</div>
                 <h3>{g.title}</h3>
@@ -7965,7 +8323,7 @@ function NewTrip() {
   );
 }
 function Atlas() {
-  let { s, open } = use();
+  let { s, open, dark } = use();
   return (
     <>
       <Box cls="world">
@@ -7974,6 +8332,21 @@ function Atlas() {
           action={() => open("New trip", NewTrip)}
           label="Add a trip"
         />
+        {dark &&
+          (() => {
+            // The same count as the line under the map, as a figure.
+            const g = plan.goals.find((v) => v.kind === "countries"),
+              n = visitedCount(s);
+            return (
+              <p class="atlasfig">
+                <b>{g ? Math.min(placesTarget(g), n) : n}</b>
+                {g && <i>/{placesTarget(g)}</i>}
+                <small>
+                  {g || n !== 1 ? "countries visited" : "country visited"}
+                </small>
+              </p>
+            );
+          })()}
         <svg viewBox="0 0 360 145" class="globe">
           <path fill="var(--land)" d={land} />
           {s.trips.map((trip) => {
@@ -9072,6 +9445,13 @@ function Handover() {
       {s.accounts.map((a) => (
         <Row title={a.name} end={nt(c.accounts[a.id])} />
       ))}
+      {c.ahead > 0 && (
+        <Row
+          title="January salary, already received"
+          sub="Part of the balances above. It becomes January's first entry."
+          end={nt(c.ahead)}
+        />
+      )}
       {c.tithe > 0 && <Row title="Tithe still to give" end={nt(c.tithe)} />}
       {c.unpaid > 0 && <Row title="Owed on the card" end={nt(c.unpaid)} />}
       {c.claims.length > 0 && (
@@ -9127,7 +9507,7 @@ function Handover() {
                 inputMode="numeric"
                 min="0"
                 step="1"
-                value={special[k]}
+                {...zeroField(special[k])}
                 onInput={(e) => P({ ...special, [k]: e.target.value })}
               />
             </label>

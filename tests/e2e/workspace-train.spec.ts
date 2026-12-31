@@ -24,6 +24,37 @@ async function trainToday(page: Page) {
 }
 const settled = (ws: Workspace) => expect.poll(() => wholeAccount(ws.server).sessions.filter((t: any) => t?.status !== 'Active').length, { timeout: 10000 });
 
+test('each exercise that is not open is a tile of its own, ticked once its sets are logged', async ({ page, context }) => {
+  test.slow();
+  const ws = await openWorkspace(page, context);
+  await go(page, 'Train', 'Workout');
+  await page.locator(`${APP} main button`).filter({ hasText: 'Start workout' }).first().click();
+  const tiles = sheet(page).locator('button.extile');
+  await expect(tiles.first()).toContainText('0 / ');
+  const count = await tiles.count();
+  expect(count).toBeGreaterThan(1);
+  const opened = (await sheet(page).locator('.current h3').innerText()).trim();
+  for (const set of [1, 2, 3]) {
+    await sheet(page).getByLabel('weight ' + set).first().fill('60');
+    await sheet(page).getByLabel('reps ' + set).first().fill('5');
+    await sheet(page).getByRole('button', { name: 'Log set ' + set }).first().click();
+  }
+  // Skip the rest timer: its button sits inside the bar, beside the countdown.
+  const rest = sheet(page).locator('.rest');
+  const skip = rest.getByRole('button', { name: 'Skip rest' });
+  const [bar, button] = [await rest.boundingBox(), await skip.boundingBox()];
+  expect(button!.x + button!.width).toBeLessThanOrEqual(bar!.x + bar!.width);
+  await skip.click();
+  // The app has moved on to the next exercise: the one just finished is a
+  // ticked tile.
+  const done = sheet(page).locator('button.extile.fin');
+  await expect(done).toHaveCount(1);
+  await expect(done).toContainText(opened);
+  await expect(done).toContainText('Done');
+  await expect(tiles).toHaveCount(count);
+  expect(ws.errors).toEqual([]);
+});
+
 test('a finished workout ticks the essential, appears in history and reaches the server whole', async ({ page, context }) => {
   // Many taps in one test, and each waits for its press animation: allow three times the usual time.
   test.slow();
