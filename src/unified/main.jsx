@@ -165,6 +165,7 @@ import {
   lineOver,
   groupSummary,
   leftAfter,
+  lineToday,
   yearly,
   setsOf,
   liftTrends,
@@ -5330,7 +5331,7 @@ function WaterDots({ water, goal }) {
 }
 // The dark theme's spending drawing: everyday spending recorded on each day
 // of the week on screen, as fading luminous stems topped with glowing dots.
-function SpendDays() {
+function SpendDays({ line }) {
   const { s, date } = use(),
     uid = useUid("sd"),
     first = monday(date),
@@ -5339,7 +5340,11 @@ function SpendDays() {
     // where a week runs across two.
     by = Object.fromEntries(
       [...new Set(days.map(month))].flatMap((p) =>
-        Object.entries(calc(s, fy(p + "-15")).flexDays),
+        Object.entries(
+          line
+            ? calc(s, fy(p + "-15")).lineDays[line] || {}
+            : calc(s, fy(p + "-15")).flexDays,
+        ),
       ),
     ),
     spent = days.map((d) => by[d] || 0),
@@ -5352,7 +5357,8 @@ function SpendDays() {
       viewBox="0 0 160 58"
       role="img"
       aria-label={
-        "Everyday spending by day this week: " +
+        (line ? "Food" : "Everyday") +
+        " spending by day this week: " +
         spent.filter((v) => v > 0).length +
         " days with spending"
       }
@@ -6435,7 +6441,11 @@ function Commitments() {
   );
 }
 const allowed = (d, k) => applies(habitOf(k), d),
-  routine = (s, d) => routineOn(plan, d, !!s.exceptions[d]);
+  // The name of the day off a weekday is given over to, if any: a public
+  // holiday or a day off the person added. A weekend is already a day off.
+  dayOff = (s, d) =>
+    dayname(d) >= 1 && dayname(d) <= 5 ? holiday(d, s.daysOff) : undefined,
+  routine = (s, d) => routineOn(plan, d, !!s.exceptions[d], !!dayOff(s, d));
 function FocusBar() {
   let { s, edit } = use(),
     a = s.timer,
@@ -6806,6 +6816,11 @@ function DayPlan() {
       <small class="tally">
         {done} of {ess.length} essentials done
       </small>
+      {dayOff(s, date) && (
+        <small class="hint dayoff">
+          {dayOff(s, date)} · a day off, so today follows your Saturday rhythm.
+        </small>
+      )}
       <div class="timeline">
         {[...rows, ...extra].map(({ k, title, time, detail, quiet }, j) => {
           let on = k ? val(k) > 0 : false,
@@ -6908,6 +6923,12 @@ function Today() {
     p = openDay(s, date),
     water = val("water"),
     m = calc(s, fy(date)),
+    // The card beside Hydration follows the food budget where there is one:
+    // what is left of today's share, or how far over, and over the month
+    // once that is spent.
+    food = lineToday(s, fy(date), "food"),
+    foodOver = !!food && (food.monthLeft < 0 || food.left < 0),
+    foodLeft = !food ? 0 : food.monthLeft < 0 ? food.monthLeft : food.left,
     ess = essentialsOn(plan, date),
     done = sum(ess, (k) => Number(!!val(k))),
     a = routine(s, date).find(
@@ -7100,14 +7121,45 @@ function Today() {
             <section class="metric mint">
               <Btn cls="row" onClick={() => go("Money")}>
                 <Wallet size={17} />
-                Spending
+                {food ? "Food" : "Spending"}
               </Btn>
               {env.dark && <i class="unit">NT$</i>}
-              <strong>
-                {env.dark ? nt(m.daily).replace("NT$", "") : nt(m.daily)}
-              </strong>
-              <small>left per day</small>
-              {env.dark ? <SpendDays /> : <Meter v={m.pace.fillPct} />}
+              {food ? (
+                <>
+                  <strong class={foodOver ? "over" : ""}>
+                    {env.dark
+                      ? nt(Math.abs(foodLeft)).replace("NT$", "")
+                      : nt(Math.abs(foodLeft))}
+                  </strong>
+                  <small class={foodOver ? "over" : ""}>
+                    {food.monthLeft < 0
+                      ? "over this month"
+                      : foodOver
+                        ? "over today"
+                        : "left today"}
+                  </small>
+                  <small class="perday">
+                    {food.monthLeft < 0
+                      ? "the month’s food budget is used up"
+                      : "of " +
+                        nt(food.allowance).replace("NT$", "") +
+                        " a day"}
+                  </small>
+                  {env.dark ? (
+                    <SpendDays line="food" />
+                  ) : (
+                    <Meter v={food.share} />
+                  )}
+                </>
+              ) : (
+                <>
+                  <strong>
+                    {env.dark ? nt(m.daily).replace("NT$", "") : nt(m.daily)}
+                  </strong>
+                  <small>left per day</small>
+                  {env.dark ? <SpendDays /> : <Meter v={m.pace.fillPct} />}
+                </>
+              )}
               <div class="steps">
                 <Btn
                   cls="inc"
@@ -9573,7 +9625,8 @@ function RhythmList() {
     <div class="planlist">
       <p>
         The blocks of your day, in order. A block linked to a habit can be
-        ticked from Today.
+        ticked from Today. A public holiday or a day off on a weekday follows
+        Saturday’s blocks.
       </p>
       {plan.rhythm.map((b) => (
         <Row

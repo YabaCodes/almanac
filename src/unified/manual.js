@@ -87,8 +87,8 @@ export const manual = (year) => [
             "lists essentials whose time has passed without a tick. Tap one to tick it.",
           ],
           [
-            "Hydration and Spending",
-            "are the two small cards. Spending shows what you have left per day this month.",
+            "Hydration and Food",
+            "are the two small cards. Food shows what is left of today’s share of the month’s food budget, and turns to an amount over when you pass it.",
           ],
           [
             "Your day",
@@ -140,7 +140,7 @@ export const manual = (year) => [
           ],
           [
             "Spending.",
-            "Tap the plus on the Spending card when you pay for something. Pick the category, then the item, type the amount and Save expense. The notice shows what is left in that category.",
+            "Tap the plus on the Food card when you pay for something, whatever it is for. Pick the category, then the item, type the amount and Save expense. The notice shows what is left in that category.",
           ],
           [
             "Tasks.",
@@ -301,7 +301,7 @@ export const manual = (year) => [
         points: [
           [
             "Watch the headline.",
-            "Money → Overview leads with Flexible budget left and a per-day figure. That per-day figure is the same one on the Spending card on Today.",
+            "Money → Overview leads with Flexible budget left and a per-day figure. That per-day figure covers every flexible budget together; the Food card on Today follows the food budget alone.",
           ],
           [
             "Open a category group",
@@ -398,7 +398,7 @@ export const manual = (year) => [
           ],
           [
             "Trips and holidays.",
-            "Add known trips in Life → Atlas. Check Life → Calendar for public holidays and add your own days off with Edit.",
+            "Add known trips in Life → Atlas. Check Life → Calendar for public holidays and add your own days off with Edit. On a holiday or day off that falls on a weekday, Your day follows Saturday’s blocks; habits keep their own days.",
           ],
         ],
       },

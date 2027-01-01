@@ -146,6 +146,34 @@ test("the rhythm is in time order with each block tied to its habit", () => {
   expect(titles("2027-03-14")).not.toContain("Work & commute");
 });
 
+test("a day off on a weekday follows Saturday's blocks and keeps due habits", () => {
+  const plan = builtIn(bundle());
+  const titles = (d: string, off: boolean) =>
+    routineOn(plan, d, false, off).map((r: any) => r.title);
+  // Friday January 1, 2027, a public holiday.
+  const friday = titles("2027-01-01", false),
+    holiday = titles("2027-01-01", true),
+    saturday = titles("2027-01-02", false);
+  expect(friday).toContain("Work & commute");
+  expect(holiday).not.toContain("Work & commute");
+  // Everything Saturday has is there, in time order.
+  for (const t of saturday) expect(holiday).toContain(t);
+  // A weekday habit is still due on the Friday, so its block stays tickable.
+  expect(saturday).not.toContain("Cook breakfast");
+  const kept = routineOn(plan, "2027-01-01", false, true).find(
+    (r: any) => r.title === "Cook breakfast",
+  );
+  expect(kept?.k).toBe("breakfast");
+  const times = routineOn(plan, "2027-01-01", false, true).map(
+    (r: any) => r.time,
+  );
+  expect(times).toEqual(times.slice().sort());
+  // No block is listed twice.
+  expect(new Set(holiday).size).toBe(holiday.length);
+  // A weekend day off changes nothing.
+  expect(titles("2027-01-02", true)).toEqual(saturday);
+});
+
 test("a busy day drops the timed study blocks only", () => {
   const plan = builtIn(bundle());
   const busy = routineOn(plan, "2027-03-17", true).map((r: any) => r.title);

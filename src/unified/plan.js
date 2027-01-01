@@ -232,10 +232,30 @@ export const habitsIn = (plan, days) =>
 // The rhythm for one day, in time order. A block keeps its place when its
 // habit is retired or does not apply that day; it just stops being tickable.
 // A busy day drops the timed study blocks.
-export function routineOn(plan, d, busy) {
-  const by = new Map(plan.habits.map((h) => [h.id, h]));
-  return plan.rhythm
-    .filter((b) => !b.days || b.days.includes(dayname(d)))
+// A day off that falls on a weekday (a public holiday, or one the person
+// added) follows Saturday's blocks, so work is not on the list. Habits keep
+// their own days, so a weekday block whose habit is still due that day, and
+// has no Saturday block of its own, keeps its place and can be ticked.
+export const dayOffShape = (d, off) =>
+  off && dayname(d) >= 1 && dayname(d) <= 5 ? 6 : dayname(d);
+export function routineOn(plan, d, busy, off) {
+  const by = new Map(plan.habits.map((h) => [h.id, h])),
+    shape = dayOffShape(d, off),
+    blocks = plan.rhythm.filter((b) => !b.days || b.days.includes(shape));
+  if (shape !== dayname(d)) {
+    const held = new Set(blocks.map((b) => b.habit).filter(Boolean));
+    for (const b of plan.rhythm)
+      if (
+        b.habit &&
+        !held.has(b.habit) &&
+        b.days?.includes(dayname(d)) &&
+        applies(by.get(b.habit), d)
+      ) {
+        blocks.push(b);
+        held.add(b.habit);
+      }
+  }
+  return blocks
     .filter((b) => !busy || !minutes(by.get(b.habit)))
     .slice()
     .sort((a, b) => a.time.localeCompare(b.time))
