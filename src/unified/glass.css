@@ -2629,3 +2629,14 @@
     margin-right: 10px;
   }
 }
+
+/* The food card on Today: the day's share sits on one line under the figure,
+   and going over is said in the warning colour. */
+#almanac27 .metric .perday {
+  display: block;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+#almanac27 .metric :is(strong, small).over {
+  color: #b4472f;
+}

@@ -346,13 +346,18 @@ export function calc(s, d) {
   const capIds = new Set(
       plan.lines.filter((x) => x.ruleType === "cap").map((x) => x.id),
     ),
-    flexDays = {};
+    flexDays = {},
+    // The same bookings by budget line and day, for one line's own day.
+    lineDays = {};
   for (const r of rows.filter(expBudget))
     for (const [k, v] of [
       [r.split && (shares[r.split.cat] || r.split.cat), r.split?.amount || 0],
       [spendingKey(s, r), r.amount - (r.split?.amount || 0)],
-    ])
-      if (k && capIds.has(k)) flexDays[r.date] = (flexDays[r.date] || 0) + v;
+    ]) {
+      if (!k || !v) continue;
+      (lineDays[k] ??= {})[r.date] = (lineDays[k][r.date] || 0) + v;
+      if (capIds.has(k)) flexDays[r.date] = (flexDays[r.date] || 0) + v;
+    }
   let remaining = plan.caps - pace.capsSpent,
     days = pace.ctx.days - Number(d.slice(-2)) + 1;
   let sweep = calculateSweep({
@@ -383,6 +388,7 @@ export function calc(s, d) {
     lines,
     pace,
     flexDays,
+    lineDays,
     sweep,
     remaining,
     actualSaved,
@@ -435,6 +441,28 @@ export function groupSummary(s, m, lines) {
     extra: sum(lines.filter(yearly), spent),
     over: sum(lines, (l) => lineOver(s, m, l)),
     items: lines.filter((l) => lineOver(s, m, l) > 0).length,
+  };
+}
+// One flexible budget line's day. Today's allowance is what the line had left
+// this morning, spread over the days left in the month, today included; what
+// is spent today comes off that allowance alone, so one expense shows at its
+// full size. Nothing when the line has no monthly limit.
+export function lineToday(s, d, id) {
+  const m = calc(s, d),
+    l = m.lines.find((x) => x.id === id);
+  if (!l || l.ruleType !== "cap" || !(l.budgetAmount > 0)) return null;
+  const today = m.lineDays[id]?.[d] || 0,
+    spent = l.actual || 0,
+    allowance = Math.floor(
+      Math.max(0, l.budgetAmount - (spent - today)) / m.days,
+    );
+  return {
+    name: l.name,
+    allowance,
+    today,
+    left: allowance - today,
+    monthLeft: Math.round(l.budgetAmount - spent),
+    share: Math.min(100, Math.round((spent / l.budgetAmount) * 100)),
   };
 }
 // What is left for an expense's category once it is saved, as the words for

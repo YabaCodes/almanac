@@ -4,6 +4,7 @@ import {
   currentBlock,
   stillOpen,
   lineOver,
+  lineToday,
   groupSummary,
   leftAfter,
   liftTrends,
@@ -89,6 +90,50 @@ const line = (s: object, id: string) => {
   const m = calc(s, "2027-03-17");
   return { m, c: m.lines.find((l: { id: string }) => l.id === id) };
 };
+
+test("a line's day: today's share of what is left, less what is spent today", () => {
+  // Food is 9,000 a month. March 17 leaves 15 days, today included.
+  const on = (id: string, date: string, amount: number) => ({
+    ...spend(id, "food", amount),
+    date,
+  });
+  const quiet = lineToday(state([]), "2027-03-17", "food");
+  expect(quiet).toMatchObject({
+    allowance: 600,
+    today: 0,
+    left: 600,
+    monthLeft: 9000,
+  });
+  // Earlier spending lowers the share of every day still to come.
+  const after = lineToday(
+    state([on("e1", "2027-03-08", 1500)]),
+    "2027-03-17",
+    "food",
+  );
+  expect(after).toMatchObject({ allowance: 500, left: 500, monthLeft: 7500 });
+  // Today's spending comes off today's share at its full size.
+  const over = lineToday(
+    state([on("e1", "2027-03-08", 1500), on("e2", "2027-03-17", 610)]),
+    "2027-03-17",
+    "food",
+  );
+  expect(over).toMatchObject({
+    allowance: 500,
+    today: 610,
+    left: -110,
+    monthLeft: 6890,
+  });
+  // Once the month's limit is passed, that is what the day reports.
+  const spent = lineToday(
+    state([on("e1", "2027-03-08", 9400)]),
+    "2027-03-17",
+    "food",
+  );
+  expect(spent).toMatchObject({ allowance: 0, left: 0, monthLeft: -400 });
+  // A fixed bill, or a line that is not there, has no day of its own.
+  expect(lineToday(state([]), "2027-03-17", "rent")).toBeNull();
+  expect(lineToday(state([]), "2027-03-17", "nothing")).toBeNull();
+});
 
 test("a monthly line is over once spending passes its limit", () => {
   const s = state([spend("e1", "medical", 650)]);

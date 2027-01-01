@@ -54,6 +54,43 @@ test('an expense is recorded, shown as spent, and the notice says what is left',
   expect(ws.errors).toEqual([]);
 });
 
+test('an ordinary weekday keeps its work block', async ({ page, context }) => {
+  const ws = await openWorkspace(page, context);
+  const day = page.locator(`${APP} .dayplan`);
+  await expect(day).toContainText('Work & commute');
+  await expect(day.locator('.dayoff')).toHaveCount(0);
+  expect(ws.errors).toEqual([]);
+});
+
+test('on a public holiday the work block is gone and the day says why', async ({ page, context }) => {
+  // Friday January 1, 2027, a public holiday in the built-in calendar.
+  const ws = await openWorkspace(page, context, { now: '2027-01-01T10:30:00+08:00' });
+  const day = page.locator(`${APP} .dayplan`);
+  await expect(day.locator('.dayoff')).toContainText('a day off, so today follows your Saturday rhythm');
+  await expect(day).not.toContainText('Work & commute');
+  await expect(day).toContainText('Morning prayer');
+  expect(ws.errors).toEqual([]);
+});
+
+test('the food card shows what is left of today’s share, and says when the day goes over', async ({ page, context }) => {
+  const ws = await openWorkspace(page, context);
+  const card = page.locator(`${APP} .metric.mint`);
+  await expect(card).toContainText('Food');
+  await expect(card).toContainText('left today');
+  const share = Number((await card.locator('.perday').innerText()).replace(/[^\d]/g, ''));
+  expect(share).toBeGreaterThan(0);
+  // One expense larger than the day's share comes off at its full size.
+  await card.getByRole('button', { name: 'Add expense' }).click();
+  await sheet(page).getByRole('button', { name: 'Food & social' }).click();
+  await sheet(page).getByRole('button', { name: /^Food/ }).first().click();
+  await sheet(page).locator('input[inputmode=decimal]').first().fill(String(share + 110));
+  await sheet(page).getByRole('button', { name: 'Save expense' }).click();
+  await expect(card).toContainText('over today');
+  await expect(card.locator('strong')).toContainText('110');
+  await saved(ws, 1);
+  expect(ws.errors).toEqual([]);
+});
+
 test('recording the salary sets a tenth aside and the month stops waiting for income', async ({ page, context }) => {
   const ws = await openWorkspace(page, context);
   await go(page, 'Money', 'Overview');

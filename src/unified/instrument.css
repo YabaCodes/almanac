@@ -1267,6 +1267,9 @@
     font-size: 13.5px;
     color: var(--sub);
   }
+  .metric :is(strong, small).over {
+    color: var(--over);
+  }
   .metric .steps .inc {
     background: var(--raised);
     border: 1px solid rgba(210, 244, 255, 0.14);
