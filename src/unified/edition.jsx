@@ -1,4 +1,6 @@
 import faithScene from "./scenes/Faith.jpg";
+import financeScene from "./scenes/Finance.jpg";
+import travelScene from "./scenes/Travel.jpg";
 import healthScene from "./scenes/Health.jpg";
 import careerScene from "./scenes/Career.jpg";
 import familyScene from "./scenes/Family.jpg";
@@ -123,11 +125,11 @@ const bar = (v, t) => (
 
 const pillarScenes = [
   faithScene,
-  null,
+  financeScene,
   healthScene,
   careerScene,
   familyScene,
-  null,
+  travelScene,
 ];
 function Backdrop() {
   const { tab, sub, tile } = use();
@@ -152,9 +154,7 @@ function Backdrop() {
         : sub === "Reviews"
           ? "v-recapScene"
           : life && sub !== "Calendar"
-            ? pillarScenes[index]
-              ? "v-pillarScene"
-              : ""
+            ? "v-pillarScene"
             : "v-soft";
   const visible = sub !== "Atlas" && (!train || sub === "Workout");
   const current = { theme, index, visible };
@@ -231,8 +231,13 @@ export function Workspace({ env, views, bundle, plan, children }) {
   }, [s.trips, sub]);
   const head = useRef();
   useEffect(() => {
-    const scroll = () =>
-      head.current?.classList.toggle("v-stuck", window.scrollY > 30);
+    let previous = -1;
+    const scroll = () => {
+      const frost = Math.min(1, Math.max(0, window.scrollY / 24));
+      if (frost === previous) return;
+      head.current?.style.setProperty("--head-frost", String(frost));
+      previous = frost;
+    };
     scroll();
     window.addEventListener("scroll", scroll, { passive: true });
     return () => window.removeEventListener("scroll", scroll);

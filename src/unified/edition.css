@@ -123,9 +123,6 @@
   .v-photo.v-soft .v-veil {
     background: linear-gradient(#0a1727a8, #09142166, #080f18 98%);
   }
-  .v-head.v-stuck {
-    background: #0b1523;
-  }
   .v-head .v-heading {
     flex: 1;
     min-width: 0;
@@ -2351,12 +2348,29 @@
       margin-inline: -4cqw;
     }
     .v-head {
+      position: relative;
       display: flex;
       align-items: center;
       gap: 10px;
       height: calc(76px + var(--safe));
       padding: var(--safe) 5cqw 0;
       background: linear-gradient(#0b1523, transparent 100%);
+    }
+    .v-head::before {
+      content: "";
+      position: absolute;
+      inset: 0 0 -36px;
+      z-index: -1;
+      pointer-events: none;
+      opacity: var(--head-frost, 0);
+      background: linear-gradient(
+        #0b1523,
+        #0b1523fa calc(100% - 52px),
+        #0b1523dc calc(100% - 40px),
+        #0b152380 calc(100% - 26px),
+        #0b152322 calc(100% - 12px),
+        transparent
+      );
     }
     .v-figure:before {
       background: url("./scenes/body.png") center top/100% auto no-repeat;
