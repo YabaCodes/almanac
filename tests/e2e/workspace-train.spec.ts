@@ -201,3 +201,78 @@ test('V4.2 linked checks open the saved session until it is deleted', async ({ p
   await expect(habit).toHaveAttribute('aria-pressed', 'false');
   expect(ws.errors).toEqual([]);
 });
+
+for (const move of [true, false])
+  test(
+    'V4.2 Friday session on Saturday · ' + (move ? 'move and log cardio' : 'backfill Friday'),
+    async ({ page, context }) => {
+      test.setTimeout(180000);
+      await page.addInitScript(
+        (owner) => localStorage.setItem('almanac:appearance:' + owner, JSON.stringify({ v42: true })),
+        OWNER,
+      );
+      const ws = await openWorkspace(page, context, { now: '2027-03-20T09:00:00+08:00' });
+      await go(page, 'Train', 'Workout');
+      const missed = page.locator('.v-catchup');
+      await expect(missed).toContainText('Full body C');
+      const fri = page.locator('.v-wkbar button').filter({ hasText: '19' });
+      const sat = page.locator('.v-wkbar button').filter({ hasText: '20' });
+      if (move) {
+        await missed.getByRole('button', { name: 'Start today' }).click();
+      } else {
+        await fri.click();
+        await page.locator('.v-workhero').getByRole('button', { name: 'Log for Mar 19' }).click();
+      }
+      const d = sheet(page);
+      await expect(d).toHaveAccessibleName('Workout');
+      if (move) {
+        await d.getByRole('button', { name: 'Close', exact: true }).click();
+        await expect(d).toHaveCount(0);
+        await page.getByRole('button', { name: 'Resume workout', exact: true }).click();
+      }
+      await d.getByLabel('weight 1').first().fill('12');
+      await d.getByLabel('reps 1').first().fill('8');
+      await d.getByRole('button', { name: 'Log set 1', exact: true }).first().click();
+      await d.getByRole('button', { name: 'Finish workout' }).click();
+      await d.getByRole('button', { name: 'Save shortened session' }).click();
+      await settled(ws).toBe(1);
+      const w = wholeAccount(ws.server).sessions[0];
+      expect(w.title).toBe('Full body C');
+      expect(w.date).toBe(move ? '2027-03-20' : '2027-03-19');
+      expect(w.plannedDate).toBe(move ? '2027-03-19' : undefined);
+      await expect(d).toHaveCount(0);
+      await expect(fri).toHaveAccessibleName(move ? /Moved/ : /Done/);
+      await expect(sat).toHaveAccessibleName(move ? /Done/ : /Optional/);
+      if (move) {
+        await expect(page.locator('.v-workhero')).toContainText('Rescheduled from Fri, Mar 19');
+        await page.getByRole('button', { name: 'Log light cardio' }).click();
+        await expect(page.getByRole('button', { name: 'Light cardio logged' })).toHaveAttribute(
+          'aria-pressed',
+          'true',
+        );
+        await go(page, 'Train', 'Progress');
+        await expect(page.locator('.v-giant')).toHaveAccessibleName('1 of 3 training days');
+        await expect(page.locator('.v-compact').filter({ hasText: 'Strength' })).toContainText(
+          '1 active day',
+        );
+        await go(page, 'Today');
+        await expect(page.getByRole('button', { name: 'View logged workout' })).toHaveAttribute(
+          'aria-pressed',
+          'true',
+        );
+        await go(page, 'Goals', 'Habits');
+        await expect(page.getByRole('button', { name: 'Workout 2027-03-19' })).toHaveAttribute(
+          'aria-pressed',
+          'false',
+        );
+        await page.getByRole('button', { name: 'Workout 2027-03-20' }).click();
+        await d.getByText('Delete session').click();
+        await d.getByRole('button', { name: 'Delete', exact: true }).click();
+        await settled(ws).toBe(0);
+        await go(page, 'Train', 'Workout');
+        await expect(missed).toContainText('Full body C');
+        await expect(page.getByRole('button', { name: 'Light cardio logged' })).toBeVisible();
+      }
+      expect(ws.errors).toEqual([]);
+    },
+  );

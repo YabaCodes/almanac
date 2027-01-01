@@ -1,4 +1,4 @@
-// How to use Tessera, written for the person using it: what to do in a day,
+// How to use ELIO, written for the person using it: what to do in a day,
 // a week, a month and a year, and what each action updates elsewhere. The
 // app shows it in Preferences. It names buttons and pages exactly as the
 // screens do, so a change to a label on a screen is a change here too.
@@ -14,8 +14,8 @@ export const manual = (year) => [
   {
     id: "start",
     chip: "Start",
-    title: "How Tessera is laid out",
-    lead: "Tessera works when you record a few things as they happen and let it work out the rest. This guide follows that rhythm: what to do in a day, a week, a month and a year, and what each action updates elsewhere.",
+    title: "How ELIO is laid out",
+    lead: "ELIO works when you record a few things as they happen and let it work out the rest. This guide follows that rhythm: what to do in a day, a week, a month and a year, and what each action updates elsewhere.",
     blocks: [
       { h: "The five tabs" },
       {
@@ -119,6 +119,10 @@ export const manual = (year) => [
           [
             "Finish workout.",
             "This ticks the Workout essential for you. You never tick it by hand.",
+          ],
+          [
+            "Missed workout.",
+            "In V4.2, Train → Workout shows missed workouts from the last seven days. Start today counts the session today and keeps the planned date in history. Use Log for the original date if you trained then. For older workouts, use the date picker. Strength and cardio on one date count as one active day.",
           ],
           ["Cook breakfast.", "Tap its circle. It is a weekday habit."],
           [
@@ -309,7 +313,7 @@ export const manual = (year) => [
           ],
           [
             "Change a budget.",
-            "In Money → Budgets tap a group, choose This month or Through December, change the amounts and Save budget.",
+            "In V4.2, open Money → Budgets → Edit monthly plan. In Reserves, Balance previews how much protected savings to release for this month. Review the amount and save to confirm. In Original, tap a budget group to edit it directly.",
           ],
           [
             "Change an item.",
@@ -334,7 +338,7 @@ export const manual = (year) => [
           ],
           [
             "Enter verified balances.",
-            "The sheet shows what Tessera expects in each account. Type what your bank shows. Any difference is recorded as an explicit adjustment, so the books match reality from here on.",
+            "The sheet shows what ELIO expects in each account. Type what your bank shows. Any difference is recorded as an explicit adjustment, so the books match reality from here on.",
           ],
           [
             "Assign the surplus.",
@@ -356,7 +360,7 @@ export const manual = (year) => [
     id: "year",
     chip: "Year",
     title: "A normal year",
-    lead: "A year has a set-up in January, a few adjustments along the way, and a handover into the next year. Tessera keeps each year's plan separate, so changing next year never rewrites this one.",
+    lead: "A year has a set-up in January, a few adjustments along the way, and a handover into the next year. ELIO keeps each year's plan separate, so changing next year never rewrites this one.",
     blocks: [
       { h: "Before the first day" },
       {
@@ -570,7 +574,7 @@ export const manual = (year) => [
             "A mistake to undo",
             "Preferences → Backup → Automatic copies",
             "Pick a copy by its date and choose Restore this copy.",
-            "Tessera keeps a copy about once a week on its own. Restoring one replaces the account on all devices; what you had is copied first.",
+            "ELIO keeps a copy about once a week on its own. Restoring one replaces the account on all devices; what you had is copied first.",
           ],
           [
             "An update",
@@ -592,7 +596,7 @@ export const manual = (year) => [
     id: "links",
     chip: "Links",
     title: "What updates what",
-    lead: "You record each thing once and Tessera carries it to every place that depends on it. Knowing these links tells you what never needs a second entry.",
+    lead: "You record each thing once and ELIO carries it to every place that depends on it. Knowing these links tells you what never needs a second entry.",
     blocks: [
       {
         rows: [
@@ -663,7 +667,7 @@ export const manual = (year) => [
     id: "busy",
     chip: "Two-minute day",
     title: "The two-minute day",
-    lead: "On a day with no time, three things keep Tessera accurate; everything else can wait for the weekly review.",
+    lead: "On a day with no time, three things keep ELIO accurate; everything else can wait for the weekly review.",
     blocks: [
       {
         steps: [

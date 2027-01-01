@@ -149,8 +149,15 @@
     border-radius: 50%;
     flex: none;
   }
+  .v-glyph img {
+    border-radius: inherit;
+    width: 100%;
+    height: 100%;
+  }
   .v-glyph {
-    border-radius: 15px;
+    padding: 0;
+    overflow: hidden;
+    border-radius: 13px;
     background: linear-gradient(145deg, #e0f2ff26, #bad9ff0c);
     color: #eef9ff;
     box-shadow: inset 0.5px 1px 1px #fff2;
@@ -1120,6 +1127,37 @@
       #07132666 80%,
       #08101b
     );
+  }
+  .v-wkkey:has(.v-wk4) {
+    flex-wrap: wrap;
+    gap: 4px 8px;
+  }
+  .v-wk4 svg {
+    color: var(--blue);
+  }
+  .v-recent,
+  .v-makeUp {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .v-makeUp {
+    margin-top: 16px;
+    flex-wrap: wrap;
+  }
+  .v-catchup h2 {
+    margin: 6px 0 2px;
+  }
+  .v-catchup .v-makeUp .v-action,
+  .v-workhero .v-makeUp .v-action {
+    flex: 1 1 120px;
+    margin: 0;
+    min-height: 45px;
+    font-size: 15px;
+    padding: 8px;
+  }
+  .v-workhero .v-action + .v-action {
+    margin-top: 10px;
   }
   .v-workhero {
     padding: 6.5cqw 1.2cqw 4cqw;
@@ -2548,6 +2586,10 @@
     bottom: calc(12px + env(safe-area-inset-bottom));
   }
   dialog.sheet {
+    /* The standalone layout supplies sheet-in keyframes. Here the workspace
+       already transitions transform from @starting-style. Running both makes
+       WebKit jump back down after the transition finishes. */
+    animation: none;
     background: linear-gradient(142deg, #2c4255f5, #192938f8 45%, #0d1926fc);
   }
   .sheet .txnEntry .receipt {
@@ -2783,6 +2825,24 @@ html:has(#almanac27 .aview[data-design="almanac"]) {
   .story .art .destinationMap {
     position: absolute;
     inset: 0;
+  }
+  .v-balanced,
+  dialog.sheet .room[data-balanced="true"] .spread:first-child > span {
+    color: #aff1d7;
+  }
+  dialog.sheet .room .planIssue {
+    color: #ffb7ad;
+  }
+  dialog.sheet .savingsLimit .balancePlan {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    width: 100%;
+    min-height: 44px;
+    color: #b8f5e1;
+    background: linear-gradient(120deg, #bde7ff20, #99eed51a);
+    box-shadow: inset 0 1px 1px #dcf8ff38;
   }
   .planLimit.savingsLimit {
     display: grid;

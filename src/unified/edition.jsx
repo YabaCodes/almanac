@@ -25,6 +25,9 @@ import {
   weekSum,
   trained,
   trainingSession,
+  sessionForPlan,
+  trainingWeek,
+  missedWorkouts,
   setsOf,
   liftedKg,
   muscleVolume,
@@ -49,7 +52,7 @@ import {
 import { groups, groupItems, parent } from "./groups.js";
 import { holiday, holidaysIn } from "./holidays.js";
 import { weeklyPlan, modeAt } from "./week.js";
-import { allocation } from "./planner.js";
+import { allocation, budgetStatus } from "./planner.js";
 import { QuickButton } from "./presentation.jsx";
 import { Anatomy } from "./Anatomy.jsx";
 import { Glyph as I, symbol } from "./Glyph.jsx";
@@ -293,7 +296,12 @@ export function Workspace({ env, views, bundle, plan, children }) {
             aria-label={"Sync status · " + status}
             onClick={() => open("Preferences", views.SettingsView)}
           >
-            <I name="logo" size={25} />
+            <img
+              src="/almanac/icons/elio-180.png"
+              alt="ELIO"
+              width="44"
+              height="44"
+            />
           </button>
           <button
             class="v-heading"
@@ -415,16 +423,18 @@ function Morning() {
     if (!rows.some((r) => r.k === k))
       rows.push({ k, title: plan.habits.find((h) => h.id === k)?.title });
   const p = openDay(s, date),
-    logged = trained(s, date),
+    logged = s.sessions.find((w) => trainingSession(w, date)),
+    moved = !logged && sessionForPlan(s, date)?.plannedDate,
     work = rows.find((r) => r.k === "work");
+  if (logged && !work) rows.push({ k: "work", title: logged.title });
   const next =
-    (p && !busy && !logged && work) ||
-    rows.find((r) => r.k && !value(s, date, r.k));
+    (p && !busy && !logged && !moved && work) ||
+    rows.find((r) => r.k && !(r.k === "work" && moved) && !value(s, date, r.k));
   const water = value(s, date, "water"),
     goal = views.waterGoal(s);
   const food = lineToday(s, fy(date), "food");
   const show = (k) =>
-    k === "work" && logged ? toggle(k) : views.perform(env, k);
+    k === "work" && (logged || moved) ? toggle(k) : views.perform(env, k);
   const done = ess.filter((k) => value(s, date, k)).length;
   const names = {
     Expense: "expense",
@@ -579,14 +589,19 @@ function Morning() {
             {rows.map(({ k, time, title, detail, minutes: planned }, i) => {
               const on = k && !!value(s, date, k),
                 linked = k === "work" && logged;
-              const label = k === "work" && p && !busy ? p.name : title;
+              const label =
+                k === "work"
+                  ? logged?.title || (p && !busy ? p.name : title)
+                  : title;
               const extra =
                 k === "work"
                   ? logged
                     ? "Logged in Train"
-                    : p && !busy
-                      ? "Start workout"
-                      : "Active recovery"
+                    : moved
+                      ? "Rescheduled · View workout"
+                      : p && !busy
+                        ? "Start workout"
+                        : "Active recovery"
                   : views.mins(k)
                     ? planned
                       ? planned + " min"
@@ -703,15 +718,66 @@ function Morning() {
   );
 }
 
+function CatchUp({ options }) {
+  const env = use();
+  const [index, select] = useState(0);
+  const at = Math.min(index, options.length - 1);
+  const { date, day } = options[at];
+  return (
+    <Wide cls="v-catchup">
+      <Line>
+        <small>Missed workout · {full(date)}</small>
+        {options.length > 1 && (
+          <div class="v-recent">
+            <Round
+              icon="prev42"
+              title="Previous missed workout"
+              click={() => select((at + 1) % options.length)}
+            />
+            <Round
+              icon="next"
+              title="Next missed workout"
+              click={() => select((at + options.length - 1) % options.length)}
+            />
+          </div>
+        )}
+      </Line>
+      <h2>{day.name}</h2>
+      <small>
+        {day.items.length} exercises · {sum(day.items, (i) => i.sets)} sets
+      </small>
+      <div class="v-makeUp">
+        <button
+          class="v-action"
+          onClick={() => env.views.begin(env, day, realday(), date)}
+        >
+          <I name="play" size={16} /> Start today
+        </button>
+        <button
+          class="v-action v-alt"
+          onClick={() => env.views.begin(env, day, date, date)}
+        >
+          Log for {stamp(date)}
+        </button>
+      </div>
+    </Wide>
+  );
+}
+
 function Train() {
   const env = use(),
     { date, s, sub, views, open, bundle, plan, edit } = env;
   const [d, D] = useState(s.active?.date || date),
     [q, search] = useState(null);
+  useEffect(() => D(date), [date]);
+  useEffect(() => {
+    if (s.active) D(s.active.date);
+  }, [s.active?.date]);
   const weekDays = week(sub === "Workout" ? d : date),
     p = openDay(s, d);
   const hist = s.sessions.slice().sort((a, b) => b.date.localeCompare(a.date));
-  const finished = hist.find((w) => trainingSession(w, d));
+  const slot = sessionForPlan(s, d);
+  const finished = slot || hist.find((w) => trainingSession(w, d));
   const success = (w) => open(w.title, views.WorkoutDetail, { item: w });
   const exercise = (e) => open(e.name, views.Exercise, { item: e });
   const history = (
@@ -723,7 +789,12 @@ function Train() {
           key={w.id}
           title={w.title}
           icon="Train"
-          sub={stamp(w.date) + " · " + views.historySummary(w)}
+          sub={
+            stamp(w.date) +
+            (w.plannedDate ? " · From " + stamp(w.plannedDate) : "") +
+            " · " +
+            views.historySummary(w)
+          }
           click={() => success(w)}
         />
       ))}
@@ -793,8 +864,10 @@ function Train() {
       to,
       s.prefs.secondary,
     );
-    const sessions = hist.filter(
-      (w) => weekDays.includes(w.date) && trainingSession(w, w.date),
+    const { sessions, strengthDays, activeDays, target } = trainingWeek(
+      s,
+      date,
+      plan.habits.find((h) => h.id === "work")?.target,
     );
     const sets = sessions.flatMap(setsOf);
     const loads = weekDays.map((day) =>
@@ -821,8 +894,8 @@ function Train() {
         <div class="edition">
           <Anatomy
             volume={vol}
-            days={new Set(sessions.map((w) => w.date)).size}
-            target={plan.habits.find((h) => h.id === "work")?.target || 5}
+            days={strengthDays}
+            target={target}
             period={dates(from)}
             inspect={inspect}
             details={(title, ids, count) => {
@@ -883,11 +956,14 @@ function Train() {
                     class="v-card v-compact"
                     onClick={() => open("Training", views.TrainTrend)}
                   >
-                    <Label title="Training" icon="Train" />
+                    <Label title="Strength" icon="Train" />
                     <Big
-                      value={new Set(sessions.map((w) => w.date)).size}
-                      unit="days"
+                      value={sessions.length}
+                      unit={sessions.length === 1 ? "session" : "sessions"}
                     />
+                    <small>
+                      {activeDays} active {activeDays === 1 ? "day" : "days"}
+                    </small>
                     {chart(
                       weekDays.map((day) => Number(trained(s, day))),
                       palette[0],
@@ -925,10 +1001,19 @@ function Train() {
       </>
     );
   }
+  const today = realday();
+  const available = !env.viewing && inRange(today) && !s.active;
+  const options = available && d === today ? missedWorkouts(s, today) : [];
+  const past = available && p && d < today && !slot;
+  const moved = !!slot && slot.date !== d;
   const states = ["Done", "Strength", "Optional", "Rest"];
+  if (weekDays.some((t) => sessionForPlan(s, t)?.plannedDate))
+    states.push("Moved");
   const mark = (k) =>
     k === 0 ? (
       <I name="tick" size={15} />
+    ) : k === 4 ? (
+      <I name="arrow" size={14} />
     ) : k === 3 ? (
       <I name="moon" size={13} />
     ) : (
@@ -942,16 +1027,18 @@ function Train() {
         {weekDays.map((t) => {
           const k = trained(s, t)
             ? 0
-            : openDay(s, t)
-              ? 1
-              : dayname(t) === 1
-                ? 3
-                : 2;
+            : sessionForPlan(s, t)
+              ? 4
+              : openDay(s, t)
+                ? 1
+                : dayname(t) === 1
+                  ? 3
+                  : 2;
           return (
             <button
               key={t}
               aria-label={full(t) + ", " + states[k]}
-              disabled={!inRange(t)}
+              disabled={!inRange(t) || (!!active && t !== active.date)}
               aria-pressed={t === d}
               class={"v-wk" + k + (t === date ? " v-now" : "")}
               onClick={() => D(t)}
@@ -978,11 +1065,13 @@ function Train() {
             ·{" "}
             {active
               ? "In progress"
-              : finished
-                ? "Completed"
-                : p
-                  ? "Strength"
-                  : "Recovery"}
+              : moved
+                ? "Moved to " + stamp(slot.date)
+                : finished
+                  ? "Completed"
+                  : p
+                    ? "Strength"
+                    : "Recovery"}
           </span>
         </div>
         <h1>
@@ -993,7 +1082,7 @@ function Train() {
         <div class="v-workmeta">
           {current
             ? setsOf(current).length +
-              " sets · " +
+              (setsOf(current).length === 1 ? " set · " : " sets · ") +
               number(liftedKg(setsOf(current))) +
               " kg lifted"
             : p
@@ -1003,7 +1092,25 @@ function Train() {
                 " sets"
               : "No session scheduled"}
         </div>
-        {p || current ? (
+        {current?.plannedDate && !moved && (
+          <small>Rescheduled from {full(current.plannedDate)}</small>
+        )}
+        {past && !current ? (
+          <div class="v-makeUp">
+            <button
+              class="v-action"
+              onClick={() => views.begin(env, p, today, d)}
+            >
+              Start today
+            </button>
+            <button
+              class="v-action v-alt"
+              onClick={() => views.begin(env, p, d, d)}
+            >
+              Log for {stamp(d)}
+            </button>
+          </div>
+        ) : p || current ? (
           <button
             class="v-action"
             onClick={() =>
@@ -1017,9 +1124,28 @@ function Train() {
                 ? "View summary"
                 : "Start workout"}
           </button>
-        ) : (
-          <button class="v-action v-alt" onClick={() => env.toggle("work", d)}>
-            {value(s, d, "work") ? "Recovery logged" : "Log recovery"}
+        ) : null}
+        {!active && !p && !moved && (
+          <button
+            class="v-action v-alt"
+            aria-pressed={!!s.checks[d]?.work}
+            onClick={() =>
+              env.edit((x) => {
+                // A manual recovery check is independent of the linked strength
+                // record. Removing it cannot uncheck a finished workout.
+                const checks = (x.checks[d] ??= {});
+                checks.work = checks.work ? 0 : 1;
+              })
+            }
+          >
+            {s.checks[d]?.work && <I name="tick" size={16} />}
+            {dayname(d) === 1
+              ? s.checks[d]?.work
+                ? "Recovery logged"
+                : "Log recovery"
+              : s.checks[d]?.work
+                ? "Light cardio logged"
+                : "Log light cardio"}
           </button>
         )}
         {active && (
@@ -1032,7 +1158,18 @@ function Train() {
         )}
       </div>
       <div class="v-grid">
-        {p && (
+        {!!options.length && <CatchUp options={options} />}
+        {!active && p && !slot && finished && (
+          <Wide>
+            <Row
+              title={p.name}
+              sub={"Scheduled for " + full(d)}
+              icon="Train"
+              click={() => views.begin(env, p, d)}
+            />
+          </Wide>
+        )}
+        {p && (!current?.plannedDate || moved) && (
           <Wide>
             <Line>
               <h2>Exercises</h2>
@@ -1370,8 +1507,12 @@ function Finance() {
                   end={
                     <>
                       <span>
-                        {cash(Math.abs(left))}{" "}
-                        {left < 0 ? "over" : "unassigned"}
+                        {left === 0 ? (
+                          <span class="v-balanced">Balanced</span>
+                        ) : (
+                          cash(Math.abs(left)) +
+                          (left < 0 ? " over" : " unassigned")
+                        )}
                       </span>
                       <I name="next" size={14} />
                     </>
@@ -1387,8 +1528,8 @@ function Finance() {
                 {monthNav}
                 <div class="v-hero42">
                   <Line>
-                    <span>
-                      {left < 0 ? "Over budget" : "Available to assign"}
+                    <span class={left === 0 ? "v-balanced" : ""}>
+                      {budgetStatus(left)}
                     </span>
                     <small>
                       {closed ? "Verified" : m.salary ? "Recorded" : "Forecast"}

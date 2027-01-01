@@ -16,7 +16,7 @@ import '../rhythm/rhythm.css';
 const MESSAGES: Record<BackupReason, string> = {
   'not-json': "That file isn't a backup.",
   'not-almanac': 'That file is from another app.',
-  'newer-format': 'That backup is from a newer version of Tessera. Update the app first.',
+  'newer-format': 'That backup is from a newer version of ELIO. Update the app first.',
   'invalid-row': 'That backup is damaged, so nothing was changed.',
 };
 
@@ -72,7 +72,7 @@ export function SettingsScreen() {
     setError('');
     try {
       const blob = await exportBackup();
-      const name = `tessera-backup-${localDay(new Date(), currentTz(), rollover)}.json`;
+      const name = `elio-backup-${localDay(new Date(), currentTz(), rollover)}.json`;
       const file = new File([blob], name, { type: 'application/json' });
       if (navigator.canShare?.({ files: [file] })) {
         try {
@@ -114,7 +114,7 @@ export function SettingsScreen() {
       <div class="screen-head"><h1>Settings</h1></div>
 
       <AccountSection />
-      <p><a href="?unified=1" style={{ color: "inherit" }}>Open unified Tessera</a></p>
+      <p><a href="?unified=1" style={{ color: "inherit" }}>Open unified ELIO</a></p>
 
       {!demo && <section class="card settings-section">
         <h2>Layout</h2>
@@ -174,7 +174,7 @@ export function SettingsScreen() {
 
       <section class="card settings-section" aria-labelledby="set-about">
         <h2 id="set-about">About</h2>
-        <p>Tessera v{APP_VERSION}</p>
+        <p>ELIO v{APP_VERSION}</p>
       </section>
 
       <ConfirmDialog

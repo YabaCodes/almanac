@@ -6,6 +6,9 @@ export const adjustable = (l) =>
   !events[l.id] &&
   ["cap", "fixed", "sinking_contribution", "buffer"].includes(l.ruleType);
 
+export const budgetStatus = (left) =>
+  left < 0 ? "Over budget" : left === 0 ? "Balanced" : "Available to assign";
+
 export function allocation(s, date) {
   const m = calc(s, date);
   const floor = s.prefs.savingsFloor?.[m.p] ?? 0;
@@ -22,7 +25,7 @@ export function allocation(s, date) {
     floor,
     protectedAmount,
     excess,
-    left: m.plan.immediateWealth - protectedAmount - excess,
+    left: Math.round(m.plan.immediateWealth - protectedAmount - excess) || 0,
   };
 }
 

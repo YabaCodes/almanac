@@ -15,7 +15,7 @@ const tickPrayer = (page: import('@playwright/test').Page) =>
 test('the guide opens from Preferences and its page buttons lead to the page', async ({ page, context }) => {
   const ws = await openWorkspace(page, context);
   await openPreferences(page);
-  await sheet(page).locator('button').filter({ hasText: 'How to use Tessera' }).click();
+  await sheet(page).locator('button').filter({ hasText: 'How to use ELIO' }).click();
   await expect(sheet(page)).toContainText('A normal day');
   expect(ws.errors).toEqual([]);
 });

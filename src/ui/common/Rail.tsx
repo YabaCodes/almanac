@@ -8,7 +8,7 @@ export function Rail({ route, year, onAdd, onNote }: { route: Route; year: numbe
   return (
     <div class="rail">
       <div class="rail-pill">
-        <a class="rail-brand" href="#/today" aria-label="Tessera" tabIndex={-1}><Icon name="Sparkle" size={18} /></a>
+        <a class="rail-brand" href="#/today" aria-label="ELIO" tabIndex={-1}><img src="/almanac/icons/elio-180.png" alt="" width="44" height="44" style="border-radius:13px" /></a>
         <nav class="rail-nav" aria-label="Sections">
           {navItems(year).map((n) => (
             <a

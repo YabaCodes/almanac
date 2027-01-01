@@ -12,7 +12,7 @@ const pkg = JSON.parse(readFileSync('package.json', 'utf8')).version;
 const src = /APP_VERSION\s*=\s*'([^']+)'/.exec(readFileSync('src/version.ts', 'utf8'))?.[1];
 const readme = readFileSync('README.md', 'utf8').split('\n')[0];
 if (src !== pkg) problems.push(`src/version.ts says ${src}, package.json says ${pkg}`);
-if (readme !== `# Almanac — v${pkg}`) problems.push(`README line 1 is "${readme}", expected "# Almanac — v${pkg}"`);
+if (readme !== `# ELIO — v${pkg}`) problems.push(`README line 1 is "${readme}", expected "# ELIO — v${pkg}"`);
 
 let sizeLine = '';
 if (!existsSync('dist/sw.js') || !existsSync('dist/index.html')) {
@@ -48,6 +48,15 @@ if (!existsSync('dist/sw.js') || !existsSync('dist/index.html')) {
 
   // Scripts the first page load pulls in: <script src> and <link rel="modulepreload">.
   const html = readFileSync('dist/index.html', 'utf8');
+  const manifest = JSON.parse(readFileSync('dist/manifest.webmanifest', 'utf8'));
+  if (manifest.name !== 'ELIO' || manifest.short_name !== 'ELIO' || !html.includes('<title>ELIO</title>')) {
+    problems.push('The installed app and page title must agree on ELIO');
+  }
+  for (const size of [32, 180, 192, 512]) {
+    const path = `icons/elio-${size}.png`;
+    const linked = size < 192 ? html.includes(BASE + path) : manifest.icons.some(i => i.src === path);
+    if (!linked || !precache.includes(BASE + path)) problems.push(`Missing ELIO icon link or offline copy for ${path}`);
+  }
   const urls = new Set();
   for (const tag of html.match(/<(script|link)\b[^>]*>/g) ?? []) {
     const isScript = tag.startsWith('<script');

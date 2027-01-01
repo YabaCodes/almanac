@@ -1,7 +1,7 @@
 // The series behind the progress charts: how a habit, the day's essentials or
 // a body measurement moved week by week. Each week is counted the way the
 // review counts it, so a chart and the review never disagree.
-import { monday, shift, inRange, value, sum } from "./domain.js";
+import { monday, shift, inRange, value, sum, trainingWeek } from "./domain.js";
 import { applies, living, essentialsOn, minutes } from "./plan.js";
 
 // The weeks up to the one holding `upto`, oldest first. A week keeps only the
@@ -26,6 +26,14 @@ const point = (w, n, of) => ({
   of,
   rate: Math.min(1, n / of),
 });
+// Strength adherence is separate from manual recovery and cardio checks.
+export function strengthSeries(s, target, upto) {
+  return weeksBack(upto).map((w) => {
+    const week = trainingWeek(s, w.from, target);
+    const completed = week.sessions.filter((t) => w.days.includes(t.date));
+    return point(w, new Set(completed.map((t) => t.date)).size, week.target);
+  });
+}
 // One habit, week by week: what was done against what the week asked for.
 // That is the days the habit applies to, or its weekly target scaled to the
 // days it was part of the plan. Weeks that asked for nothing are left out.
