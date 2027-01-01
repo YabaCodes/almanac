@@ -28,11 +28,11 @@ function Login({ client, problem, authenticated }) {
     <main style="max-width:420px;margin:12vh auto;padding:32px">
       <h1 style="display:flex;align-items:center;gap:14px;font:400 40px system-ui;letter-spacing:0.06em">
         <img
+          class="elio-dawn"
           src="/almanac/icons/elio-180.png"
           alt=""
           width="60"
           height="60"
-          style="border-radius:24%"
         />
         ELIO
       </h1>

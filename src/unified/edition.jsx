@@ -297,6 +297,7 @@ export function Workspace({ env, views, bundle, plan, children }) {
             onClick={() => open("Preferences", views.SettingsView)}
           >
             <img
+              class="elio-dawn"
               src="/almanac/icons/elio-180.png"
               alt="ELIO"
               width="44"

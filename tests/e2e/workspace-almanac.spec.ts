@@ -36,6 +36,11 @@ test("device design switch keeps the workspace untouched", async ({
     .click();
   await sheet(page).getByText("V4.2", { exact: true }).click();
   await expect(page).toHaveTitle("ELIO");
+  await expect(page.locator(".v-glyph")).toHaveCSS("background-image", "none");
+  await expect(page.locator(".v-glyph .elio-dawn")).not.toHaveCSS(
+    "mask-image",
+    "none",
+  );
   await expect(page.locator(".v-glyph img")).toHaveAttribute(
     "src",
     "/almanac/icons/elio-180.png",

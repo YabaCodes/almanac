@@ -1334,11 +1334,11 @@ function App({ first }) {
   const brand = (
       <div class="word">
         <img
+          class="elio-dawn"
           src="/almanac/icons/elio-180.png"
           alt=""
           width="34"
           height="34"
-          style="border-radius:24%"
         />
         ELIO
       </div>
