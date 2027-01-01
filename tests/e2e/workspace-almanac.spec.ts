@@ -436,6 +436,8 @@ test("quick actions and custom shortcuts use the same hydration and book control
   await expect(d).toHaveAccessibleName("Hydration");
   expect(ws.server.saves).toBe(0);
   await d.locator(".sheethead button").first().click();
+  await expect(d).toHaveCount(0);
+  await page.getByRole("button", { name: "Customize shortcuts" }).click();
   await d.getByText("Books", { exact: true }).click();
   await d.getByRole("button", { name: "Save shortcuts" }).click();
   await expect(d).toHaveCount(0);
