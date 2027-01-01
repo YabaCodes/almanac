@@ -91,7 +91,9 @@ test("device design switch keeps the workspace untouched", async ({
   await go(page, "Goals", "Habits");
   await checkScreen();
   await go(page, "Money", "Budgets");
-  await page.getByRole("button", { name: "Show balances" }).click();
+  await expect(
+    page.getByRole("button", { name: "Hide balances" }),
+  ).toBeVisible();
   await checkScreen();
   await page.getByText("Edit monthly plan", { exact: true }).click();
   if (await page.getByText("Show plan amounts").count())
@@ -297,5 +299,150 @@ test("week presets keep saved targets, daily exceptions and Sunday answers indep
   expect(ws.server.row.payload.checks).toEqual(state.checks);
   expect(ws.server.row.payload.exceptions).toEqual(state.exceptions);
   expect(ws.server.row.payload.plan).toEqual(state.plan);
+  expect(ws.errors).toEqual([]);
+});
+
+test("Water opens controls, schedule and logs stay distinct, and new trips use their own map", async ({
+  page,
+  context,
+}) => {
+  journeyTimeout(150);
+  await enable(page);
+  const state = makeState();
+  state.checks["2027-03-17"] = { german: 30 };
+  const ws = await openWorkspace(page, context, { state });
+  const d = sheet(page);
+  const close = async () => {
+    await d.getByRole("button", { name: "Close", exact: true }).click();
+    await expect(d).toHaveCount(0);
+  };
+  await page
+    .locator(".v-shortcuts")
+    .getByText("Water", { exact: true })
+    .click();
+  await expect(d).toHaveAccessibleName("Hydration");
+  expect(ws.server.saves).toBe(0);
+  await d.getByText("+ 250 ml", { exact: true }).click();
+  await expect(d.locator("h2").last()).toContainText("250 /");
+  await d.getByText("− 250 ml", { exact: true }).click();
+  await expect
+    .poll(() => ws.server.row.payload.checks["2027-03-17"].water)
+    .toBe(0);
+  await close();
+  await go(page, "Goals", "Focus");
+  await expect(page.locator(".v-weekHero .v-value")).toContainText("planned");
+  await page.getByRole("button", { name: "Logged", exact: true }).click();
+  await expect(page.locator(".v-weekHero .v-value")).toContainText("30m");
+  await expect(page.locator(".v-stem4 i")).toHaveCount(1);
+  await page.locator(".v-pulseWeek .v-here").click();
+  await expect(d).toContainText("Logged time");
+  await expect(d).toContainText("30 min");
+  await close();
+  await go(page, "Life", "Year");
+  await page.getByRole("button", { name: "Edit pillars" }).click();
+  await expect(d).toHaveAccessibleName("Pillars");
+  await close();
+  await go(page, "Life", "Atlas");
+  await page.getByRole("button", { name: "Add destination" }).click();
+  await d.getByLabel("Destination or project").fill("Sydney");
+  await d.getByLabel(/Country ·/).fill("Australia");
+  await d.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(d).toHaveCount(0);
+  const map = page.locator(".v-tripTitle .destinationMap");
+  await expect(map).toHaveAccessibleName("Map · Australia");
+  await expect(page.locator(".v-tripTitle h1")).toHaveText("Sydney");
+  await expect(page.locator(".v-tripTitle input[type=file]")).toHaveCount(0);
+  await page.locator(".v-triprail").getByText("Lisbon").click();
+  await expect(map).toHaveAccessibleName(/Lisbon/);
+  expect(ws.errors).toEqual([]);
+});
+test("plan amounts remain visible during the session and hide on exit", async ({
+  page,
+  context,
+}) => {
+  await enable(page);
+  await openWorkspace(page, context);
+  await go(page, "Money", "Budgets");
+  await page.getByText("Edit monthly plan", { exact: true }).click();
+  const d = sheet(page);
+  await d.getByText("Show plan amounts").click();
+  await page.clock.fastForward(65000);
+  await expect(d.locator(".planTabs")).toBeVisible();
+  await page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
+  await expect(d.getByText("Show plan amounts")).toBeVisible();
+});
+test("reducing protected savings only posts on explicit save", async ({
+  page,
+  context,
+}) => {
+  journeyTimeout(120);
+  await enable(page);
+  const state = makeState();
+  state.rows.push(
+    {
+      id: "pay",
+      type: "income",
+      cat: "Salary",
+      date: "2027-03-17",
+      amount: 50000,
+      tithe: 5000,
+      save: 11390,
+      from: "salary",
+    },
+    {
+      id: "app",
+      type: "expense",
+      cat: "development",
+      date: "2027-03-17",
+      amount: 3990,
+      from: "salary",
+    },
+  );
+  const ws = await openWorkspace(page, context, { state });
+  await go(page, "Money", "Budgets");
+  await page.getByText("Edit monthly plan", { exact: true }).click();
+  const d = sheet(page);
+  await d.getByText("Show plan amounts").click();
+  await d.getByText("Adjust protected savings").click();
+  await expect(d.getByLabel("Savings minimum")).toHaveValue("11390");
+  await d.getByText(/Reduce by .*3,990/).click();
+  await expect(d.getByLabel("Savings minimum")).toHaveValue("7400");
+  expect(ws.server.saves).toBe(0);
+  await d
+    .getByRole("button", { name: /Release .*3,990 and save plan/i })
+    .click();
+  await expect(d).toHaveCount(0);
+  expect(ws.server.row.payload.rows.slice(0, 2)).toEqual(state.rows);
+  expect(ws.server.row.payload.rows.at(-1)).toMatchObject({
+    type: "allocate",
+    amount: -3990,
+    to: "saving",
+  });
+  expect(ws.errors).toEqual([]);
+});
+
+test("quick actions and custom shortcuts use the same hydration and book controls", async ({
+  page,
+  context,
+}) => {
+  journeyTimeout(100);
+  await enable(page);
+  const ws = await openWorkspace(page, context);
+  const d = sheet(page);
+  await page
+    .getByRole("button", { name: "Quick add", exact: true })
+    .press("Enter");
+  await d.getByText("Water", { exact: true }).click();
+  await expect(d).toHaveAccessibleName("Hydration");
+  expect(ws.server.saves).toBe(0);
+  await d.locator(".sheethead button").first().click();
+  await d.getByText("Books", { exact: true }).click();
+  await d.getByRole("button", { name: "Save shortcuts" }).click();
+  await expect(d).toHaveCount(0);
+  const shortcuts = page.locator(".v-shortcuts");
+  await expect(shortcuts).toContainText("Expense");
+  await shortcuts.getByText("Books", { exact: true }).click();
+  await expect(d.getByLabel("Book title and author")).toBeVisible();
+  expect(ws.server.saves).toBe(0);
   expect(ws.errors).toEqual([]);
 });

@@ -1,3 +1,4 @@
+import { DestinationMap, fixedPins } from "./DestinationMap.jsx";
 import {
   groups,
   groupItems,
@@ -807,6 +808,13 @@ function Dialog({ dialog, msg, closing, onClosed }) {
     shutIt,
     inner,
   );
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (el) {
+      delete el.dataset.dragging;
+      el.style.removeProperty("--pull");
+    }
+  }, [dialog.uid]);
   const close = (e) => {
     e?.preventDefault?.();
     dismiss(e);
@@ -1104,7 +1112,7 @@ function App({ first }) {
       show(null);
     }
     runNav(dir, () => {
-      if (n !== "Money" && !keeping.current) R(false);
+      if (!redesign && n !== "Money" && !keeping.current) R(false);
       T(n);
       U(nextSub);
       window.scrollTo({ top: 0, behavior: "instant" });
@@ -1132,21 +1140,24 @@ function App({ first }) {
   };
   useEffect(() => {
     let h = setInterval(() => C(Date.now()), 15000);
-    let hide = () => {
-      if (document.hidden && !keeping.current) R(false);
+    let hide = (e) => {
+      if ((document.hidden || e.type === "pagehide") && !keeping.current)
+        R(false);
     };
     document.addEventListener("visibilitychange", hide);
+    window.addEventListener("pagehide", hide);
     return () => {
       clearInterval(h);
       document.removeEventListener("visibilitychange", hide);
+      window.removeEventListener("pagehide", hide);
     };
   }, []);
   useEffect(() => {
-    if (showMoney && !keepMoney) {
+    if (!redesign && showMoney && !keepMoney) {
       let t = setTimeout(() => R(false), 60000);
       return () => clearTimeout(t);
     }
-  }, [showMoney, keepMoney]);
+  }, [showMoney, keepMoney, redesign]);
   const lastDay = useRef(realday());
   useEffect(() => {
     let now = realday();
@@ -1252,14 +1263,15 @@ function App({ first }) {
         meta?.getAttribute("content"),
       ];
     root.style.colorScheme = "dark";
-    document.body.style.background = "#03070a";
-    meta?.setAttribute("content", "#03070a");
+    const ground = redesign ? "#0b1523" : "#03070a";
+    document.body.style.background = ground;
+    meta?.setAttribute("content", ground);
     return () => {
       root.style.colorScheme = was[0];
       document.body.style.background = was[1];
       if (meta && was[2] != null) meta.setAttribute("content", was[2]);
     };
-  }, [dark]);
+  }, [dark, redesign]);
   const env = {
     s,
     display,
@@ -1612,18 +1624,18 @@ function Quick() {
         [
           Droplet,
           "Water",
-          // The running total is in the row, so a second tap shows its effect.
-          "Add " +
-            step +
-            " ml · " +
+          (env.redesign ? "" : "Add " + step + " ml · ") +
             value(s, date, "water") / 1000 +
             " of " +
             litres(waterGoal(s)) +
             " so far",
           () =>
-            edit((x) => {
-              (x.checks[date] ??= {}).water = value(x, date, "water") + step;
-            }, step + " ml added"),
+            env.redesign
+              ? open("Hydration", Hydration)
+              : edit((x) => {
+                  (x.checks[date] ??= {}).water =
+                    value(x, date, "water") + step;
+                }, step + " ml added"),
         ],
         [Notebook, "Task", "", () => open("Task", Task)],
         [
@@ -1651,7 +1663,19 @@ function Quick() {
         ],
         [ArrowDownLeft, "Income", "", () => open("Record income", Income)],
         ...(env.redesign
-          ? [[ArrowRightLeft, "Transfer", "", () => open("Move money", Move)]]
+          ? [
+              [ArrowRightLeft, "Transfer", "", () => open("Move money", Move)],
+              [Notebook, "Note", "", () => open("Moment", Moment)],
+              ...["Study", "German", "Books", "Plan"]
+                .filter((k) => shortcutAvailable(k, true))
+                .map((k) => [actions[k][0], k, "", () => actions[k][1](env)]),
+              [
+                Calendar,
+                "Edit Today shortcuts",
+                "",
+                () => open("Today’s shortcuts", Shortcuts),
+              ],
+            ]
           : []),
         [
           Target,
@@ -7287,17 +7311,55 @@ function DayPlan() {
     </Box>
   );
 }
+const bookGoal = () =>
+  plan.goals.find(
+    (g) => g.kind === "count" && /book|novel/i.test(g.unit + " " + g.title),
+  );
+function shortcutAvailable(name, redesign) {
+  if (name === "Books") return redesign && !!bookGoal();
+  if (name === "Plan") return redesign;
+  if (name === "Study" || name === "German")
+    return redesign && mins(name.toLowerCase()) > 0;
+  return true;
+}
+function TodayPlan() {
+  const { s, date } = use();
+  const rows = weeklyPlan(s, plan, date).rows[(dayname(date) + 6) % 7].filter(
+    (r) => !s.exceptions[date] || essentialsOn(plan, date).includes(r.k),
+  );
+  return (
+    <>
+      {rows.map((r) => (
+        <Row title={r.title} sub={r.detail} end={r.time} />
+      ))}
+      {!rows.length && <p>No blocks scheduled.</p>}
+    </>
+  );
+}
 const actions = {
   Note: [Notebook, (e) => e.open("Moment", Moment)],
   Expense: [Wallet, (e) => e.open("Add expense", Expense)],
   Water: [
     Droplet,
     (e) =>
-      e.edit((x) => {
-        (x.checks[e.date] ??= {}).water =
-          value(x, e.date, "water") + x.prefs.step;
-      }, e.s.prefs.step + " ml added"),
+      e.redesign
+        ? e.open("Hydration", Hydration)
+        : e.edit((x) => {
+            (x.checks[e.date] ??= {}).water =
+              value(x, e.date, "water") + x.prefs.step;
+          }, e.s.prefs.step + " ml added"),
   ],
+  Study: [Notebook, (e) => perform(e, "study")],
+  German: [Notebook, (e) => perform(e, "german")],
+  Books: [
+    Notebook,
+    (e) => {
+      const g = bookGoal();
+      if (!g) return e.open("Goal progress", GoalPick);
+      e.open(g.title, GoalDetail, { k: g.key, add: !reachedOn(e.s, g) });
+    },
+  ],
+  Plan: [Calendar, (e) => e.open("Today’s plan", TodayPlan)],
   Task: [Notebook, (e) => e.open("Task", Task)],
   Income: [ArrowDownLeft, (e) => e.open("Record income", Income)],
   Transfer: [ArrowRightLeft, (e) => e.open("Move money", Move)],
@@ -7308,27 +7370,44 @@ const actions = {
 const shortcuts = (display) =>
   display.shortcuts || ["Expense", "Water", "Note"];
 function Shortcuts() {
-  const { display, customize, close } = use();
-  const [items, change] = useS(shortcuts(display));
+  const { display, customize, close, redesign } = use();
+  const [items, change] = useS(
+    redesign
+      ? ["Expense", ...shortcuts(display).filter((n) => n !== "Expense")].slice(
+          0,
+          3,
+        )
+      : shortcuts(display),
+  );
   return (
     <>
-      <p>Choose three shortcuts for this device.</p>
+      <p>
+        {redesign
+          ? "Expense stays pinned. Pick two more shortcuts. A new choice replaces the last one."
+          : "Choose three shortcuts for this device."}
+      </p>
       {Object.keys(actions).map((name) => {
         const on = items.includes(name);
+        if (!on && !shortcutAvailable(name, redesign)) return null;
         return (
           <Row
             key={name}
             icon={actions[name][0]}
             title={name}
             end={<Mark on={on} />}
-            click={() =>
-              change(
-                on
-                  ? items.filter((n) => n !== name)
-                  : items.length < 3
-                    ? [...items, name]
-                    : items,
-              )
+            click={
+              redesign && name === "Expense"
+                ? undefined
+                : () =>
+                    change(
+                      on
+                        ? items.filter((n) => n !== name)
+                        : items.length < 3
+                          ? [...items, name]
+                          : redesign
+                            ? [...items.slice(0, 2), name]
+                            : items,
+                    )
             }
           />
         );
@@ -8997,9 +9076,7 @@ function Trip({ tid }) {
     <>
       {redesign && (
         <div class="tripCover">
-          <Landscape
-            tile={6 + ((pinOf(s, trip) ?? s.trips.indexOf(trip)) % 3)}
-          />
+          <DestinationMap s={s} trip={trip} />
         </div>
       )}
       <p>{trip.detail}</p>
@@ -9679,12 +9756,7 @@ function Atlas() {
               // The original trips sit on the map's four fixed places.
               const i = pinOf(s, trip);
               if (i == null) return null;
-              const [x, y] = [
-                [189, 36],
-                [219, 76],
-                [81, 46],
-                [301, 60],
-              ][i];
+              const [x, y] = fixedPins[i];
               const openTrip = () => open(trip.name, Trip, { tid: trip.id }),
                 onKey = (e) => {
                   if (e.key === "Enter" || e.key === " ") {
@@ -9822,11 +9894,11 @@ function Atlas() {
       </Box>
       <Heading title="Journeys & plans" />
       <div class="cards">
-        {s.trips.map((t, i) => (
+        {s.trips.map((t) => (
           <Btn cls="story" onClick={() => open(t.name, Trip, { tid: t.id })}>
             <div class="art">
               {redesign ? (
-                <Landscape tile={6 + ((pinOf(s, t) ?? i) % 3)} />
+                <DestinationMap s={s} trip={t} />
               ) : (
                 <Art kind={t.kind} />
               )}
@@ -10401,12 +10473,13 @@ function BlockForm({ bid }) {
   );
 }
 function PillarList() {
-  let { open } = use();
+  let { open, redesign } = use();
   return (
     <div class="planlist">
       <p>
-        The areas your year stands on. Each appears on the focus map with its
-        milestones and goals.
+        {redesign
+          ? "Choose a pillar to edit its name, scene and milestones."
+          : "The areas your year stands on. Each appears on the focus map with its milestones and goals."}
       </p>
       {plan.pillars.map((p) => (
         <Row
@@ -11429,7 +11502,9 @@ function SettingsView() {
         sub={
           keepMoney
             ? "On this device, balances stay on show"
-            : "Off · balances hide after a minute and when you leave"
+            : redesign
+              ? "Off · amounts hide when the app goes into the background"
+              : "Off · balances hide after a minute and when you leave"
         }
         icon={keepMoney ? Eye : EyeOff}
         click={() => setKeep(!keepMoney)}
@@ -11903,9 +11978,16 @@ function Moment({ entry }) {
   );
 }
 function Hydration() {
-  const { s, val, setVal } = use(),
+  const { s, val, edit, date } = use(),
     v = val("water"),
     step = s.prefs.step;
+  const change = (delta) =>
+    edit((x) => {
+      (x.checks[date] ??= {}).water = Math.max(
+        0,
+        value(x, date, "water") + delta,
+      );
+    });
   return (
     <>
       <h2>
@@ -11913,10 +11995,10 @@ function Hydration() {
       </h2>
       <Meter v={v} t={waterGoal(s)} />
       <div class="pills">
-        <B disabled={!v} onClick={() => setVal("water", v - step)}>
+        <B disabled={!v} onClick={() => change(-step)}>
           − {step} ml
         </B>
-        <B onClick={() => setVal("water", v + step)}>+ {step} ml</B>
+        <B onClick={() => change(step)}>+ {step} ml</B>
       </div>
     </>
   );
@@ -12084,22 +12166,36 @@ function Highlights() {
   );
 }
 
-function StudyDay({ day }) {
+function StudyDay({ day, logged = false }) {
   const { s, jump, go } = use();
-  const { time, rows } = weeklyPlan(s, plan, day);
+  const { time, rows, totals } = weeklyPlan(s, plan, day);
   const index = (dayname(day) + 6) % 7;
-  const sessions = rows[index].filter((r) => time.some((h) => h.id === r.k));
+  const sessions = time
+    .map((h, i) => ({
+      ...h,
+      minutes: logged ? value(s, day, h.id) : Math.round(totals[index][i]),
+      start: rows[index].find((r) => r.k === h.id)?.time,
+    }))
+    .filter((h) => h.minutes > 0);
   return (
     <>
-      {sessions.map((r) => (
+      <h4>{logged ? "Logged time" : "Planned time"}</h4>
+      {sessions.map((h) => (
         <Row
-          title={r.title}
+          key={h.id}
+          title={h.title}
           lead={<Glyph name="clock" size={19} />}
-          sub={r.time}
-          end={r.minutes ? r.minutes + " min" : undefined}
+          sub={logged ? undefined : h.start}
+          end={h.minutes + " min"}
         />
       ))}
-      {!sessions.length && <p>No study or project time planned.</p>}
+      {!sessions.length && (
+        <p>
+          {logged
+            ? "No time logged for this day."
+            : "No study or project time planned."}
+        </p>
+      )}
       <Big
         onClick={() => {
           jump(day);

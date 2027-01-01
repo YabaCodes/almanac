@@ -94,7 +94,7 @@
     color: var(--sub);
   }
   .pageview:is(.forward, .backward, .fade) {
-    animation: arrive 0.2s var(--glide);
+    animation: almanacSlide 0.22s var(--glide);
   }
   .pageview.backward {
     --dx: -7px;

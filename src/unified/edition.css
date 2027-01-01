@@ -99,7 +99,7 @@
   }
   .v-photo.v-dawn {
     background: var(--dawn) 50% 0/100% auto no-repeat;
-    top: 41cqw;
+    top: calc(41cqw + var(--safe));
     mask-image: linear-gradient(
       transparent 0,
       #000 27%,
@@ -124,9 +124,7 @@
     background: linear-gradient(#0a1727a8, #09142166, #080f18 98%);
   }
   .v-head.v-stuck {
-    background: #0a1424be;
-    backdrop-filter: blur(25px);
-    -webkit-backdrop-filter: blur(25px);
+    background: #0b1523;
   }
   .v-head .v-heading {
     flex: 1;
@@ -346,8 +344,6 @@
       #14202c93 54%,
       #293e5196 100%
     );
-    backdrop-filter: blur(15px) saturate(1.15);
-    -webkit-backdrop-filter: blur(15px) saturate(1.15);
     box-shadow:
       inset 0.5px 1px 1px #e6f8ff1a,
       inset -0.5px -0.5px 0.9px #cde9ff0c,
@@ -780,12 +776,6 @@
     margin-block: 10px;
     font-size: 14px;
   }
-  .v-thumb {
-    width: 51px;
-    height: 51px;
-    border-radius: 15px;
-    box-shadow: inset 0 0 0 1px #fff1;
-  }
   .v-tripTitle {
     min-height: 86cqw;
   }
@@ -933,13 +923,15 @@
     background: linear-gradient(#0b192dbd, #0914218f, #080f1890);
   }
   .v-card {
-    background: linear-gradient(135deg, #25323e72, #141e2978 43%, #263b4c85);
     box-shadow:
       inset 0.5px 0.8px 1px #e6f8ff26,
       inset 0 -1px 2px #617e960e,
       0 9px 23px -14px #0005;
-    backdrop-filter: blur(12px) saturate(1.22);
-    -webkit-backdrop-filter: blur(12px) saturate(1.22);
+    /* A stable translucent tint avoids a full blur pass on every newly
+       mounted card. The background itself supplies the soft light. */
+    background: linear-gradient(137deg, #283b50e8, #182739ed 50%, #273e53e6);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
   }
   .v-card:after {
     content: "";
@@ -1214,55 +1206,6 @@
     display: grid;
     place-content: center;
   }
-  .v-worldIcon {
-    display: grid;
-    place-items: center;
-    background: #8abdd325;
-  }
-  .v-tripScene .v-countryMap,
-  .v-tripScene .v-tripPic {
-    position: absolute;
-    top: 23cqw;
-    width: 100%;
-    height: 136cqw;
-    mask-image: linear-gradient(transparent, #000 24%, #000 72%, transparent);
-  }
-  .v-tripScene .v-countryMap {
-    background: radial-gradient(
-      ellipse at 50% 54%,
-      #497f97,
-      #1b344c 42%,
-      #112338 73%
-    );
-    mask-image: linear-gradient(
-      transparent 8%,
-      #000 40%,
-      #000 70%,
-      transparent
-    );
-  }
-  .v-tripPic {
-    background-size: cover;
-    background-position: center;
-  }
-  .v-tripScene .v-veil {
-    background: linear-gradient(
-      #081322e6 12%,
-      #0b1b2eac 36%,
-      transparent 65%,
-      #07132666 90%,
-      #08101b
-    );
-  }
-  .v-tripTitle .v-photoBtn {
-    position: absolute;
-    right: 0;
-    bottom: 20cqw;
-    font-size: 13px;
-    padding: 10px 12px;
-    gap: 6px;
-    min-height: 42px;
-  }
   @container (max-width:365px) {
     .v-triprail {
       gap: 4px;
@@ -1278,8 +1221,7 @@
     }
   }
 
-  .v-photo.v-workscene .v-veil,
-  .v-tripScene .v-veil {
+  .v-photo.v-workscene .v-veil {
     mask-image: linear-gradient(#000 70%, transparent 100%);
   }
   .v-photo.v-workscene .v-land {
@@ -1298,13 +1240,6 @@
     max-width: calc(100% - 83px);
     font-size: clamp(24px, 10.8cqw, 48px);
     line-height: 1.1;
-  }
-  .v-tripTitle .v-photoBtn {
-    background: #14283e80;
-    box-shadow: inset 0.5px 1px 1px #edffff4d;
-  }
-  .v-tripScene .v-tripPic {
-    height: 128cqw;
   }
   .v-tripTitle .v-triprail .v-chip {
     white-space: nowrap;
@@ -1777,7 +1712,7 @@
     font-size: 34cqw;
   }
   .v-train:has(.v-legs) .v-sides {
-    top: 41cqw;
+    top: calc(41cqw + var(--safe));
   }
   .v-train .v-sides {
     z-index: 1;
@@ -1831,6 +1766,9 @@
   }
   .v-intention strong {
     font-weight: 316;
+    /* background-clip:text clips descenders at the edge of the box. */
+    line-height: 1.1;
+    padding-bottom: 0.14em;
   }
   .v-horizon {
     height: auto;
@@ -2401,21 +2339,10 @@
     }
     .v-photo {
       position: absolute;
-      top: 0;
+      top: var(--safe);
       width: 100%;
       height: 154cqw;
       animation: sceneReveal 0.4s;
-    }
-    .v-tripPic {
-      position: absolute;
-      inset: 0;
-      background: center / cover;
-      mask-image: linear-gradient(
-        transparent,
-        black 30%,
-        black 70%,
-        transparent
-      );
     }
     &.v-header {
       position: sticky;
@@ -2429,7 +2356,7 @@
       gap: 10px;
       height: calc(76px + var(--safe));
       padding: var(--safe) 5cqw 0;
-      transition: background 0.24s;
+      background: linear-gradient(#0b1523, transparent 100%);
     }
     .v-figure:before {
       background: url("./scenes/body.png") center top/100% auto no-repeat;
@@ -2599,12 +2526,12 @@
 
 #almanac27 .aview[data-design="almanac"] .product.night {
   > nav {
+    background: linear-gradient(116deg, #415a70ed, #101e2df7 53%, #385464f5);
+    -webkit-backdrop-filter: blur(22px);
+    backdrop-filter: blur(22px);
     width: min(83cqw, 399px);
     height: 62px;
     bottom: calc(12px + env(safe-area-inset-bottom));
-  }
-  &:has(> dialog[open]) > :is(nav, main) {
-    filter: blur(8px);
   }
   dialog.sheet {
     background: linear-gradient(142deg, #2c4255f5, #192938f8 45%, #0d1926fc);
@@ -2731,5 +2658,141 @@
     .v-haze .v-photo {
       opacity: 0;
     }
+  }
+}
+
+@keyframes almanacSlide {
+  from {
+    transform: translate3d(var(--dx, 7px), 0, 0);
+  }
+  to {
+    transform: translate3d(0, 0, 0);
+  }
+}
+html:has(#almanac27 .aview[data-design="almanac"]) {
+  background-color: #0b1523;
+}
+#almanac27 .aview[data-design="almanac"] .product.night {
+  min-height: 100dvh;
+  .edition {
+    .v-haze .v-pillarScene {
+      height: 100cqw;
+      top: calc(94px + var(--safe));
+      background-position: center;
+      background-size: cover;
+      mask-image: linear-gradient(transparent, #000 30%, #000 71%, transparent);
+    }
+    .v-unscheduled {
+      color: var(--dim);
+      font-size: 14px;
+      margin: 0 0 10px;
+    }
+    .v-progressHistory {
+      margin-top: 11px;
+    }
+    .v-weekSwitch {
+      position: relative;
+      isolation: isolate;
+      display: flex;
+      margin: 12px 0 4px;
+      border-radius: 32px;
+      padding: 3px;
+      background: #0b1c2e77;
+      box-shadow: inset 0 1px 1px #ecffff22;
+    }
+    .v-weekSwitch:before {
+      content: "";
+      position: absolute;
+      inset: 3px auto 3px 3px;
+      width: calc(50% - 3px);
+      z-index: -1;
+      border-radius: inherit;
+      background: linear-gradient(150deg, #b4e3ff42, #deefff12);
+      box-shadow: var(--rim);
+      transition: transform 0.23s var(--ease);
+    }
+    .v-weekSwitch[data-logged="yes"]:before {
+      transform: translateX(100%);
+    }
+    .v-weekSwitch button {
+      flex: 1;
+      text-align: center;
+      min-height: 36px;
+      font-size: 15px;
+      color: var(--dim);
+    }
+    .v-weekSwitch button[aria-pressed="true"] {
+      color: white;
+      font-weight: 440;
+    }
+    .v-weekHero .v-value {
+      font-size: 16cqw;
+      line-height: 1.18;
+      overflow-wrap: normal;
+    }
+    .v-weekHero .v-value small {
+      font-size: 4.6cqw;
+      letter-spacing: -0.02em;
+    }
+    .v-tripTitle {
+      isolation: isolate;
+      padding-bottom: 55cqw;
+    }
+    .v-tripTitle .destinationMap {
+      z-index: -1;
+      position: absolute;
+      inset: auto -4cqw -2cqw;
+      width: 100cqw;
+      height: 86cqw;
+      mask-image: linear-gradient(transparent, #000 28%, #000 79%, transparent);
+    }
+    .v-tripTitle h1,
+    .v-pillarTitle h1 {
+      max-width: calc(100% - 84px);
+      overflow-wrap: anywhere;
+    }
+    .v-tripTitle p {
+      overflow-wrap: anywhere;
+    }
+  }
+  .destinationMap {
+    display: block;
+    width: 100%;
+    height: 100%;
+    background: radial-gradient(
+      ellipse at 50% 60%,
+      #446880,
+      #1b344b 49%,
+      #0d1b2d
+    );
+  }
+  .story .art .destinationMap {
+    position: absolute;
+    inset: 0;
+  }
+  .planLimit.savingsLimit {
+    display: grid;
+    gap: 8px;
+  }
+  .planLimit.savingsLimit .pill {
+    justify-self: start;
+  }
+  dialog.sheet,
+  dialog.sheet::backdrop {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  dialog.sheet::backdrop {
+    background: #030c1aaa;
+  }
+  dialog.sheet[open][data-dragging] {
+    transform: translate3d(0, var(--pull, 0px), 0);
+    transition: none;
+  }
+  dialog.sheet[open][data-closing] {
+    transform: translate3d(0, max(var(--pull, 0px), calc(100% + 20px)), 0);
+    transition:
+      transform 0.2s cubic-bezier(0.4, 0, 0.8, 0.4),
+      opacity 0.2s ease-in;
   }
 }
