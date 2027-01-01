@@ -1,9 +1,11 @@
 import { expect, test } from "vitest";
 import { makeState, TODAY } from "../e2e/workspace/account";
 // @ts-expect-error Shared with the JS workspace.
-import { allocation, planDraft } from "../../src/unified/planner.js";
+import { allocation, planDraft, savePlan } from "../../src/unified/planner.js";
 // @ts-expect-error Shared with the JS workspace.
 import { trained, value } from "../../src/unified/domain.js";
+// @ts-expect-error Shared with the JS workspace.
+import { auditLedger, balances } from "../../src/unified/domain.js";
 
 test("early salary follows its period, saved funds count once and bonuses do not inflate the plan", () => {
   const s = makeState();
@@ -109,4 +111,75 @@ test("only finished working sets lock the habit, independent of a manual recover
   s.checks[TODAY] = { work: 1 };
   expect(value(s, TODAY, "work")).toBe(1);
   expect(trained(s, TODAY)).toBe(false);
+});
+
+test("a 3,990 unplanned expense can be covered by an explicit savings release, once", () => {
+  const s = makeState();
+  const amount = allocation(s, TODAY).left;
+  s.rows.push(
+    {
+      id: "pay",
+      type: "income",
+      cat: "Salary",
+      date: TODAY,
+      amount: 50000,
+      tithe: 5000,
+      save: amount,
+      from: "salary",
+    },
+    {
+      id: "app",
+      type: "expense",
+      cat: "development",
+      date: TODAY,
+      amount: 3990,
+      from: "salary",
+    },
+  );
+  const old = structuredClone(s);
+  const before = balances(s);
+  expect(allocation(s, TODAY).left).toBe(-3990);
+  const target = amount - 3990;
+  const p = planDraft(s, TODAY, {}, target, true, true);
+  expect(p).toMatchObject({
+    release: 3990,
+    error: "",
+    protectedAmount: target,
+    left: 0,
+  });
+  expect(s).toEqual(old);
+  expect(() => savePlan(s, TODAY, {}, target, false, 100)).toThrow(/changed/);
+  expect(s).toEqual(old);
+  savePlan(s, TODAY, {}, target, true, p.release);
+  expect(s.rows.slice(0, 2)).toEqual(old.rows);
+  expect(s.rows[2]).toMatchObject({
+    type: "allocate",
+    to: "saving",
+    cat: "Release",
+    amount: -3990,
+    date: TODAY,
+  });
+  expect(s.prefs.savingsFloor).toEqual({ "2027-03": target });
+  expect(balances(s)).toMatchObject({
+    a: before.a,
+    net: before.net,
+    saving: before.saving - 3990,
+    free: before.free + 3990,
+  });
+  expect(allocation(s, TODAY).left).toBe(0);
+  expect(() => auditLedger(s)).not.toThrow();
+  expect(() => savePlan(s, TODAY, {}, target, true, p.release)).toThrow(
+    /changed/,
+  );
+  expect(s.rows).toHaveLength(3);
+});
+test("reducing just the savings floor posts nothing and locked months stay locked", () => {
+  const s = makeState();
+  s.prefs.savingsFloor = { "2027-03": 8000 };
+  savePlan(s, TODAY, {}, 5000, false, 0);
+  expect(s.rows).toEqual([]);
+  expect(allocation(s, TODAY).protectedAmount).toBe(5000);
+  s.closed["2027-03"] = {};
+  expect(() => savePlan(s, TODAY, {}, 100, false, 0)).toThrow(/Reopen/);
+  expect(s.prefs.savingsFloor["2027-03"]).toBe(5000);
 });

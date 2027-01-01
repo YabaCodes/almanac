@@ -1,3 +1,10 @@
+import faithScene from "./scenes/Faith.jpg";
+import financeScene from "./scenes/Finance.jpg";
+import travelScene from "./scenes/Travel.jpg";
+import healthScene from "./scenes/Health.jpg";
+import careerScene from "./scenes/Career.jpg";
+import familyScene from "./scenes/Family.jpg";
+import { DestinationMap } from "./DestinationMap.jsx";
 import { createContext } from "preact";
 import { useState, useEffect, useContext, useRef } from "preact/hooks";
 import {
@@ -116,8 +123,16 @@ const bar = (v, t) => (
   </div>
 );
 
+const pillarScenes = [
+  faithScene,
+  financeScene,
+  healthScene,
+  careerScene,
+  familyScene,
+  travelScene,
+];
 function Backdrop() {
-  const { tab, sub, tile, photo, trip } = use();
+  const { tab, sub, tile } = use();
   const train = tab === "Train",
     life = tab === "Life";
   const index = train
@@ -128,11 +143,9 @@ function Backdrop() {
         ? 3
         : sub === "Reviews"
           ? 4
-          : sub === "Atlas"
-            ? trip.tile
-            : sub === "Calendar"
-              ? 4
-              : tile;
+          : sub === "Calendar"
+            ? 4
+            : tile;
   const theme =
     tab === "Today"
       ? "v-dawn"
@@ -141,45 +154,39 @@ function Backdrop() {
         : sub === "Reviews"
           ? "v-recapScene"
           : life && sub !== "Calendar"
-            ? ""
+            ? "v-pillarScene"
             : "v-soft";
-  const visible = !train || sub === "Workout";
-  const current = { theme, index, photo, visible };
+  const visible = sub !== "Atlas" && (!train || sub === "Workout");
+  const current = { theme, index, visible };
   const [prior, save] = useState(current);
   useEffect(() => {
     const timer = setTimeout(() => save(current), 470);
     return () => clearTimeout(timer);
-  }, [theme, index, photo, visible]);
+  }, [theme, index, visible]);
   const changed =
-    prior.theme !== theme ||
-    prior.index !== index ||
-    prior.photo !== photo ||
-    prior.visible !== visible;
+    prior.theme !== theme || prior.index !== index || prior.visible !== visible;
   return (
     <div class="v-haze" aria-hidden="true">
       {(changed ? [prior, current] : [current]).map(
         (layer) =>
           layer.visible && (
             <div
-              key={layer.theme + layer.index + (layer.photo || "").length}
+              key={layer.theme + layer.index}
               class={
                 "v-photo " + layer.theme + (layer === prior ? " v-away" : "")
               }
-              style={spot(layer.index)}
+              style={
+                layer.theme === "v-pillarScene"
+                  ? {
+                      backgroundImage: "url(" + pillarScenes[layer.index] + ")",
+                    }
+                  : spot(layer.index)
+              }
             >
-              {layer.theme !== "v-dawn" && (
+              {layer.theme !== "v-dawn" && layer.theme !== "v-pillarScene" && (
                 <>
-                  {layer.photo ? (
-                    <div
-                      class="v-tripPic"
-                      style={{ backgroundImage: "url(" + layer.photo + ")" }}
-                    />
-                  ) : (
-                    <>
-                      <div class="v-land" />
-                      <div class="v-wash" />
-                    </>
-                  )}
+                  <div class="v-land" />
+                  <div class="v-wash" />
                   <div class="v-veil" />
                 </>
               )}
@@ -203,9 +210,6 @@ export function Workspace({ env, views, bundle, plan, children }) {
   const trip = {
     current,
     select,
-    tile: current
-      ? 6 + ((views.pinOf(s, current) ?? s.trips.indexOf(current)) % 3)
-      : 2,
   };
   const chosen = plan.pillars[pillar] || plan.pillars[0];
   const tile = Math.max(
@@ -214,36 +218,26 @@ export function Workspace({ env, views, bundle, plan, children }) {
       chosen?.art,
     ),
   );
-  const [cover, setPhoto] = useState(null);
-  const coverKey =
-    sub === "Atlas" && current
-      ? "almanac:cover:" + env.owner + ":" + current.id
-      : null;
-  const photo = cover && cover.key === coverKey ? cover.url : null;
+  const previousTrips = useRef(s.trips.map((v) => v.id));
   useEffect(() => {
-    try {
-      setPhoto({
-        key: coverKey,
-        url: coverKey && localStorage.getItem(coverKey),
-      });
-    } catch {
-      setPhoto(null);
+    if (sub === "Atlas") {
+      const added = s.trips.find((t) => !previousTrips.current.includes(t.id));
+      if (added) {
+        select(added.id);
+        window.scrollTo(0, 0);
+      }
     }
-  }, [coverKey]);
-  const setCover = (url) => {
-    if (!coverKey) return;
-    try {
-      if (url) localStorage.setItem(coverKey, url);
-      else localStorage.removeItem(coverKey);
-      setPhoto({ key: coverKey, url });
-    } catch {
-      env.tell("This device has no room for another photo.");
-    }
-  };
+    previousTrips.current = s.trips.map((v) => v.id);
+  }, [s.trips, sub]);
   const head = useRef();
   useEffect(() => {
-    const scroll = () =>
-      head.current?.classList.toggle("v-stuck", window.scrollY > 30);
+    let previous = -1;
+    const scroll = () => {
+      const frost = Math.min(1, Math.max(0, window.scrollY / 24));
+      if (frost === previous) return;
+      head.current?.style.setProperty("--head-frost", String(frost));
+      previous = frost;
+    };
     scroll();
     window.addEventListener("scroll", scroll, { passive: true });
     return () => window.removeEventListener("scroll", scroll);
@@ -278,8 +272,6 @@ export function Workspace({ env, views, bundle, plan, children }) {
         tile,
         setPillar,
         trip,
-        setCover,
-        photo,
         planner,
       }}
     >
@@ -437,6 +429,10 @@ function Morning() {
   const names = {
     Expense: "expense",
     Water: "water",
+    Study: "study",
+    German: "speak",
+    Books: "book",
+    Plan: "calendar",
     Task: "calendar",
     Income: "income",
     Transfer: "transfer",
@@ -909,9 +905,7 @@ function Train() {
               );
             }}
           />
-        </div>
-        <div class="edition">
-          <div class="v-grid">
+          <div class="v-grid v-progressHistory">
             {history}
             <Wide>
               <Row
@@ -1642,10 +1636,17 @@ function SpendChart({ m, limit }) {
 function Goals() {
   const { s, plan, date, views, open, sub, go } = use();
   const focus = s.focus.map(views.goalOf).filter(Boolean);
+  const [logged, showLogged] = useState(false);
   if (sub === "Habits") return <Habits />;
   const start = monday(date);
-  const { time, totals } = weeklyPlan(s, plan, date);
-  const max = Math.max(60, ...totals.map((a) => sum(a)));
+  const { time, totals: scheduled } = weeklyPlan(s, plan, date);
+  const actual = week(date).map((d) =>
+    time.map((h) => (inRange(d) ? value(s, d, h.id) : 0)),
+  );
+  const totals = logged ? actual : scheduled;
+  const plannedTotal = Math.round(sum(scheduled, (a) => sum(a)));
+  const unscheduled = Math.max(0, sum(time, (h) => h.target) - plannedTotal);
+  const max = Math.max(60, ...[...scheduled, ...actual].map((a) => sum(a)));
   const focusTab = sub === "Focus";
   return (
     <>
@@ -1656,18 +1657,46 @@ function Goals() {
               <span>{dates(start)}</span>
               <WeekButton />
             </Line>
-            <div class="v-value">
-              {duration(sum(time, (h) => h.target))}
-              <small>set aside</small>
+            <div
+              class="v-weekSwitch"
+              role="group"
+              aria-label="Weekly focus"
+              data-logged={logged ? "yes" : "no"}
+            >
+              {["Planned", "Logged"].map((label, i) => (
+                <button
+                  aria-pressed={logged === !!i}
+                  onClick={() => showLogged(!!i)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <div class="v-value" aria-live="polite">
+              {duration(logged ? sum(actual, (a) => sum(a)) : plannedTotal)}
+              <small>{logged ? "logged" : "planned"}</small>
             </div>
             <div class="v-pulseWeek">
               {totals.map((a, j) => (
                 <button
+                  aria-label={
+                    full(shift(start, j)) +
+                    " · " +
+                    (logged ? "Logged" : "Planned") +
+                    " · " +
+                    (a
+                      .map((n, i) =>
+                        n ? time[i].title + " " + duration(Math.round(n)) : "",
+                      )
+                      .filter(Boolean)
+                      .join(", ") || "0 min")
+                  }
                   class={date === shift(start, j) ? "v-here" : ""}
                   disabled={!inRange(shift(start, j))}
                   onClick={() =>
                     open(full(shift(start, j)), views.StudyDay, {
                       day: shift(start, j),
+                      logged,
                     })
                   }
                 >
@@ -1688,6 +1717,11 @@ function Goals() {
                 </button>
               ))}
             </div>
+            {!logged && unscheduled > 0 && (
+              <p class="v-unscheduled">
+                {duration(unscheduled)} of weekly targets still unscheduled
+              </p>
+            )}
             <div class="v-legend4">
               {time.map((h, i) => (
                 <span>
@@ -2121,7 +2155,7 @@ function Habits() {
 import { togglePack } from "./tripplan.js";
 import { holidaysListed } from "./holidays.js";
 function Year() {
-  const { s, chosen: p, plan, views, open, edit, go, setPillar, trip } = use();
+  const { s, chosen: p, plan, views, open, edit, go, setPillar } = use();
   const items = p?.milestones || [];
   return (
     <div class="edition">
@@ -2130,19 +2164,29 @@ function Year() {
         <p>{p?.title}</p>
         <button
           class="v-pill v-mapBtn"
-          title="Focus map"
-          onClick={() =>
-            open("Focus map", views.MapYear, {
-              initial: plan.pillars.indexOf(p),
-            })
-          }
+          aria-label="Edit pillars"
+          onClick={() => open("Pillars", views.PillarList)}
         >
-          <I name="map" size={16} /> Map
+          <I name="note" size={16} /> Edit
         </button>
       </div>
       <div class="v-pillars">
         {plan.pillars.map((v, i) => (
-          <button class={p === v ? "v-on" : ""} onClick={() => setPillar(i)}>
+          <button
+            aria-pressed={p === v}
+            class={p === v ? "v-on" : ""}
+            onClick={() => {
+              setPillar(i);
+              if (window.scrollY > 0)
+                window.scrollTo({
+                  top: 0,
+                  behavior: matchMedia("(prefers-reduced-motion: reduce)")
+                    .matches
+                    ? "instant"
+                    : "smooth",
+                });
+            }}
+          >
             <span class="v-orb">
               <I
                 name={
@@ -2189,7 +2233,6 @@ function Year() {
             icon="globe"
             title="Atlas"
             sub={s.trips.length + " destinations"}
-            end={<div class="v-thumb v-land" style={spot(trip.tile)} />}
             click={() => go("Life", "Atlas")}
           />
           <Row
@@ -2197,11 +2240,6 @@ function Year() {
             title="Weekly review"
             sub="Progress and reflection"
             click={() => go("Life", "Reviews")}
-          />
-          <Row
-            icon="tune"
-            title="Edit pillars"
-            click={() => open("Pillars", views.PillarList)}
           />
         </Wide>
       </div>
@@ -2215,11 +2253,14 @@ function Journey() {
     trip: { current: t, select },
     open,
     edit,
-    photo,
-    setCover,
-    tell,
   } = use();
-  const input = useRef();
+  const rail = useRef();
+  useEffect(() => {
+    const el = rail.current;
+    const chip = el?.querySelector(".v-on");
+    if (chip)
+      el.scrollLeft = chip.offsetLeft - (el.clientWidth - chip.offsetWidth) / 2;
+  }, [t?.id]);
   const add = () => open("New trip", views.NewTrip);
   const details = () => open(t.name, views.Trip, { tid: t.id });
   const city = (v) => v.name.split(",")[0];
@@ -2249,19 +2290,10 @@ function Journey() {
       toggle: (v) => togglePack(v, k.id),
     })),
   ];
-  function choose(e) {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (!file) return;
-    if (!/^image\/(png|jpeg|webp)$/.test(file.type) || file.size > 2000000)
-      return tell("Choose a JPEG, PNG or WebP under 2 MB.");
-    const reader = new FileReader();
-    reader.onload = () => setCover(reader.result);
-    reader.readAsDataURL(file);
-  }
   return (
     <div class="edition">
       <div class="v-pillarTitle v-tripTitle">
+        <DestinationMap s={s} trip={t} />
         <h1>{t ? city(t) : "Atlas"}</h1>
         <p>{t && info(t)}</p>
         <button
@@ -2271,23 +2303,7 @@ function Journey() {
         >
           <I name="globe" size={18} /> Map
         </button>
-        {t && (
-          <button
-            class="v-pill v-photoBtn"
-            title="Choose cover photo"
-            onClick={() => input.current.click()}
-          >
-            <I name="photo" size={18} />
-          </button>
-        )}
-        <input
-          hidden
-          ref={input}
-          type="file"
-          accept="image/png,image/jpeg,image/webp"
-          onChange={choose}
-        />
-        <div class="v-triprail">
+        <div class="v-triprail" ref={rail}>
           {s.trips.map((v) => (
             <button
               class={"v-chip " + (v === t ? "v-on" : "")}
@@ -2341,7 +2357,7 @@ function Journey() {
             <h2>Destinations</h2>
             <Round icon="plus" title="New trip" click={add} />
           </Line>
-          {s.trips.map((v, i) => (
+          {s.trips.map((v) => (
             <Row
               title={v.name}
               sub={info(v)}
@@ -2349,12 +2365,8 @@ function Journey() {
                 select(v.id);
                 window.scrollTo(0, 0);
               }}
-              end={
-                <div
-                  class="v-thumb v-land"
-                  style={spot(6 + ((views.pinOf(s, v) ?? i) % 3))}
-                />
-              }
+              icon="globe"
+              end={v === t ? <Mark on /> : null}
             />
           ))}
         </Wide>
@@ -2372,13 +2384,6 @@ function Journey() {
                 )
               }
             />
-            <Row
-              icon="photo"
-              title="Change cover photo"
-              sub="On this device"
-              click={() => input.current.click()}
-            />
-            {photo && <Row title="Reset cover" click={() => setCover(null)} />}
             <Row
               icon="tune"
               title="Edit destination"

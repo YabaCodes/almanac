@@ -1,5 +1,5 @@
 import { useState } from "preact/hooks";
-import { adjustable, allocation, planDraft } from "./planner.js";
+import { adjustable, allocation, planDraft, savePlan } from "./planner.js";
 import { Glyph, symbol } from "./Glyph.jsx";
 import { annual, utility, parent } from "./groups.js";
 import { Eye } from "lucide-preact";
@@ -11,9 +11,15 @@ export function Planner({ env, Form, nt, itemTitle }) {
   const [minimum, protect] = useState();
   const [forward, carry] = useState(false);
   const [section, pick] = useState("Flexible");
-  const preview = planDraft(s, date, changes, minimum, forward);
-  const { m, protectedAmount, left, error, excess } = preview;
+  const preview = planDraft(s, date, changes, minimum, forward, true);
+  const { m, protectedAmount, left, error, excess, release } = preview;
   const a = m.plan;
+  const sliderMax = Math.max(
+    1,
+    base.protectedAmount,
+    protectedAmount,
+    protectedAmount + left,
+  );
   const sections = ["Flexible", "Fixed bills", "Reserves"];
   const sectionFor = (l) =>
     l.ruleType === "cap" ? 0 : l.ruleType === "fixed" ? 1 : 2;
@@ -42,10 +48,7 @@ export function Planner({ env, Form, nt, itemTitle }) {
   }
   function save() {
     return commit((x) => {
-      const next = planDraft(x, date, changes, minimum, forward);
-      if (next.error) throw Error(next.error);
-      x.budgets = next.budgets;
-      if (minimum !== undefined) x.prefs.savingsFloor = next.floors;
+      savePlan(x, date, changes, minimum, forward, release);
     }, "Budget updated");
   }
   const row = (label, value) => (
@@ -66,7 +69,8 @@ export function Planner({ env, Form, nt, itemTitle }) {
       submit={save}
       label={
         <>
-          <Glyph name="tick" size={18} /> Save plan
+          <Glyph name="tick" size={18} />{" "}
+          {release ? "Release " + nt(release) + " and save plan" : "Save plan"}
         </>
       }
       disabled={!changed || !!error}
@@ -105,6 +109,11 @@ export function Planner({ env, Form, nt, itemTitle }) {
           ))}
         </div>
         {error && <small role="alert">{error}</small>}
+        {left < 0 && protectedAmount > 0 && section !== "Reserves" && (
+          <button type="button" class="pill" onClick={() => pick("Reserves")}>
+            Adjust protected savings
+          </button>
+        )}
       </div>
       <div class="planTabs" style={{ "--index": sections.indexOf(section) }}>
         {sections.map((name) => (
@@ -127,7 +136,61 @@ export function Planner({ env, Form, nt, itemTitle }) {
         </p>
         {section === "Reserves" && (
           <>
-            {" "}
+            <div class="planLimit savingsLimit">
+              <label>
+                <Glyph name="secure" size={18} />
+                <span>
+                  Protected savings<small>This month only</small>
+                </span>
+                <input
+                  aria-label="Savings minimum"
+                  type="number"
+                  inputMode="numeric"
+                  min="0"
+                  required
+                  value={minimum ?? base.protectedAmount}
+                  onInput={(e) => protect(e.target.value)}
+                />
+              </label>
+              <input
+                type="range"
+                aria-label="Protected savings target"
+                min="0"
+                max={sliderMax}
+                value={protectedAmount}
+                step="1"
+                onInput={(e) => protect(e.target.value)}
+                style={{
+                  "--fill": (100 * protectedAmount) / sliderMax + "%",
+                }}
+              />
+              <small>
+                {release
+                  ? "Saving will record a release of " +
+                    nt(release) +
+                    " from reserved savings. Account balances stay the same."
+                  : nt(base.m.actualSaved) +
+                    " already reserved. Raising the minimum does not move money."}
+              </small>
+              {left < 0 && protectedAmount > 0 && (
+                <button
+                  type="button"
+                  class="pill"
+                  onClick={() => protect(Math.max(0, protectedAmount + left))}
+                >
+                  Reduce by {nt(Math.min(-left, protectedAmount))}
+                </button>
+              )}
+              {left > 0 && (
+                <button
+                  type="button"
+                  class="pill"
+                  onClick={() => protect(protectedAmount + left)}
+                >
+                  Protect remaining {nt(left)}
+                </button>
+              )}
+            </div>
             <div class="planTotals">
               {row(m.salary ? "Recorded salary" : "Expected salary", a.salary)}
               {row("Tithe", a.tithe)}
@@ -137,30 +200,6 @@ export function Planner({ env, Form, nt, itemTitle }) {
               {excess > 0 && row("Outside monthly limits", excess)}
               {row("Protected savings", protectedAmount)}
             </div>
-            <label class="spread">
-              Savings minimum
-              <input
-                type="number"
-                inputMode="numeric"
-                min="0"
-                required
-                value={minimum ?? base.floor}
-                onInput={(e) => protect(e.target.value)}
-              />
-            </label>
-            <small>
-              {nt(m.actualSaved)} already set aside counts toward this month’s
-              minimum. Saving the plan never moves money.
-            </small>
-            {left > 0 && (
-              <button
-                type="button"
-                class="pill"
-                onClick={() => protect(protectedAmount + left)}
-              >
-                Protect remaining {nt(left)}
-              </button>
-            )}
           </>
         )}
         {base.m.lines

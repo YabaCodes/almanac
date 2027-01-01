@@ -1,4 +1,4 @@
-import { calc, month, monthId, sum } from "./domain.js";
+import { post, id, calc, month, monthId, sum } from "./domain.js";
 import { shares, utility, events, annual } from "./groups.js";
 
 export const adjustable = (l) =>
@@ -28,7 +28,14 @@ export function allocation(s, date) {
 
 // Pure preview, also re-run against the latest workspace in the save queue.
 // Apply all months together only after the last affected month passes.
-export function planDraft(s, date, changes, minimum, forward) {
+export function planDraft(
+  s,
+  date,
+  changes,
+  minimum,
+  forward,
+  adjustSavings = false,
+) {
   const p = month(date),
     start = Number(p.slice(5));
   const budgets = { ...s.budgets };
@@ -38,6 +45,20 @@ export function planDraft(s, date, changes, minimum, forward) {
   const amount = (v) => v !== "" && Number.isSafeInteger(+v) && +v >= 0;
   if (minimum !== undefined && amount(minimum)) floors[p] = +minimum;
   else if (minimum !== undefined) error ||= "Enter a whole savings amount.";
+  // A floor change by itself never releases savings. The editor can also
+  // request a specific total. Preview that release on a private ledger.
+  const release =
+    adjustSavings && !error && minimum !== undefined
+      ? Math.max(0, calc(s, date).actualSaved - Number(minimum))
+      : 0;
+  if (release) {
+    draft.rows = [...s.rows];
+    try {
+      post(draft, releaseEntry(date, release, "preview-release"));
+    } catch (e) {
+      error ||= e.message;
+    }
+  }
   for (let i = start; i <= (forward ? 12 : start); i++) {
     const period = monthId(+p.slice(0, 4), i);
     if (s.closed[period]) continue;
@@ -61,5 +82,30 @@ export function planDraft(s, date, changes, minimum, forward) {
     if (allocation(draft, d).left < 0)
       error ||= period + " · Over budget. Reduce limits or review savings.";
   }
-  return { ...allocation(draft, date), budgets, floors, error };
+  return { ...allocation(draft, date), budgets, floors, error, release };
+}
+
+function releaseEntry(date, amount, key) {
+  return {
+    type: "allocate",
+    id: key,
+    date,
+    from: "salary",
+    to: "saving",
+    cat: "Release",
+    amount: -amount,
+    note: "Monthly plan · release protected savings",
+  };
+}
+
+// Only called on the workspace fork inside commit. Never change a salary
+// record or re-post an expense when reducing this month's reservation.
+export function savePlan(x, date, changes, minimum, forward, expectedRelease) {
+  const next = planDraft(x, date, changes, minimum, forward, true);
+  if (next.error) throw Error(next.error);
+  if (next.release !== expectedRelease)
+    throw Error("Savings changed. Review the new amount first.");
+  if (next.release) post(x, releaseEntry(date, next.release, id()));
+  x.budgets = next.budgets;
+  if (minimum !== undefined) x.prefs.savingsFloor = next.floors;
 }

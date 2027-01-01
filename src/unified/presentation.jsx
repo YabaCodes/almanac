@@ -62,7 +62,10 @@ export function useSheetDismiss(uid, enabled, leave, inner) {
     outside = useRef();
   function close(e) {
     e?.preventDefault();
-    if (inner.current) return inner.current();
+    if (inner.current) {
+      inner.current();
+      return false;
+    }
     if (
       enabled &&
       dirty.current?.isConnected &&
@@ -71,6 +74,7 @@ export function useSheetDismiss(uid, enabled, leave, inner) {
       return;
     dirty.current = null;
     leave();
+    return true;
   }
   function off(e) {
     const r = e.currentTarget.getBoundingClientRect();
@@ -84,7 +88,8 @@ export function useSheetDismiss(uid, enabled, leave, inner) {
   }
   function stop(e) {
     if (drag.current?.id !== e.pointerId) return;
-    e.currentTarget.style.translate = "";
+    delete e.currentTarget.dataset.dragging;
+    e.currentTarget.style.removeProperty("--pull");
     drag.current = null;
   }
   return [
@@ -111,18 +116,24 @@ export function useSheetDismiss(uid, enabled, leave, inner) {
           },
           onPointerMove(e) {
             const d = drag.current;
-            if (d?.id === e.pointerId && !d.still)
-              e.currentTarget.style.translate =
-                "0 " + Math.max(0, e.clientY - d.y) + "px";
+            if (d?.id === e.pointerId && !d.still) {
+              e.currentTarget.dataset.dragging = "";
+              e.currentTarget.style.setProperty(
+                "--pull",
+                Math.max(0, e.clientY - d.y) + "px",
+              );
+            }
           },
           onPointerUp(e) {
             const d = drag.current;
-            stop(e);
-            if (
+            const dismiss =
               (outside.current === e.pointerId && off(e)) ||
-              (d?.id === e.pointerId && d.uid === uid && e.clientY - d.y > 72)
-            )
-              close(e);
+              (d?.id === e.pointerId && d.uid === uid && e.clientY - d.y > 72);
+            if (dismiss && close(e)) {
+              // Hold the last drag offset until the closing transition owns
+              // the transform. Lost pointer capture must not snap it back.
+              drag.current = null;
+            } else stop(e);
             outside.current = null;
           },
           onPointerCancel: stop,
