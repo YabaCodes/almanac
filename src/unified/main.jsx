@@ -158,6 +158,7 @@ import {
   openingOf,
   definitions,
   trained,
+  trainingSession,
   value,
   weekSum,
   currentBlock,
@@ -275,6 +276,14 @@ import "./base.css";
 import "./ui.css";
 import "./glass.css";
 import "./instrument.css";
+import "./almanac.css";
+import { usePresentation, useSheetDismiss } from "./presentation.jsx";
+import { weeklyPlan, modeAt, presets } from "./week.js";
+import { Workspace, EditionPage } from "./edition.jsx";
+import { Choice, More, Transaction } from "./Transaction.jsx";
+import { Glyph } from "./Glyph.jsx";
+import { Planner } from "./Planner.jsx";
+import { planDraft } from "./planner.js";
 // `plan` is the plan in force for the state on screen: habits, rhythm,
 // pillars and goals. App sets it on every render, so the helpers below and
 // every component read the same one.
@@ -783,7 +792,7 @@ function Form({ submit, label = "Save", children, disabled = false }) {
   );
 }
 function Dialog({ dialog, msg, closing, onClosed }) {
-  let { close: shutIt, early, inner } = use(),
+  let { close: shutIt, early, inner, redesign } = use(),
     ref = useRef(),
     settled = useRef(false),
     leaving = useRef(false);
@@ -792,10 +801,15 @@ function Dialog({ dialog, msg, closing, onClosed }) {
   leaving.current = !!closing;
   // Closing leaves a view opened inside the sheet before it leaves the
   // sheet: X or Esc on an exercise's demo goes back to the exercise.
+  const [dismiss, gestures] = useSheetDismiss(
+    dialog.uid,
+    redesign,
+    shutIt,
+    inner,
+  );
   const close = (e) => {
     e?.preventDefault?.();
-    if (inner.current) inner.current();
-    else shutIt();
+    dismiss(e);
   };
   useEffect(() => {
     let r = ref.current;
@@ -853,6 +867,7 @@ function Dialog({ dialog, msg, closing, onClosed }) {
       ref={ref}
       tabIndex={-1}
       data-closing={closing ? "" : undefined}
+      {...gestures}
       onCancel={close}
       onClose={() => {
         if (!closing && !settled.current) onClosed?.();
@@ -897,10 +912,16 @@ function selectedDay() {
 // Sheets that belong to Money, and the ones among them that record a dated
 // entry. Function declarations are hoisted, so they can be listed here.
 const ledgerSheets = new Set([
+    Budget,
+    Activity,
+    Accounts,
+    Giving,
+    Projection,
     Expense,
     Income,
     Move,
     BudgetEditor,
+    MonthlyPlanner,
     Rules,
     AccountForm,
     Entry,
@@ -915,6 +936,13 @@ const ledgerSheets = new Set([
   // Sheets that lead on to others. One opened from here returns here when
   // it is closed or saved, instead of dropping back to the page.
   hubSheets = new Set([
+    Accounts,
+    Activity,
+    Budget,
+    MapYear,
+    Atlas,
+    WeekSettings,
+    YearCalendar,
     SettingsView,
     Trip,
     HabitList,
@@ -926,6 +954,9 @@ const ledgerSheets = new Set([
     BookingForm,
   ]);
 function App({ first }) {
+  const [display, customize] = usePresentation(workspace.owner);
+  const redesign =
+    display.v42 ?? new URLSearchParams(location.search).has("v42");
   let [s, setS] = useS(first),
     // A finished year being looked at; null while on the current one.
     [seen, see] = useS(null),
@@ -1194,11 +1225,21 @@ function App({ first }) {
     edit((x) => {
       (x.checks[d] ??= {})[k] = Math.max(0, v);
     }, "");
-  const toggle = (k, d = date) =>
-    edit((x) => {
+  const toggle = (k, d = date) => {
+    if (k === "work" && trained(s, d)) {
+      const item = s.sessions.find((t) => trainingSession(t, d));
+      if (redesign) open(item.title, WorkoutDetail, { item });
+      return;
+    }
+    return edit((x) => {
+      if (k === "work" && trained(x, d)) return;
       (x.checks[d] ??= {})[k] = value(x, d, k) ? 0 : 1;
     });
-  let dark = s.prefs.theme === "Dark" || (s.prefs.theme === "Auto" && sysDark);
+  };
+  let dark =
+    redesign ||
+    s.prefs.theme === "Dark" ||
+    (s.prefs.theme === "Auto" && sysDark);
   // The dark theme colours the page behind the app and the phone's status
   // bar to match its ground. The light theme is left exactly as it was.
   useEffect(() => {
@@ -1221,6 +1262,10 @@ function App({ first }) {
   }, [dark]);
   const env = {
     s,
+    display,
+    customize,
+    redesign,
+    owner: workspace.owner,
     dark,
     date,
     status,
@@ -1264,7 +1309,13 @@ function App({ first }) {
         aria-current={n === tab ? "page" : undefined}
         onClick={() => go(n)}
       >
-        {dark ? <NavGlyph name={n} /> : <I size={22} />}
+        {redesign ? (
+          <Glyph name={n} size={22} />
+        ) : dark ? (
+          <NavGlyph name={n} />
+        ) : (
+          <I size={22} />
+        )}
         <span>{n}</span>
       </Btn>
     );
@@ -1275,13 +1326,15 @@ function App({ first }) {
         Tessera
       </div>
     ),
-    Page = { Today, Train, Money, Goals, Life }[tab],
+    Page = redesign ? EditionPage : { Today, Train, Money, Goals, Life }[tab],
+    Surface = redesign ? Workspace : Fragment,
     settings = () => open("Preferences", SettingsView);
   return (
-    <EmblemTheme.Provider value={dark}>
+    <EmblemTheme.Provider value={redesign ? "glass" : dark}>
       <ctx.Provider value={env}>
         <div
           class="aview"
+          data-design={redesign ? "almanac" : undefined}
           data-page={tab}
           data-theme={dark ? "night" : "day"}
           onPointerDown={press}
@@ -1335,131 +1388,151 @@ function App({ first }) {
                   </div>
                 </aside>
                 <main>
-                  <div class="pagehead spread">
-                    <div>
-                      {tab === "Today" ? (
-                        <>
-                          {brand}
-                          <div class="morndate">
-                            <CalendarDays size={18} />
-                            {stamp(date, {
-                              weekday: "long",
-                              month: "long",
-                              day: "numeric",
-                              year: "numeric",
-                            })}
-                          </div>
-                        </>
-                      ) : (
-                        <h1>{tab}</h1>
-                      )}
-                    </div>
-                    <div class="hacts">
-                      {tab === "Money" && (
-                        <Circle
-                          icon={showMoney ? Eye : EyeOff}
-                          title={showMoney ? "Hide balances" : "Show balances"}
-                          onClick={env.reveal}
-                        />
-                      )}
-                      {!viewing && (
-                        <Circle
-                          title="Quick add"
-                          onClick={() => open("Quick add", Quick)}
-                        />
-                      )}
-                      <Circle
-                        title="Preferences"
-                        icon={Settings}
-                        onClick={settings}
-                      />
-                    </div>
-                  </div>
-                  {tab !== "Today" && (
-                    <div
-                      class="switches"
-                      // One switcher per page: the highlight glides between
-                      // a page's own sections, and does not sweep across
-                      // (and past the edge of) the screen on a page change.
-                      key={tab}
-                      style={{
-                        "--n": sections[tab].length,
-                        "--i": Math.max(0, sections[tab].indexOf(sub)),
-                      }}
-                    >
-                      {sections[tab].map((n) => (
-                        <Btn
-                          key={n}
-                          cls={sub === n ? "chosen" : ""}
-                          onClick={() => go(tab, n)}
-                        >
-                          {subName(n)}
-                        </Btn>
-                      ))}
-                    </div>
-                  )}
-                  {env.over && (
-                    <div class="daybanner yearbanner" role="status">
-                      <span>
-                        <Sunrise size={17} />
-                        {yearOf(live)} has ended
-                      </span>
-                      <B
-                        onClick={() =>
-                          open("Start " + (yearOf(live) + 1), Handover)
+                  <Surface
+                    {...(redesign
+                      ? {
+                          env: tab === "Money" ? budget : env,
+                          views: editionViews(),
+                          bundle,
+                          plan,
                         }
-                      >
-                        Start {yearOf(live) + 1}
-                      </B>
-                    </div>
-                  )}
-                  {viewing && (
-                    <div class="daybanner yearbanner" role="status">
-                      <span>
-                        <History size={17} />
-                        {viewing} · finished year, read only
-                      </span>
-                      <B onClick={() => lookAt(null)}>Back to {yearOf(live)}</B>
-                    </div>
-                  )}
-                  {date !== realday() && inRange(realday()) && (
-                    <div class="daybanner" role="status">
-                      <span>
-                        <CalendarDays size={17} />
-                        Viewing{" "}
-                        {stamp(date, {
-                          weekday: "short",
-                          month: "short",
-                          day: "numeric",
-                        })}
-                        {date < realday() ? " · a past day" : " · a day ahead"}
-                      </span>
-                      <B onClick={() => jump(realday())}>Back to today</B>
-                    </div>
-                  )}
-                  {s.active && tab !== "Train" && (
-                    <Big
-                      onClick={() => {
-                        go("Train");
-                        open("Workout", Session);
-                      }}
-                    >
-                      Resume · {s.active.title}
-                    </Big>
-                  )}
-                  {s.timer && <FocusBar />}
-                  <div
-                    class={"pageview " + (navDir || "fade")}
-                    key={tab + ":" + sub + ":" + date}
+                      : {})}
                   >
-                    {tab === "Money" ? (
-                      <ctx.Provider value={budget}>
-                        <Page />
-                      </ctx.Provider>
-                    ) : (
-                      <Page />
+                    {!redesign && (
+                      <div class="pagehead spread">
+                        <div>
+                          {tab === "Today" ? (
+                            <>
+                              {brand}
+                              <div class="morndate">
+                                <CalendarDays size={18} />
+                                {stamp(date, {
+                                  weekday: "long",
+                                  month: "long",
+                                  day: "numeric",
+                                  year: "numeric",
+                                })}
+                              </div>
+                            </>
+                          ) : (
+                            <h1>{tab}</h1>
+                          )}
+                        </div>
+                        <div class="hacts">
+                          {tab === "Money" && (
+                            <Circle
+                              icon={showMoney ? Eye : EyeOff}
+                              title={
+                                showMoney ? "Hide balances" : "Show balances"
+                              }
+                              onClick={env.reveal}
+                            />
+                          )}
+                          {!viewing && (
+                            <Circle
+                              title="Quick add"
+                              onClick={() => open("Quick add", Quick)}
+                            />
+                          )}
+                          <Circle
+                            title="Preferences"
+                            icon={Settings}
+                            onClick={settings}
+                          />
+                        </div>
+                      </div>
                     )}
-                  </div>
+                    {tab !== "Today" && (
+                      <div
+                        class="switches"
+                        // One switcher per page: the highlight glides between
+                        // a page's own sections, and does not sweep across
+                        // (and past the edge of) the screen on a page change.
+                        key={tab}
+                        style={{
+                          "--n": sections[tab].length,
+                          "--i": Math.max(0, sections[tab].indexOf(sub)),
+                        }}
+                      >
+                        {sections[tab].map((n) => (
+                          <Btn
+                            key={n}
+                            aria-pressed={sub === n}
+                            cls={sub === n ? "chosen" : ""}
+                            onClick={() => go(tab, n)}
+                          >
+                            {redesign ? n : subName(n)}
+                          </Btn>
+                        ))}
+                      </div>
+                    )}
+                    {env.over && (
+                      <div class="daybanner yearbanner" role="status">
+                        <span>
+                          <Sunrise size={17} />
+                          {yearOf(live)} has ended
+                        </span>
+                        <B
+                          onClick={() =>
+                            open("Start " + (yearOf(live) + 1), Handover)
+                          }
+                        >
+                          Start {yearOf(live) + 1}
+                        </B>
+                      </div>
+                    )}
+                    {viewing && (
+                      <div class="daybanner yearbanner" role="status">
+                        <span>
+                          <History size={17} />
+                          {viewing} · finished year, read only
+                        </span>
+                        <B onClick={() => lookAt(null)}>
+                          Back to {yearOf(live)}
+                        </B>
+                      </div>
+                    )}
+                    {date !== realday() && inRange(realday()) && (
+                      <div class="daybanner" role="status">
+                        <span>
+                          <CalendarDays size={17} />
+                          Viewing{" "}
+                          {stamp(date, {
+                            weekday: "short",
+                            month: "short",
+                            day: "numeric",
+                          })}
+                          {date < realday()
+                            ? " · a past day"
+                            : " · a day ahead"}
+                        </span>
+                        <B onClick={() => jump(realday())}>Back to today</B>
+                      </div>
+                    )}
+                    {s.active && tab !== "Train" && (
+                      <Big
+                        onClick={() => {
+                          go("Train");
+                          open("Workout", Session);
+                        }}
+                      >
+                        Resume · {s.active.title}
+                      </Big>
+                    )}
+                    {s.timer && <FocusBar />}
+                    <div
+                      class={"pageview " + (navDir || "fade")}
+                      key={tab + ":" + sub + ":" + date}
+                    >
+                      {tab === "Money" ? (
+                        <ctx.Provider value={budget}>
+                          <Page />
+                        </ctx.Provider>
+                      ) : (
+                        <Page />
+                      )}
+                    </div>
+                  </Surface>
                 </main>
                 <nav style={{ "--i": Math.max(0, titles.indexOf(tab)) }}>
                   <i class="dockglow" aria-hidden="true" />
@@ -1577,6 +1650,9 @@ function Quick() {
           () => go("Train", "Progress"),
         ],
         [ArrowDownLeft, "Income", "", () => open("Record income", Income)],
+        ...(env.redesign
+          ? [[ArrowRightLeft, "Transfer", "", () => open("Move money", Move)]]
+          : []),
         [
           Target,
           "Goal progress",
@@ -1652,8 +1728,31 @@ function TripItems({ v, set, opts }) {
 }
 // `seed` starts a new expense from a trip booking: its cost and name, and
 // the booking to mark as paid once the expense is saved.
+function recentCats(s, lines) {
+  const eligible = lines.filter(
+    (c) =>
+      c.active &&
+      !c.hiddenFromManualEntry &&
+      ["fixed", "cap", "expense_only"].includes(c.ruleType),
+  );
+  return [
+    ...new Set([
+      ...s.rows
+        .filter((r) => r.type === "expense")
+        .reverse()
+        .map((r) => r.cat),
+      "food",
+      "grocery",
+      "dining",
+      "transport",
+    ]),
+  ]
+    .map((k) => eligible.find((l) => l.id === k))
+    .filter(Boolean)
+    .slice(0, 4);
+}
 function Expense({ cat = "", trip = "", old, seed }) {
-  let { s, date, commit, open, tell } = use(),
+  let { s, date, commit, open, tell, redesign } = use(),
     fixedLine = calc(s, date).lines.find(
       (x) => x.id === cat && x.ruleType === "fixed",
     ),
@@ -1664,7 +1763,13 @@ function Expense({ cat = "", trip = "", old, seed }) {
         (fixedLine?.remaining > 0 && fixedLine.remaining) ||
         "",
     ),
-    [pick, K] = useS(old?.cat || cat),
+    [pick, K] = useS(
+      () =>
+        old?.cat ||
+        cat ||
+        (redesign && !seed ? recentCats(s, calc(s, date).lines)[0]?.id : "") ||
+        "",
+    ),
     [showTrips, toggleTrips] = useS(false),
     [acc, P] = useS(old?.from || s.prefs.pay || "cash"),
     [note, V] = useS(old?.note || seed?.note || ""),
@@ -1783,30 +1888,13 @@ function Expense({ cat = "", trip = "", old, seed }) {
         return nt(val) + " recorded" + (left ? " · " + left : "");
       },
     );
-  return (
-    <Form
-      label={old ? "Save changes" : "Save expense"}
-      disabled={!pick || (split && !second)}
-      submit={submit}
-    >
-      <Picker
-        items={cats}
-        m={expenseMonth}
-        chosen={pick}
-        set={(key) => {
-          K(key);
-          if (key === second) Z("");
-        }}
-      />
-      <Amount
-        v={amount}
-        set={A}
-        label={"Amount · " + (cc === "TWD" ? "NT$" : cc)}
-        min={cc === "TWD" ? 1 : 0.01}
-        step={cc === "TWD" ? 1 : 0.01}
-        inputMode="decimal"
-      />
-      <Pay v={acc} set={P} card />
+  const choose = (key) => {
+    K(key);
+    if (key === second) Z("");
+  };
+  const details = (
+    <>
+      {" "}
       <div class="formpair">
         <Field
           label="When"
@@ -1904,6 +1992,80 @@ function Expense({ cat = "", trip = "", old, seed }) {
               <Amount v={part} set={J} label="Amount for second category" />
             </>
           )}
+        </>
+      )}
+    </>
+  );
+  return (
+    <Form
+      label={old ? "Save changes" : "Save expense"}
+      disabled={!pick || (split && !second)}
+      submit={submit}
+    >
+      {redesign && cc === "TWD" ? (
+        <Transaction value={amount} set={A}>
+          <Picker items={cats} m={expenseMonth} chosen={pick} set={choose} />
+          <div class="txnRecent">
+            {[
+              ...new Set([
+                cats.find((c) => c.id === pick),
+                ...recentCats(s, cats),
+              ]),
+            ]
+              .filter(Boolean)
+              .slice(0, 4)
+              .map((c) => (
+                <button
+                  type="button"
+                  aria-pressed={pick === c.id}
+                  onClick={() => choose(c.id)}
+                >
+                  {c.name}
+                </button>
+              ))}
+          </div>
+          <div class="txnOptions">
+            <Choice
+              label="Payment account"
+              value={acc}
+              set={P}
+              options={[
+                ...s.accounts.map((v) => [v.id, v.name]),
+                ["card", "Credit card"],
+              ]}
+            />
+            <More
+              label={
+                tid ? "Trip details" : note ? "Edit note" : "Add note & details"
+              }
+              open={!!tid || !!old}
+            >
+              {details}
+            </More>
+          </div>
+        </Transaction>
+      ) : (
+        <>
+          {" "}
+          <Picker
+            items={cats}
+            m={expenseMonth}
+            chosen={pick}
+            set={(key) => {
+              K(key);
+              if (key === second) Z("");
+            }}
+          />
+          <Amount
+            v={amount}
+            set={A}
+            label={"Amount · " + (cc === "TWD" ? "NT$" : cc)}
+            min={cc === "TWD" ? 1 : 0.01}
+            step={cc === "TWD" ? 1 : 0.01}
+            inputMode="decimal"
+          />
+          <Pay v={acc} set={P} card />
+          {details}
         </>
       )}
     </Form>
@@ -2174,7 +2336,7 @@ function PayDue({ today = false }) {
   );
 }
 function Income({ per }) {
-  const { s, date, commit } = use(),
+  const { s, date, commit, redesign } = use(),
     m = calc(s, date),
     // What the day says a salary is for, and whether that is another month.
     rule = salaryMonth(date),
@@ -2205,9 +2367,77 @@ function Income({ per }) {
         (r) =>
           r.type === "income" && r.cat === "Salary" && budgetMonth(r) === forM,
       );
+  const incomePeriod = (
+      <>
+        {" "}
+        {OTHER_INCOME.includes(cat) && (
+          <Row
+            title="Earned income"
+            sub="On for money you earned, which sets a tenth aside as tithe. Off for anything else."
+            click={() => K(OTHER_INCOME[earnType(cat) ? 1 : 0])}
+            end={<Mark on={earnType(cat)} />}
+          />
+        )}
+        {w && rule !== here && (
+          <div class="payfor">
+            <small>Received {stamp(date)} · counts toward</small>
+            <Chips
+              v={forM}
+              set={(v) => {
+                F(v);
+                S(null);
+              }}
+              opts={[
+                [rule, monthName(rule)],
+                [here, monthName(here)],
+              ]}
+            />
+            <small>
+              A salary paid in the last {PAY_WINDOW} days of a month is for the
+              month ahead. The money is in your account from today
+              {nextYear
+                ? "; its tithe and savings count once " +
+                  period.slice(0, 4) +
+                  " is started."
+                : "; its tithe, savings and budget belong to " +
+                  monthName(forM) +
+                  "."}
+            </small>
+          </div>
+        )}
+      </>
+    ),
+    allocationFields = (
+      <>
+        {" "}
+        <Row
+          title={earnType(cat) ? "Tithe · 10%" : "Not earned income"}
+          end={nt(t)}
+        />
+        <Amount min="0" v={save ?? n} set={S} label="To savings" />
+        {earnType(cat) && (
+          <small>
+            Dynamic estimate · {nt(est)} after bills, spending limits and the
+            operating buffer.
+          </small>
+        )}
+        <small>
+          Allocations protect money inside your accounts. Move money only when
+          your bank transfer happens.
+        </small>
+        <Row title="Left after allocation" end={nt(a - n - t)} />
+        {hasSalaryForM && (
+          <p>
+            A salary is already recorded for {monthName(forM)}. Confirm only a
+            new deposit.
+          </p>
+        )}
+        <Field label="Note" v={note} set={Y} />
+      </>
+    );
   return (
     <Form
-      label="Confirm receipt & allocation"
+      label={redesign ? "Save income" : "Confirm receipt & allocation"}
       submit={() =>
         commit(
           (x) =>
@@ -2226,88 +2456,86 @@ function Income({ per }) {
         )
       }
     >
-      <Chips
-        v={OTHER_INCOME.includes(cat) ? "other" : cat}
-        set={(v) => {
-          K(v === "other" ? OTHER_INCOME[0] : v);
-          A(
-            v === "Salary"
-              ? s.prefs.salary
-              : v === "Bonus"
-                ? s.bonus[m.p] || ""
-                : "",
-          );
-          S(null);
-        }}
-        opts={[
-          "Salary",
-          "Bonus",
-          ...INCOME_TYPES.slice(2)
-            .map((p) => p[1])
-            .filter((n) => !OTHER_INCOME.includes(n)),
-          ["other", "Other income"],
-        ]}
-      />
-      {OTHER_INCOME.includes(cat) && (
-        <Row
-          title="Earned income"
-          sub="On for money you earned, which sets a tenth aside as tithe. Off for anything else."
-          click={() => K(OTHER_INCOME[earnType(cat) ? 1 : 0])}
-          end={<Mark on={earnType(cat)} />}
-        />
-      )}
-      {w && rule !== here && (
-        <div class="payfor">
-          <small>Received {stamp(date)} · counts toward</small>
+      {redesign ? (
+        <Transaction label="Received · NT$" value={a} set={A}>
+          <div class="spread">
+            Income source{" "}
+            <Choice
+              icon="income"
+              label="Income source"
+              value={OTHER_INCOME.includes(cat) ? "other" : cat}
+              set={(v) => {
+                K(v === "other" ? OTHER_INCOME[0] : v);
+                A(
+                  v === "Salary"
+                    ? s.prefs.salary
+                    : v === "Bonus"
+                      ? s.bonus[m.p] || ""
+                      : "",
+                );
+                S(null);
+              }}
+              options={[
+                "Salary",
+                "Bonus",
+                ...INCOME_TYPES.slice(2)
+                  .map((p) => p[1])
+                  .filter((n) => !OTHER_INCOME.includes(n)),
+                ["other", "Other income"],
+              ].map((o) => (Array.isArray(o) ? o : [o, o]))}
+            />
+          </div>
+          {incomePeriod}
+          <div class="txnForecast">
+            {earnType(cat) ? "Tithe " + nt(t) + " · " : ""}Savings {nt(n)} ·
+            Left {nt(a - n - t)}
+          </div>
+          {hasSalaryForM && (
+            <p>
+              A salary is already recorded for {monthName(forM)}. Confirm only a
+              new deposit.
+            </p>
+          )}
+          <div class="txnOptions">
+            <Choice
+              label="Deposit account"
+              value={from}
+              set={P}
+              options={s.accounts.map((c) => [c.id, c.name])}
+            />
+            <More label="Savings & note">{allocationFields}</More>
+          </div>
+        </Transaction>
+      ) : (
+        <>
           <Chips
-            v={forM}
+            v={OTHER_INCOME.includes(cat) ? "other" : cat}
             set={(v) => {
-              F(v);
+              K(v === "other" ? OTHER_INCOME[0] : v);
+              A(
+                v === "Salary"
+                  ? s.prefs.salary
+                  : v === "Bonus"
+                    ? s.bonus[m.p] || ""
+                    : "",
+              );
               S(null);
             }}
             opts={[
-              [rule, monthName(rule)],
-              [here, monthName(here)],
+              "Salary",
+              "Bonus",
+              ...INCOME_TYPES.slice(2)
+                .map((p) => p[1])
+                .filter((n) => !OTHER_INCOME.includes(n)),
+              ["other", "Other income"],
             ]}
           />
-          <small>
-            A salary paid in the last {PAY_WINDOW} days of a month is for the
-            month ahead. The money is in your account from today
-            {nextYear
-              ? "; its tithe and savings count once " +
-                period.slice(0, 4) +
-                " is started."
-              : "; its tithe, savings and budget belong to " +
-                monthName(forM) +
-                "."}
-          </small>
-        </div>
+          {incomePeriod}
+          <Amount label="Received · NT$" v={a} set={A} />
+          <Pay v={from} set={P} />
+          {allocationFields}
+        </>
       )}
-      <Amount label="Received · NT$" v={a} set={A} />
-      <Pay v={from} set={P} />
-      <Row
-        title={earnType(cat) ? "Tithe · 10%" : "Not earned income"}
-        end={nt(t)}
-      />
-      <Amount min="0" v={save ?? n} set={S} label="To savings" />
-      {earnType(cat) && (
-        <small>
-          Dynamic estimate · {nt(est)} after bills, spending limits and the
-          operating buffer.
-        </small>
-      )}
-      <small>
-        Allocations protect money inside your accounts. Move money only when
-        your bank transfer happens.
-      </small>
-      <Row title="Left after allocation" end={nt(a - n - t)} />
-      {hasSalaryForM && (
-        <p>
-          A salary is already recorded for {monthName(forM)}. Confirm only a new
-          deposit.
-        </p>
-      )}
-      <Field label="Note" v={note} set={Y} />
     </Form>
   );
 }
@@ -2318,7 +2546,7 @@ const pots = [
   ["equipment", "Equipment"],
 ];
 function Move({ mode = "Transfer", parent }) {
-  let { s, date, commit } = use(),
+  let { s, date, commit, redesign, showMoney } = use(),
     b = balances(s, month(date)),
     [way, W] = useS(mode),
     [from, F] = useS("salary"),
@@ -2334,9 +2562,26 @@ function Move({ mode = "Transfer", parent }) {
     ),
     [note, Bn] = useS("");
   const virt = ["Reserve", "Release"].includes(way);
+  const direct = redesign && !parent && way === "Transfer";
+  const accounts = s.accounts.map((c) => [c.id, c.name]);
+  const other = (v) => accounts.filter(([id]) => id !== v);
+  const changeWay = (v) => {
+    W(v);
+    A(v === "Tithe" ? b.tithe : v === "Card" ? b.unpaid : "");
+    T(v === "Transfer" ? other(from)[0]?.[0] || "" : "saving");
+  };
+
   return (
     <Form
-      label={parent ? "Record settlement" : "Confirm · " + moveNames[way]}
+      label={
+        direct
+          ? to === "cash"
+            ? "Save withdrawal"
+            : "Save transfer"
+          : parent
+            ? "Record settlement"
+            : "Confirm · " + moveNames[way]
+      }
       submit={() =>
         commit((x) => {
           let type = parent
@@ -2360,56 +2605,119 @@ function Move({ mode = "Transfer", parent }) {
         })
       }
     >
-      {!parent && (
-        <Chips
-          v={way}
-          set={(v) => {
-            W(v);
-            A(v === "Tithe" ? b.tithe : v === "Card" ? b.unpaid : "");
-            T("saving");
-          }}
-          opts={Object.entries(moveNames)}
-        />
-      )}
-      <p>
-        {parent
-          ? "Money returned for a pending expense"
-          : {
-              Transfer:
-                "Move money from one account to another. Savings do not change.",
-              Reserve: "Set free cash aside for a purpose, such as savings.",
-              Release: "Take money back out of a purpose into free cash.",
-              Tithe: "Held for church · " + nt(b.tithe),
-              Card: "Owed on the card · " + nt(b.unpaid),
-            }[way]}
-      </p>
-      <Amount v={a} set={A} />
-      {virt ? (
-        <Chips
-          opts={
-            way === "Release" && b.reserve > 0
-              ? [...pots, ["reserve", "Past utility balance"]]
-              : pots
-          }
-          v={to}
-          set={T}
-        />
+      {direct ? (
+        <Transaction value={a} set={A}>
+          <div class="txnTransfer">
+            <div>
+              <small>From</small>
+              <Choice
+                label="Transfer from"
+                value={from}
+                set={(id) => {
+                  if (to === id) T(from);
+                  F(id);
+                }}
+                options={accounts}
+              />
+              {showMoney && <small>{nt(b.a[from])}</small>}
+            </div>
+            <button
+              type="button"
+              aria-label="Swap accounts"
+              onClick={() => {
+                F(to);
+                T(from);
+              }}
+            >
+              <Glyph name="transfer" size={18} />
+            </button>
+            <div>
+              <small>To</small>
+              <Choice
+                label="Transfer to"
+                value={to}
+                set={T}
+                options={other(from)}
+              />
+              {showMoney && <small>{nt(b.a[to])}</small>}
+            </div>
+          </div>
+          <div class="txnOptions">
+            {accounts.some(([k]) => k === "cash") && (
+              <button
+                type="button"
+                disabled={from === "cash" && accounts.length < 2}
+                onClick={() => {
+                  if (from === "cash") F(to);
+                  T("cash");
+                }}
+              >
+                <Glyph name="Money" size={17} />
+                {to === "cash" ? "Cash withdrawal" : "Withdraw cash"}
+              </button>
+            )}
+            <More label="Note & options">
+              <Chips v={way} set={changeWay} opts={Object.entries(moveNames)} />
+              <Field label="Note" v={note} set={Bn} />
+            </More>
+          </div>
+        </Transaction>
       ) : (
-        <Pay v={from} set={F} />
-      )}
-      {way === "Transfer" && !parent && (
         <>
-          <small>Destination</small>
-          <Chips
-            v={to}
-            set={T}
-            opts={s.accounts
-              .filter((c) => c.id !== from)
-              .map((c) => [c.id, c.name])}
-          />
+          {" "}
+          {!parent && (
+            <Chips
+              v={way}
+              set={(v) => {
+                W(v);
+                A(v === "Tithe" ? b.tithe : v === "Card" ? b.unpaid : "");
+                T("saving");
+              }}
+              opts={Object.entries(moveNames)}
+            />
+          )}
+          <p>
+            {parent
+              ? "Money returned for a pending expense"
+              : {
+                  Transfer:
+                    "Move money from one account to another. Savings do not change.",
+                  Reserve:
+                    "Set free cash aside for a purpose, such as savings.",
+                  Release: "Take money back out of a purpose into free cash.",
+                  Tithe: "Held for church · " + nt(b.tithe),
+                  Card: "Owed on the card · " + nt(b.unpaid),
+                }[way]}
+          </p>
+          <Amount v={a} set={A} />
+          {virt ? (
+            <Chips
+              opts={
+                way === "Release" && b.reserve > 0
+                  ? [...pots, ["reserve", "Past utility balance"]]
+                  : pots
+              }
+              v={to}
+              set={T}
+            />
+          ) : (
+            <Pay v={from} set={F} />
+          )}
+          {way === "Transfer" && !parent && (
+            <>
+              <small>Destination</small>
+              <Chips
+                v={to}
+                set={T}
+                opts={s.accounts
+                  .filter((c) => c.id !== from)
+                  .map((c) => [c.id, c.name])}
+              />
+            </>
+          )}
+          <Field label="Note" v={note} set={Bn} />
         </>
       )}
-      <Field label="Note" v={note} set={Bn} />
     </Form>
   );
 }
@@ -2445,7 +2753,7 @@ function detail(s, m, c, hide = false) {
     : "No limit set";
 }
 function Picker({ m, items, chosen, set, label = "Category" }) {
-  const { s } = use(),
+  const { s, redesign } = use(),
     [page, to] = useS(chosen ? "selected" : ""),
     picked = items.find((c) => c.id === chosen),
     box = useRef();
@@ -2481,14 +2789,21 @@ function Picker({ m, items, chosen, set, label = "Category" }) {
         <Btn
           cls="receipt"
           title={"Change " + label.toLowerCase()}
-          onClick={() => turn(parent(picked).id)}
+          onClick={() => turn(redesign ? "" : parent(picked).id)}
         >
           <Emblem kind={parent(picked).id} />
           <span>
             <small>{parent(picked).title}</small>
             <b>{itemTitle(picked)}</b>
           </span>
-          <strong>Change</strong>
+          {redesign ? (
+            <>
+              <small>{detail(s, m, picked)}</small>
+              <Glyph name="grid" size={17} />
+            </>
+          ) : (
+            <strong>Change</strong>
+          )}
         </Btn>
       </div>
     );
@@ -2569,10 +2884,21 @@ function nested(lines) {
 // The category list. On Overview it answers "what have I spent, what is
 // left": tap a group for its items and to record an expense. With `plan` it
 // is the Budgets page: what each group is planned at, tap to change it.
-function Budget({ plan = false }) {
-  const { s, date, open, edit, showMoney, dark } = use(),
+function MonthlyPlanner() {
+  return (
+    <Planner
+      env={use()}
+      Form={Form}
+      Chips={Chips}
+      itemTitle={itemTitle}
+      nt={nt}
+    />
+  );
+}
+function Budget({ plan = false, group = "" }) {
+  const { s, date, open, edit, showMoney, dark, redesign } = use(),
     m = calc(s, date),
-    [active, to] = useS(""),
+    [active, to] = useS(group),
     locked = s.closed[m.p];
   const editable = (lines) =>
     lines.some(
@@ -2591,6 +2917,11 @@ function Budget({ plan = false }) {
           </B>
         )}
       </Heading>
+      {redesign && plan && !locked && (
+        <Big onClick={() => open("Monthly planner", MonthlyPlanner)}>
+          Monthly planner <ArrowRight size={17} />
+        </Big>
+      )}
       {plan && (
         <div class="pills planacts">
           <B onClick={() => open("Manage categories", CategorySettings)}>
@@ -2605,209 +2936,222 @@ function Budget({ plan = false }) {
         <span>Categories</span>
         <span>{plan ? "Planned · NT$" : "Spent / planned · NT$"}</span>
       </div>
-      {groups.map((g) => {
-        const lines = groupItems(g, m.lines).filter(
-          (l) => !l.hiddenFromManualEntry,
-        );
-        if (!lines.length) return null;
-        const visible = active === g.id,
-          sumup = groupSummary(s, m, lines),
-          count = lines.length + (lines.length === 1 ? " item" : " items"),
-          hide = g.id === "faith" && !showMoney;
-        const money = (n) => (hide ? "••••" : N(n)),
-          moneyNt = (n) => (hide ? "NT$••••" : nt(n));
-        if (plan) {
-          const can = !locked && editable(lines),
-            Tap = can ? Btn : "div",
-            yearlyPlan = sum(lines.filter(yearly), (l) =>
-              annualBudget(s, l.id),
+      {groups
+        .filter((g) => !group || g.id === group)
+        .map((g) => {
+          const lines = groupItems(g, m.lines).filter(
+            (l) => !l.hiddenFromManualEntry,
+          );
+          if (!lines.length) return null;
+          const visible = active === g.id,
+            sumup = groupSummary(s, m, lines),
+            count = lines.length + (lines.length === 1 ? " item" : " items"),
+            hide = g.id === "faith" && !showMoney;
+          const money = (n) => (hide ? "••••" : N(n)),
+            moneyNt = (n) => (hide ? "NT$••••" : nt(n));
+          if (plan) {
+            const can = !locked && editable(lines),
+              Tap = can ? Btn : "div",
+              yearlyPlan = sum(lines.filter(yearly), (l) =>
+                annualBudget(s, l.id),
+              );
+            return (
+              <div class="ledgerGroup" key={g.id}>
+                <Tap
+                  {...(can
+                    ? {
+                        cls: "parentRow",
+                        title: "Edit " + g.title + " budget",
+                        onClick: () =>
+                          open(g.title, BudgetEditor, { group: g }),
+                      }
+                    : { class: "parentRow" })}
+                >
+                  <Emblem kind={g.id} />
+                  <span class="ledgerName">
+                    <b>{g.title}</b>
+                    <small>
+                      {count}
+                      {yearlyPlan > 0
+                        ? " · " + money(yearlyPlan) + " yearly"
+                        : ""}
+                      {!can && !locked ? " · set by income" : ""}
+                    </small>
+                  </span>
+                  <span class="ledgerNumbers">
+                    <b>{money(sumup.limit)}</b>
+                  </span>
+                  {can ? <Pencil size={15} /> : <span class="nochev" />}
+                </Tap>
+              </div>
             );
+          }
           return (
-            <div class="ledgerGroup" key={g.id}>
-              <Tap
-                {...(can
-                  ? {
-                      cls: "parentRow",
-                      title: "Edit " + g.title + " budget",
-                      onClick: () => open(g.title, BudgetEditor, { group: g }),
-                    }
-                  : { class: "parentRow" })}
+            <div
+              class={"ledgerGroup " + (visible ? "expanded" : "")}
+              key={g.id}
+            >
+              <Btn
+                cls="parentRow"
+                title={g.title}
+                aria-expanded={visible}
+                onClick={(event) => {
+                  const el = event.currentTarget;
+                  to(visible ? "" : g.id);
+                  if (!visible)
+                    requestAnimationFrame(() => {
+                      // Under the top bar, which is taller on a notched phone.
+                      const bar =
+                        document
+                          .querySelector("#almanac27 .controlbar")
+                          ?.getBoundingClientRect().bottom ?? 46;
+                      if (
+                        el.getBoundingClientRect().top < bar + 10 ||
+                        el.getBoundingClientRect().bottom > innerHeight - 215
+                      )
+                        el.scrollIntoView({
+                          block: "start",
+                          behavior: matchMedia(
+                            "(prefers-reduced-motion: reduce)",
+                          ).matches
+                            ? "instant"
+                            : "smooth",
+                        });
+                    });
+                }}
               >
                 <Emblem kind={g.id} />
                 <span class="ledgerName">
                   <b>{g.title}</b>
-                  <small>
-                    {count}
-                    {yearlyPlan > 0
-                      ? " · " + money(yearlyPlan) + " yearly"
+                  <small class={sumup.over > 0 ? "overnote" : ""}>
+                    {sumup.over > 0
+                      ? "Over by " + money(Math.round(sumup.over))
+                      : count}
+                    {sumup.extra > 0
+                      ? " · +" + money(sumup.extra) + " yearly"
                       : ""}
-                    {!can && !locked ? " · set by income" : ""}
                   </small>
                 </span>
-                <span class="ledgerNumbers">
-                  <b>{money(sumup.limit)}</b>
+                <span class={"ledgerNumbers " + (sumup.over > 0 ? "over" : "")}>
+                  <b>{money(sumup.paid)}</b> / {money(sumup.limit)}
                 </span>
-                {can ? <Pencil size={15} /> : <span class="nochev" />}
-              </Tap>
+                <ChevronRight class="chev" size={16} />
+                {dark && !hide && sumup.limit > 0 && (
+                  <i
+                    class={"rowmeter" + (sumup.over > 0 ? " over" : "")}
+                    style={{
+                      "--p":
+                        Math.min(100, (100 * sumup.paid) / sumup.limit) + "%",
+                    }}
+                  />
+                )}
+              </Btn>
+              {visible && (
+                <div class="openGroup">
+                  {/* The actions lead the group: at its foot they sat below
+                    the fold, behind the tab bar, and went unnoticed. */}
+                  {!locked && editable(lines) && (
+                    <div class="groupFoot lead">
+                      <B
+                        onClick={() =>
+                          open(g.title, BudgetEditor, { group: g })
+                        }
+                      >
+                        <Pencil size={14} />
+                        Edit budget amounts
+                      </B>
+                    </div>
+                  )}
+                  {nested(lines).map(({ c, pool }) => {
+                    const manual =
+                        !redesign &&
+                        ["fixed", "cap", "expense_only"].includes(c.ruleType),
+                      v = c.ruleType === "percentage" ? m.paid : c.actual;
+                    const key = shares[c.id],
+                      target = key ? m.lines.find((l) => l.id === key) : c;
+                    const amt = key
+                      ? pool
+                        ? ""
+                        : "of " + moneyNt(target?.budgetAmount || 0)
+                      : yearly(c)
+                        ? v
+                          ? moneyNt(v)
+                          : ""
+                        : c.ruleType === "expense_only"
+                          ? moneyNt(v)
+                          : money(v) + " / " + money(c.budgetAmount);
+                    const over =
+                      lineOver(s, m, c) > 0 || (key && target?.remaining < 0);
+                    const Tap = manual && !locked ? Btn : "div";
+                    const kind =
+                      "itemBudget " +
+                      (pool ? "under " : "") +
+                      (over ? "over" : "");
+                    const row = (
+                      <Tap
+                        key={c.id}
+                        {...(manual && !locked
+                          ? {
+                              cls: kind,
+                              title: "Record " + itemTitle(c),
+                              onClick: () =>
+                                open("Add expense", Expense, { cat: c.id }),
+                            }
+                          : { class: kind })}
+                      >
+                        <span>
+                          <b>{itemTitle(c)}</b>
+                          <small>
+                            {pool ? "From " + pool.name : detail(s, m, c, hide)}
+                          </small>
+                        </span>
+                        <span>{amt}</span>
+                        {manual && !locked && <Plus size={15} />}
+                      </Tap>
+                    );
+                    // A bill paid for less than planned would otherwise keep
+                    // the difference waiting all month.
+                    const under =
+                      !locked &&
+                      c.ruleType === "fixed" &&
+                      c.actual > 0 &&
+                      c.remaining > 0;
+                    return under ? (
+                      <Fragment key={c.id}>
+                        {row}
+                        <div class="groupFoot settle">
+                          <small>
+                            {moneyNt(c.remaining)} of this bill is still
+                            planned.
+                          </small>
+                          <B
+                            onClick={() =>
+                              edit(
+                                (x) =>
+                                  void ((x.budgets[m.p] ??= {})[c.id] =
+                                    c.actual),
+                                hide
+                                  ? itemTitle(c) + " settled"
+                                  : itemTitle(c) +
+                                      " settled at " +
+                                      nt(c.actual),
+                              )
+                            }
+                          >
+                            <Check size={14} />
+                            Paid in full
+                          </B>
+                        </div>
+                      </Fragment>
+                    ) : (
+                      row
+                    );
+                  })}
+                </div>
+              )}
             </div>
           );
-        }
-        return (
-          <div class={"ledgerGroup " + (visible ? "expanded" : "")} key={g.id}>
-            <Btn
-              cls="parentRow"
-              title={g.title}
-              aria-expanded={visible}
-              onClick={(event) => {
-                const el = event.currentTarget;
-                to(visible ? "" : g.id);
-                if (!visible)
-                  requestAnimationFrame(() => {
-                    // Under the top bar, which is taller on a notched phone.
-                    const bar =
-                      document
-                        .querySelector("#almanac27 .controlbar")
-                        ?.getBoundingClientRect().bottom ?? 46;
-                    if (
-                      el.getBoundingClientRect().top < bar + 10 ||
-                      el.getBoundingClientRect().bottom > innerHeight - 215
-                    )
-                      el.scrollIntoView({
-                        block: "start",
-                        behavior: matchMedia("(prefers-reduced-motion: reduce)")
-                          .matches
-                          ? "instant"
-                          : "smooth",
-                      });
-                  });
-              }}
-            >
-              <Emblem kind={g.id} />
-              <span class="ledgerName">
-                <b>{g.title}</b>
-                <small class={sumup.over > 0 ? "overnote" : ""}>
-                  {sumup.over > 0
-                    ? "Over by " + money(Math.round(sumup.over))
-                    : count}
-                  {sumup.extra > 0
-                    ? " · +" + money(sumup.extra) + " yearly"
-                    : ""}
-                </small>
-              </span>
-              <span class={"ledgerNumbers " + (sumup.over > 0 ? "over" : "")}>
-                <b>{money(sumup.paid)}</b> / {money(sumup.limit)}
-              </span>
-              <ChevronRight class="chev" size={16} />
-              {dark && !hide && sumup.limit > 0 && (
-                <i
-                  class={"rowmeter" + (sumup.over > 0 ? " over" : "")}
-                  style={{
-                    "--p":
-                      Math.min(100, (100 * sumup.paid) / sumup.limit) + "%",
-                  }}
-                />
-              )}
-            </Btn>
-            {visible && (
-              <div class="openGroup">
-                {/* The actions lead the group: at its foot they sat below
-                    the fold, behind the tab bar, and went unnoticed. */}
-                {!locked && editable(lines) && (
-                  <div class="groupFoot lead">
-                    <B
-                      onClick={() => open(g.title, BudgetEditor, { group: g })}
-                    >
-                      <Pencil size={14} />
-                      Edit budget amounts
-                    </B>
-                  </div>
-                )}
-                {nested(lines).map(({ c, pool }) => {
-                  const manual = ["fixed", "cap", "expense_only"].includes(
-                      c.ruleType,
-                    ),
-                    v = c.ruleType === "percentage" ? m.paid : c.actual;
-                  const key = shares[c.id],
-                    target = key ? m.lines.find((l) => l.id === key) : c;
-                  const amt = key
-                    ? pool
-                      ? ""
-                      : "of " + moneyNt(target?.budgetAmount || 0)
-                    : yearly(c)
-                      ? v
-                        ? moneyNt(v)
-                        : ""
-                      : c.ruleType === "expense_only"
-                        ? moneyNt(v)
-                        : money(v) + " / " + money(c.budgetAmount);
-                  const over =
-                    lineOver(s, m, c) > 0 || (key && target?.remaining < 0);
-                  const Tap = manual && !locked ? Btn : "div";
-                  const kind =
-                    "itemBudget " +
-                    (pool ? "under " : "") +
-                    (over ? "over" : "");
-                  const row = (
-                    <Tap
-                      key={c.id}
-                      {...(manual && !locked
-                        ? {
-                            cls: kind,
-                            title: "Record " + itemTitle(c),
-                            onClick: () =>
-                              open("Add expense", Expense, { cat: c.id }),
-                          }
-                        : { class: kind })}
-                    >
-                      <span>
-                        <b>{itemTitle(c)}</b>
-                        <small>
-                          {pool ? "From " + pool.name : detail(s, m, c, hide)}
-                        </small>
-                      </span>
-                      <span>{amt}</span>
-                      {manual && !locked && <Plus size={15} />}
-                    </Tap>
-                  );
-                  // A bill paid for less than planned would otherwise keep
-                  // the difference waiting all month.
-                  const under =
-                    !locked &&
-                    c.ruleType === "fixed" &&
-                    c.actual > 0 &&
-                    c.remaining > 0;
-                  return under ? (
-                    <Fragment key={c.id}>
-                      {row}
-                      <div class="groupFoot settle">
-                        <small>
-                          {moneyNt(c.remaining)} of this bill is still planned.
-                        </small>
-                        <B
-                          onClick={() =>
-                            edit(
-                              (x) =>
-                                void ((x.budgets[m.p] ??= {})[c.id] = c.actual),
-                              hide
-                                ? itemTitle(c) + " settled"
-                                : itemTitle(c) + " settled at " + nt(c.actual),
-                            )
-                          }
-                        >
-                          <Check size={14} />
-                          Paid in full
-                        </B>
-                      </div>
-                    </Fragment>
-                  ) : (
-                    row
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        );
-      })}
+        })}
     </Box>
   );
 }
@@ -2854,7 +3198,7 @@ function Cycles() {
   );
 }
 function BudgetEditor({ group }) {
-  const { s, date, commit } = use(),
+  const { s, date, commit, redesign } = use(),
     m = calc(s, date);
   const cats = groupItems(group, m.lines).filter(
     (l) =>
@@ -2873,6 +3217,18 @@ function BudgetEditor({ group }) {
       submit={() =>
         commit((x) => {
           if (x.closed[m.p]) throw Error("Reopen the month before editing.");
+          if (redesign) {
+            const changes = Object.fromEntries(
+              cats
+                .filter((c) => !(c.id in events) && +v[c.id] !== original[c.id])
+                .map((c) => [c.id, v[c.id]]),
+            );
+            if (Object.keys(changes).length) {
+              const next = planDraft(x, date, changes, undefined, all);
+              if (next.error) throw Error(next.error);
+              x.budgets = next.budgets;
+            }
+          }
           for (let c of cats) {
             const k = c.id;
             if (+v[k] === original[k]) continue;
@@ -2880,6 +3236,7 @@ function BudgetEditor({ group }) {
               (x.prefs.special ??= {})[k] = +v[k];
               continue;
             }
+            if (redesign) continue;
             for (
               let j = +m.p.slice(5);
               j <= (all && !(k in utility) ? 12 : +m.p.slice(5));
@@ -3610,7 +3967,7 @@ function Asset() {
   );
 }
 function Money() {
-  let { s, date, sub, open, go, mask, jump, early, dark } = use(),
+  let { s, date, sub, open, go, mask, jump, early, dark, redesign } = use(),
     m = calc(s, date),
     a = m.plan,
     c = m.closed || s.closed[m.p],
@@ -3639,6 +3996,45 @@ function Money() {
   };
   const inc = () => open("Record income", Income),
     exp = () => open("Add expense", Expense);
+  if (redesign)
+    return (
+      <div class="stack">
+        <PayDue />
+        {pendingRows.length > 0 && (
+          <Box>
+            <Heading title="Awaiting settlement" />
+            {pendingRows.map((r) => (
+              <Row
+                title={r.detail || r.fund}
+                sub={
+                  r.carried
+                    ? "Carried over · " + stamp(r.date, longDay)
+                    : stamp(r.date)
+                }
+                end={nt(pending(s, r.id))}
+                click={() => open("Settle", Move, { parent: r.id })}
+              />
+            ))}
+          </Box>
+        )}
+      </div>
+    );
+  const transactions = !c && (
+    <div class="quick">
+      <Big onClick={exp}>
+        <Plus size={17} />
+        Expense
+      </Big>
+      <Btn onClick={inc}>
+        <ArrowDownLeft size={16} />
+        Income
+      </Btn>
+      <Btn onClick={() => open("Move money", Move)}>
+        <ArrowRightLeft size={16} />
+        {redesign ? "Transfer" : "Move"}
+      </Btn>
+    </div>
+  );
   return (
     <>
       <div class="spread period">
@@ -3672,6 +4068,7 @@ function Money() {
           </B>
         </p>
       )}
+
       {sub === "Overview" && <PayDue />}
       {c && (
         <Box>
@@ -3721,22 +4118,7 @@ function Money() {
                 </small>
               )}
             </section>
-            {!c && (
-              <div class="quick">
-                <Big onClick={exp}>
-                  <Plus size={17} />
-                  Expense
-                </Big>
-                <Btn onClick={inc}>
-                  <ArrowDownLeft size={16} />
-                  Income
-                </Btn>
-                <Btn onClick={() => open("Move money", Move)}>
-                  <ArrowRightLeft size={16} />
-                  Move
-                </Btn>
-              </div>
-            )}
+            {transactions}
             <Budget />
           </div>
           <div class="stack">
@@ -4399,7 +4781,8 @@ function BodyCard() {
     unit = (n) => N(n) + (munit === "%" ? "%" : " " + munit),
     moved = trend.length > 1 ? trend.at(-1).v - trend[0].v : 0;
   // Another day, or a check-in arriving from another device, shows its own.
-  useEffect(() => {
+  // Reset before paint so a late effect cannot erase a quick first entry.
+  useLayoutEffect(() => {
     V(blank());
     M("");
   }, [date, mine?.kg, mine?.waist, mine?.fat]);
@@ -6490,12 +6873,18 @@ function FocusBar() {
   );
 }
 function Focus({ k }) {
-  let { s, date, commit } = use(),
-    [m, M] = useS(habitOf(k)?.session || 60);
+  let { s, date, commit, redesign } = use();
+  const schedule =
+    redesign && modeAt(s, date) ? weeklyPlan(s, plan, date) : null;
+  const session = schedule?.rows[(dayname(date) + 6) % 7].find(
+    (r) => r.k === k,
+  )?.minutes;
+  const target = schedule?.time.find((h) => h.id === k)?.target ?? mins(k);
+  const [m, M] = useS(session || habitOf(k)?.session || 60);
   return (
     <>
       <p>
-        {weekSum(s, date, k)} / {mins(k)} min this week
+        {weekSum(s, date, k)} / {target} min this week
       </p>
       {!s.timer && (
         <Big
@@ -6898,6 +7287,94 @@ function DayPlan() {
     </Box>
   );
 }
+const actions = {
+  Note: [Notebook, (e) => e.open("Moment", Moment)],
+  Expense: [Wallet, (e) => e.open("Add expense", Expense)],
+  Water: [
+    Droplet,
+    (e) =>
+      e.edit((x) => {
+        (x.checks[e.date] ??= {}).water =
+          value(x, e.date, "water") + x.prefs.step;
+      }, e.s.prefs.step + " ml added"),
+  ],
+  Task: [Notebook, (e) => e.open("Task", Task)],
+  Income: [ArrowDownLeft, (e) => e.open("Record income", Income)],
+  Transfer: [ArrowRightLeft, (e) => e.open("Move money", Move)],
+  Workout: [Dumbbell, (e) => e.go("Train")],
+  Habits: [Check, (e) => e.go("Goals", "Habits")],
+  Calendar: [Calendar, (e) => e.go("Life", "Calendar")],
+};
+const shortcuts = (display) =>
+  display.shortcuts || ["Expense", "Water", "Note"];
+function Shortcuts() {
+  const { display, customize, close } = use();
+  const [items, change] = useS(shortcuts(display));
+  return (
+    <>
+      <p>Choose three shortcuts for this device.</p>
+      {Object.keys(actions).map((name) => {
+        const on = items.includes(name);
+        return (
+          <Row
+            key={name}
+            icon={actions[name][0]}
+            title={name}
+            end={<Mark on={on} />}
+            click={() =>
+              change(
+                on
+                  ? items.filter((n) => n !== name)
+                  : items.length < 3
+                    ? [...items, name]
+                    : items,
+              )
+            }
+          />
+        );
+      })}
+      <Big
+        disabled={items.length !== 3}
+        onClick={() => {
+          customize({ shortcuts: items });
+          close();
+        }}
+      >
+        Save shortcuts
+      </Big>
+    </>
+  );
+}
+function PickToday() {
+  const { customize, close, date } = use();
+  return (
+    <>
+      <p>
+        Pick a goal to show today on this device. Your yearly focus stays the
+        same.
+      </p>
+      <Row
+        icon={Sunrise}
+        title="Daily essentials"
+        click={() => {
+          customize({ today: { date } });
+          close();
+        }}
+      />
+      {plan.goals.map((g) => (
+        <Row
+          key={g.id}
+          title={g.title}
+          lead={<GoalEmblem kind={goalIcon(g)} />}
+          click={() => {
+            customize({ today: { date, key: g.key } });
+            close();
+          }}
+        />
+      ))}
+    </>
+  );
+}
 function Today() {
   let env = use(),
     { s, date, day, clock, val, toggle, open, edit, setVal, go } = env;
@@ -6945,7 +7422,8 @@ function Today() {
         !minutes(x) &&
         applies(x, date) &&
         !essentialOn(x, date) &&
-        (x.target || !routine(s, date).some((r) => r.k === x.id)),
+        ((!env.redesign && x.target) ||
+          !routine(s, date).some((r) => r.k === x.id)),
     ),
     // Essentials whose time went by unticked stay on show under "Up next".
     missed =
@@ -6968,6 +7446,129 @@ function Today() {
             : passage(date)
           : a?.detail;
   let yesterday = shift(date, -1);
+  if (env.redesign)
+    return (
+      <div class="stack">
+        <NewYear />
+        {date === realday() && <PayDue today />}
+        {active && (
+          <Box cls="tripnow">
+            <Row
+              title={active.name}
+              icon={Plane}
+              sub={
+                "Trip in progress" +
+                (readiness(active, date)?.open.length
+                  ? " · " + readiness(active, date).line
+                  : "")
+              }
+              click={() => open(active.name, Trip, { tid: active.id })}
+            />
+            {planOn(active, date).map((p) => (
+              <Row
+                title={p.title}
+                sub={p.time || "Any time"}
+                end={<Mark on={p.done} />}
+                click={() =>
+                  edit((x) => togglePlan(tripIn(x, active.id), p.id))
+                }
+              />
+            ))}
+            {(active.plan?.length > 0 || planOn(active, date).length > 0) && (
+              <B
+                cls="wide"
+                onClick={() => open("Day plan", TripPlan, { tid: active.id })}
+              >
+                Whole plan <ArrowRight size={15} />
+              </B>
+            )}
+          </Box>
+        )}
+        {!active && soon && (
+          <Box cls="tripnow">
+            <Row
+              title={soon.name}
+              icon={Plane}
+              sub={
+                (soonIn === 1 ? "Tomorrow" : "In " + soonIn + " days") +
+                " · " +
+                readiness(soon, date).line
+              }
+              click={() => open(soon.name, Trip, { tid: soon.id })}
+            />
+          </Box>
+        )}
+        {!s.exceptions[date] && (
+          <Box>
+            <Heading
+              title="Supporting habits"
+              label="Week"
+              action={() => go("Goals", "Habits")}
+            />
+            {supporting.length === 0 && (
+              <p class="quiet">
+                Nothing extra today. Habits with a time of their own are in Your
+                day.
+              </p>
+            )}
+            {supporting.map((h) => (
+              <Fragment key={h.id}>
+                <Row
+                  title={h.title}
+                  icon={
+                    { breakfast: CookingPot, meal: CookingPot }[h.id] || Leaf
+                  }
+                  sub={
+                    h.id === "meal"
+                      ? s.tasks.find((t) => t.meal)?.title
+                      : h.target
+                        ? ofTarget(weekSum(s, date, h.id), h.target) +
+                          (h.floor ? " · " + h.floor + " minimum" : "")
+                        : h.days
+                          ? daysLabel(h.days)
+                          : ""
+                  }
+                  click={() => toggle(h.id)}
+                  end={<Mark on={val(h.id)} />}
+                />
+                {h.target && !h.days && (
+                  <div class="dots">
+                    {Array.from({ length: 7 }, (_, j) =>
+                      shift(monday(date), j),
+                    ).map((d) => (
+                      <Btn
+                        key={d}
+                        disabled={d > date || !inRange(d) || !living(h, d)}
+                        title={h.title + " · " + d}
+                        cls={value(s, d, h.id) ? "met" : ""}
+                        onClick={() => toggle(h.id, d)}
+                      >
+                        {days[dayname(d)][0]}
+                        <i>{+d.slice(8)}</i>
+                      </Btn>
+                    ))}
+                  </div>
+                )}
+              </Fragment>
+            ))}
+            {h < 12 &&
+              inRange(yesterday) &&
+              applies(habitOf("sleep"), yesterday) &&
+              s.checks[yesterday]?.sleep === undefined && (
+                <div class="spread ask">
+                  <b>{hname("sleep")} last night?</b>
+                  <div class="pills">
+                    <B onClick={() => setVal("sleep", 1, yesterday)}>Yes</B>
+                    <B onClick={() => setVal("sleep", 0, yesterday)}>No</B>
+                  </div>
+                </div>
+              )}
+          </Box>
+        )}
+        <Tasks />
+        <Commitments />
+      </div>
+    );
   return (
     <>
       {env.dark ? (
@@ -7314,7 +7915,7 @@ const sceneIcon = {
   },
   linkLabel = Object.fromEntries(LINKS);
 function Pillar({ j }) {
-  let { s, edit, open, go, dark } = use(),
+  let { s, edit, open, go, dark, redesign } = use(),
     p = plan.pillars[j],
     I = sceneIcon[p.art] || Sunrise;
   const visit = () => {
@@ -7328,7 +7929,13 @@ function Pillar({ j }) {
   return (
     <Box cls="selectedpillar">
       <div class="pillarart">
-        <Art kind={p.art} />
+        {redesign ? (
+          <Landscape
+            tile={Math.max(0, Object.keys(sceneIcon).indexOf(p.art))}
+          />
+        ) : (
+          <Art kind={p.art} />
+        )}
       </div>
       <div class="inset">
         <div class="kicker">
@@ -7387,9 +7994,9 @@ function Pillar({ j }) {
     </Box>
   );
 }
-function MapYear() {
-  let { s, date, go, open, dark } = use(),
-    [at, J] = useS(0),
+function MapYear({ initial = 0 } = {}) {
+  let { s, date, go, open, dark, redesign } = use(),
+    [at, J] = useS(Math.max(0, initial)),
     count = plan.pillars.length,
     // A pillar removed while it was selected leaves the last one in view.
     j = Math.min(at, count - 1),
@@ -7421,6 +8028,14 @@ function MapYear() {
       </div>
       <div class="cosmos">
         <section class="universe">
+          {redesign && (
+            <Landscape
+              tile={Math.max(
+                0,
+                Object.keys(sceneIcon).indexOf(plan.pillars[j]?.art),
+              )}
+            />
+          )}
           <div class="orbit">
             <svg viewBox="0 0 100 100" aria-hidden="true">
               {Array.from({ length: 165 }, (_, i) => (
@@ -7505,7 +8120,7 @@ function MapYear() {
                   onClick={() => J(i)}
                 >
                   <span>
-                    {dark ? (
+                    {dark && !redesign ? (
                       <PillarOrb kind={plan.pillars[i].art} />
                     ) : (
                       <I size={22} />
@@ -7601,7 +8216,7 @@ function focusPace(s, g, date) {
 // toward the number, named if you like ("which book"). For any other it is
 // an action already done, kept with the goal's next actions.
 function Did({ goal: g, old, back }) {
-  let { s, edit, date } = use(),
+  let { s, edit, date, redesign } = use(),
     count = g.kind === "count",
     [title, T] = useS(old?.title || ""),
     [when, W] = useS(
@@ -7636,13 +8251,19 @@ function Did({ goal: g, old, back }) {
         <Field
           label={
             count
-              ? "What was it? · optional"
+              ? redesign
+                ? /book|novel/i.test(g.unit + " " + g.title)
+                  ? "Book title and author"
+                  : /certif|credential/i.test(g.unit + " " + g.title)
+                    ? "Certificate and issuer"
+                    : "Name or details"
+                : "What was it? · optional"
               : "What did you do toward this goal?"
           }
           v={title}
           set={T}
           maxlength={count ? 80 : 120}
-          required={!count}
+          required={!count || (redesign && !old)}
           placeholder={count ? "A title or a short note" : ""}
           autoFocus
         />
@@ -8277,8 +8898,79 @@ function CountryField({ v, set }) {
     </label>
   );
 }
+function Wishlist({ tid }) {
+  const { s, commit } = use(),
+    trip = s.trips.find((v) => v.id === tid);
+  if (!trip) return null;
+  return (
+    <>
+      <p>
+        Clear visit status and dates for {trip.name}? Expenses, bookings,
+        packing and day plans stay with the trip.
+      </p>
+      <Big
+        onClick={() =>
+          commit((x) => {
+            const t = x.trips.find((v) => v.id === tid);
+            Object.assign(t, {
+              visited: false,
+              window: "Wishlist",
+              start: "",
+              end: "",
+            });
+          }, "Moved to wishlist")
+        }
+      >
+        Move to wishlist
+      </Big>
+    </>
+  );
+}
+function RemoveDestination({ tid }) {
+  const { s, commit } = use(),
+    trip = s.trips.find((v) => v.id === tid);
+  if (!trip) return null;
+  const release = tripRelease(s, trip),
+    spent = trip.purpose ? planned(s, trip.purpose) - release : 0,
+    rows = s.rows.filter((r) => r.trip === tid);
+  return (
+    <>
+      {rows.length > 0 ? (
+        // Its expenses would be left pointing at nothing, so say what to do
+        // before offering a button that would only refuse.
+        <small class="cannot">
+          <Trash2 size={15} />
+          To remove this trip, first undo its {rows.length}{" "}
+          {rows.length === 1 ? "expense" : "expenses"} or change{" "}
+          {rows.length === 1 ? "it" : "them"} to “Everyday” in Money → Activity.
+        </small>
+      ) : (
+        <Sure
+          label="Remove trip"
+          ask={
+            "Remove “" +
+            trip.name +
+            "” from your atlas?" +
+            (release > 0
+              ? " Its unspent budget of " +
+                nt(release) +
+                " goes back into your savings forecast." +
+                (spent > 0 ? " The " + nt(spent) + " already spent stays." : "")
+              : "")
+          }
+          act={() =>
+            commit(
+              (x) => removeTrip(x, tid),
+              release > 0 ? "Trip removed · budget released" : "Trip removed",
+            )
+          }
+        />
+      )}
+    </>
+  );
+}
 function Trip({ tid }) {
-  let { s, open, edit, date, commit } = use(),
+  let { s, open, edit, date, commit, redesign } = use(),
     trip = s.trips.find((t) => t.id === tid),
     [t, T] = useS(
       trip?.purpose ? { ...trip, budget: planned(s, trip.purpose) } : trip,
@@ -8303,6 +8995,13 @@ function Trip({ tid }) {
       : 0;
   return (
     <>
+      {redesign && (
+        <div class="tripCover">
+          <Landscape
+            tile={6 + ((pinOf(s, trip) ?? s.trips.indexOf(trip)) % 3)}
+          />
+        </div>
+      )}
       <p>{trip.detail}</p>
       <small>
         {trip.window} · {trip.start ? "Confirmed" : "Tentative"}
@@ -8407,37 +9106,7 @@ function Trip({ tid }) {
         ))}
         <Field label="Save a place" v={place} set={P} />
       </Form>
-      {rows.length > 0 ? (
-        // Its expenses would be left pointing at nothing, so say what to do
-        // before offering a button that would only refuse.
-        <small class="cannot">
-          <Trash2 size={15} />
-          To remove this trip, first undo its {rows.length}{" "}
-          {rows.length === 1 ? "expense" : "expenses"} or change{" "}
-          {rows.length === 1 ? "it" : "them"} to “Everyday” in Money → Activity.
-        </small>
-      ) : (
-        <Sure
-          label="Remove trip"
-          ask={
-            "Remove “" +
-            trip.name +
-            "” from your atlas?" +
-            (release > 0
-              ? " Its unspent budget of " +
-                nt(release) +
-                " goes back into your savings forecast." +
-                (spent > 0 ? " The " + nt(spent) + " already spent stays." : "")
-              : "")
-          }
-          act={() =>
-            commit(
-              (x) => removeTrip(x, tid),
-              release > 0 ? "Trip removed · budget released" : "Trip removed",
-            )
-          }
-        />
-      )}
+      <RemoveDestination tid={tid} />
     </>
   );
 }
@@ -8964,8 +9633,22 @@ function NewTrip() {
     </Form>
   );
 }
+function Landscape({ tile }) {
+  return (
+    <div
+      class="landscape"
+      key={tile}
+      aria-hidden="true"
+      style={{
+        backgroundPosition:
+          1 + (tile % 3) * 49 + "% " + (1 + Math.floor(tile / 3) * 49) + "%",
+      }}
+    />
+  );
+}
 function Atlas() {
-  let { s, open, dark } = use();
+  let { s, open, dark, redesign } = use();
+
   return (
     <>
       <Box cls="world">
@@ -8989,78 +9672,20 @@ function Atlas() {
               </p>
             );
           })()}
-        <svg viewBox="0 0 360 145" class="globe">
-          <path fill="var(--land)" d={land} />
-          {s.trips.map((trip) => {
-            // The original trips sit on the map's four fixed places.
-            const i = pinOf(s, trip);
-            if (i == null) return null;
-            const [x, y] = [
-              [189, 36],
-              [219, 76],
-              [81, 46],
-              [301, 60],
-            ][i];
-            const openTrip = () => open(trip.name, Trip, { tid: trip.id }),
-              onKey = (e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  openTrip();
-                }
-              };
-            return (
-              <g key={trip.id}>
-                <path
-                  d={
-                    "M301 60Q" +
-                    (301 + x) / 2 +
-                    " " +
-                    [10, 38, -20, 60][i] +
-                    " " +
-                    x +
-                    " " +
-                    y
-                  }
-                  fill="none"
-                  stroke="var(--sea)"
-                  stroke-dasharray="2 2"
-                  stroke-width=".65"
-                />
-                <circle
-                  class="hit"
-                  role="button"
-                  tabIndex={0}
-                  aria-label={trip.name}
-                  onClick={openTrip}
-                  onKeyDown={onKey}
-                  cx={x}
-                  cy={y}
-                  r="11"
-                  fill="transparent"
-                  stroke="none"
-                >
-                  <title>{trip.name}</title>
-                </circle>
-                <circle
-                  class="pin"
-                  cx={x}
-                  cy={y}
-                  r="3.6"
-                  stroke="#fff"
-                  fill={trip.visited ? "#095a50" : "#b96235"}
-                  pointer-events="none"
-                />
-              </g>
-            );
-          })}
-          {s.trips
-            .filter((trip) => pinOf(s, trip) == null)
-            .map((trip) => {
-              // Trips added later are placed by their country.
-              const at = tripSpot(trip);
-              if (!at) return null;
-              const far = Math.hypot(at.x - 301, at.y - 60),
-                openTrip = () => open(trip.name, Trip, { tid: trip.id }),
+        <>
+          <svg viewBox="0 0 360 145" class="globe">
+            <path fill="var(--land)" d={land} />
+            {s.trips.map((trip) => {
+              // The original trips sit on the map's four fixed places.
+              const i = pinOf(s, trip);
+              if (i == null) return null;
+              const [x, y] = [
+                [189, 36],
+                [219, 76],
+                [81, 46],
+                [301, 60],
+              ][i];
+              const openTrip = () => open(trip.name, Trip, { tid: trip.id }),
                 onKey = (e) => {
                   if (e.key === "Enter" || e.key === " ") {
                     e.preventDefault();
@@ -9069,33 +9694,31 @@ function Atlas() {
                 };
               return (
                 <g key={trip.id}>
-                  {far > 6 && (
-                    <path
-                      d={
-                        "M301 60Q" +
-                        (301 + at.x) / 2 +
-                        " " +
-                        (Math.min(60, at.y) - far * 0.22) +
-                        " " +
-                        at.x +
-                        " " +
-                        at.y
-                      }
-                      fill="none"
-                      stroke="var(--sea)"
-                      stroke-dasharray="2 2"
-                      stroke-width=".65"
-                    />
-                  )}
+                  <path
+                    d={
+                      "M301 60Q" +
+                      (301 + x) / 2 +
+                      " " +
+                      [10, 38, -20, 60][i] +
+                      " " +
+                      x +
+                      " " +
+                      y
+                    }
+                    fill="none"
+                    stroke="var(--sea)"
+                    stroke-dasharray="2 2"
+                    stroke-width=".65"
+                  />
                   <circle
                     class="hit"
                     role="button"
                     tabIndex={0}
-                    aria-label={trip.name + " · " + at.name}
+                    aria-label={trip.name}
                     onClick={openTrip}
                     onKeyDown={onKey}
-                    cx={at.x}
-                    cy={at.y}
+                    cx={x}
+                    cy={y}
                     r="11"
                     fill="transparent"
                     stroke="none"
@@ -9104,8 +9727,8 @@ function Atlas() {
                   </circle>
                   <circle
                     class="pin"
-                    cx={at.x}
-                    cy={at.y}
+                    cx={x}
+                    cy={y}
                     r="3.6"
                     stroke="#fff"
                     fill={trip.visited ? "#095a50" : "#b96235"}
@@ -9114,33 +9737,99 @@ function Atlas() {
                 </g>
               );
             })}
-        </svg>
-        <small class="atlaskey">
-          <i style="background:#095a50" />
-          Visited
-          <i style="background:#b96235" />
-          Planned
-          <span>
-            {(() => {
-              // Measured against the countries goal, where the plan has one.
-              const g = plan.goals.find((v) => v.kind === "countries"),
-                n = visitedCount(s);
-              return g
-                ? Math.min(placesTarget(g), n) +
-                    " of " +
-                    placesTarget(g) +
-                    " countries visited"
-                : n + (n === 1 ? " country" : " countries") + " visited";
-            })()}
-          </span>
-        </small>
+            {s.trips
+              .filter((trip) => pinOf(s, trip) == null)
+              .map((trip) => {
+                // Trips added later are placed by their country.
+                const at = tripSpot(trip);
+                if (!at) return null;
+                const far = Math.hypot(at.x - 301, at.y - 60),
+                  openTrip = () => open(trip.name, Trip, { tid: trip.id }),
+                  onKey = (e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      openTrip();
+                    }
+                  };
+                return (
+                  <g key={trip.id}>
+                    {far > 6 && (
+                      <path
+                        d={
+                          "M301 60Q" +
+                          (301 + at.x) / 2 +
+                          " " +
+                          (Math.min(60, at.y) - far * 0.22) +
+                          " " +
+                          at.x +
+                          " " +
+                          at.y
+                        }
+                        fill="none"
+                        stroke="var(--sea)"
+                        stroke-dasharray="2 2"
+                        stroke-width=".65"
+                      />
+                    )}
+                    <circle
+                      class="hit"
+                      role="button"
+                      tabIndex={0}
+                      aria-label={trip.name + " · " + at.name}
+                      onClick={openTrip}
+                      onKeyDown={onKey}
+                      cx={at.x}
+                      cy={at.y}
+                      r="11"
+                      fill="transparent"
+                      stroke="none"
+                    >
+                      <title>{trip.name}</title>
+                    </circle>
+                    <circle
+                      class="pin"
+                      cx={at.x}
+                      cy={at.y}
+                      r="3.6"
+                      stroke="#fff"
+                      fill={trip.visited ? "#095a50" : "#b96235"}
+                      pointer-events="none"
+                    />
+                  </g>
+                );
+              })}
+          </svg>
+          <small class="atlaskey">
+            <i style="background:#095a50" />
+            Visited
+            <i style="background:#b96235" />
+            Planned
+            <span>
+              {(() => {
+                // Measured against the countries goal, where the plan has one.
+                const g = plan.goals.find((v) => v.kind === "countries"),
+                  n = visitedCount(s);
+                return g
+                  ? Math.min(placesTarget(g), n) +
+                      " of " +
+                      placesTarget(g) +
+                      " countries visited"
+                  : n + (n === 1 ? " country" : " countries") + " visited";
+              })()}
+            </span>
+          </small>
+        </>
       </Box>
       <Heading title="Journeys & plans" />
       <div class="cards">
-        {s.trips.map((t) => (
+        {s.trips.map((t, i) => (
           <Btn cls="story" onClick={() => open(t.name, Trip, { tid: t.id })}>
             <div class="art">
-              <Art kind={t.kind} />
+              {redesign ? (
+                <Landscape tile={6 + ((pinOf(s, t) ?? i) % 3)} />
+              ) : (
+                <Art kind={t.kind} />
+              )}
             </div>
             <div class="legendary">
               <div class="kicker">
@@ -10554,6 +11243,8 @@ function GuideView() {
 }
 function SettingsView() {
   let {
+      redesign,
+      customize,
       s,
       date,
       edit,
@@ -10575,6 +11266,20 @@ function SettingsView() {
     change = (k, v) => edit((x) => (x.prefs[k] = v));
   return (
     <div class="prefs">
+      <h4>Design on this device</h4>
+      <Chips
+        v={redesign}
+        set={(v42) => customize({ v42 })}
+        opts={[
+          [false, "Original"],
+          [true, "V4.2"],
+        ]}
+      />
+      <small>
+        {redesign
+          ? "V4.2 uses a dark glass appearance. Your original theme is saved."
+          : "Your account and records stay the same."}
+      </small>
       <Row
         cls="guiderow"
         icon={BookOpen}
@@ -10617,7 +11322,7 @@ function SettingsView() {
       )}
 
       <h4>Display</h4>
-      <small>Appearance</small>
+      <small>{redesign ? "Original theme" : "Appearance"}</small>
       <Chips
         opts={["Light", "Dark", "Auto"]}
         v={p.theme}
@@ -11057,6 +11762,352 @@ function About() {
           {busy ? "Checking…" : "Check for update"}
         </B>
       )}
+    </>
+  );
+}
+
+function editionViews() {
+  return {
+    TodayTools: Today,
+    MoneyTools: Money,
+    Opening,
+    Wishlist,
+    AccountForm,
+    Accounts,
+    Activity,
+    Atlas,
+    BodyCard,
+    Budget,
+    CategorySettings,
+    ChooseDay,
+    Cycles,
+    Discard,
+    Entry,
+    Exercise,
+    Expense,
+    Focus,
+    Giving,
+    GoalDetail,
+    GoalForm,
+    GoalPick,
+    HabitHistory,
+    HabitList,
+    HabitTrend,
+    Holidays,
+    Hydration,
+    Income,
+    Life,
+    MainLifts,
+    MapYear,
+    Moment,
+    MonthlyPlanner,
+    Move,
+    MuscleMap,
+    NewExercise,
+    NewTrip,
+    PickToday,
+    PillarList,
+    PlanEdit,
+    Projection,
+    Quick,
+    Reconcile,
+    RemoveDestination,
+    Reopen,
+    RhythmList,
+    Rules,
+    SettingsView,
+    Shortcuts,
+    Task,
+    Tasks,
+    TrainTrend,
+    Trip,
+    TripBookings,
+    TripPacking,
+    TripPlan,
+    WeekSettings,
+    StudyDay,
+    Reflection,
+    Highlights,
+    WorkoutDetail,
+    YearCalendar,
+    actions,
+    begin,
+    entryNames,
+    goalOf,
+    goalStatus,
+    historySummary,
+    mins,
+    moveNames,
+    muscleName,
+    perform,
+    pinOf,
+    routine,
+    shortcuts,
+    tripSpot,
+    visitedCount,
+    waterGoal,
+  };
+}
+
+function Discard() {
+  const { commit } = use();
+  return (
+    <Sure
+      label="Discard workout"
+      ask="Delete this unfinished workout and its sets?"
+      yes="Discard"
+      act={() => commit((x) => delete x.active, "Workout discarded")}
+    />
+  );
+}
+function Moment({ entry }) {
+  const { date, commit } = use();
+  const [text, T] = useS(entry?.text || "");
+  return (
+    <>
+      <Form
+        label="Save moment"
+        disabled={!text.trim()}
+        submit={() =>
+          commit((x) => {
+            if (entry)
+              x.notes.find((n) => n.id === entry.id).text = text.trim();
+            else
+              (x.notes ??= []).push({
+                id: id(),
+                date,
+                type: "moment",
+                text: text.trim(),
+              });
+          })
+        }
+      >
+        <Field
+          label={stamp(entry?.date || date)}
+          v={text}
+          set={T}
+          required
+          maxLength={600}
+        />
+      </Form>
+      {entry && (
+        <Sure
+          label="Remove moment"
+          ask="Remove this moment?"
+          act={() =>
+            commit((x) => (x.notes = x.notes.filter((n) => n.id !== entry.id)))
+          }
+        />
+      )}
+    </>
+  );
+}
+function Hydration() {
+  const { s, val, setVal } = use(),
+    v = val("water"),
+    step = s.prefs.step;
+  return (
+    <>
+      <h2>
+        {v} / {waterGoal(s)} ml
+      </h2>
+      <Meter v={v} t={waterGoal(s)} />
+      <div class="pills">
+        <B disabled={!v} onClick={() => setVal("water", v - step)}>
+          − {step} ml
+        </B>
+        <B onClick={() => setVal("water", v + step)}>+ {step} ml</B>
+      </div>
+    </>
+  );
+}
+function WeekSettings({ weekOf }) {
+  const { s, edit, date, open } = use(),
+    busy = s.exceptions[date];
+  const start = monday(weekOf || date);
+  const mode = modeAt(s, start);
+  return (
+    <>
+      <p>
+        {stamp(start)} – {stamp(shift(start, 6))} · Choose a schedule for this
+        week. Your usual routine and logged time stay saved.
+      </p>
+      {["", ...presets].map((name) => {
+        const { time } = weeklyPlan(s, plan, start, name);
+        return (
+          <Row
+            key={name}
+            title={
+              (name || "My routine") +
+              " · " +
+              sum(time, (h) => h.target) +
+              " min"
+            }
+            sub={
+              name
+                ? time
+                    .filter((h) => h.target)
+                    .map((h) => h.title + " " + h.target + "m")
+                    .join(" · ") || "No study blocks"
+                : "Use saved targets and times"
+            }
+            lead={
+              <Glyph
+                name={
+                  name === "Exam"
+                    ? "award"
+                    : name === "Busy"
+                      ? "leaf"
+                      : "calendar"
+                }
+                size={19}
+              />
+            }
+            end={<Mark on={name === mode} />}
+            click={() =>
+              edit((x) => {
+                if (name) (x.prefs.weekPlans ??= {})[start] = name;
+                else if (x.prefs.weekPlans) delete x.prefs.weekPlans[start];
+              })
+            }
+          />
+        );
+      })}
+      <h4>Daily settings</h4>
+      <Row
+        title="Busy day"
+        sub={stamp(date) + " · Show only the essentials"}
+        end={<Mark on={busy} />}
+        click={() => edit((x) => (x.exceptions[date] = !busy))}
+      />
+      <Row
+        title="Daily rhythm"
+        click={() => open("Daily rhythm", RhythmList)}
+      />
+      <Row title="Habits" click={() => open("Habits", HabitList)} />
+    </>
+  );
+}
+function HabitHistory({ h, start }) {
+  const { s, open, toggle } = use();
+  return (
+    <>
+      {Array.from({ length: 28 }, (_, i) => shift(start, 6 - i))
+        .filter((d) => inRange(d) && applies(h, d))
+        .map((d) => (
+          <Row
+            title={stamp(d, longDay)}
+            end={<Mark on={!!value(s, d, h.id)} />}
+            click={() =>
+              minutes(h) ? open("Choose day", ChooseDay) : toggle(h.id, d)
+            }
+          />
+        ))}
+    </>
+  );
+}
+
+// Separate weekly answers from free-form moments while retaining the existing
+// notes collection and the same year, backup and sync lifecycle.
+function Reflection({ start, question, index }) {
+  const { s, commit, date } = use();
+  const matches = (n) =>
+    n?.type === "reflection" && n.week === start && n.prompt === index;
+  const old = s.notes?.find(matches);
+  const [answer, set] = useS(old?.text || "");
+  return (
+    <Form
+      label="Save reflection"
+      disabled={!answer.trim()}
+      submit={() =>
+        commit((x) => {
+          const existing = x.notes?.find(matches);
+          if (existing) existing.text = answer.trim();
+          else
+            (x.notes ??= []).push({
+              id: id(),
+              type: "reflection",
+              week: start,
+              date,
+              prompt: index,
+              text: answer.trim(),
+            });
+        })
+      }
+    >
+      <label>
+        {question}
+        <textarea
+          value={answer}
+          required
+          maxLength={600}
+          onInput={(e) => set(e.target.value)}
+        />
+      </label>
+      {old && (
+        <Sure
+          label="Remove answer"
+          ask="Remove this answer?"
+          act={() =>
+            commit((x) => {
+              x.notes = x.notes.filter((n) => !matches(n));
+            })
+          }
+        />
+      )}
+    </Form>
+  );
+}
+function Highlights() {
+  const { s, edit } = use();
+  const has = (x, k) => x.focus.some((v) => String(v) === String(k));
+  return (
+    <>
+      <p>Choose up to three goals for your current focus.</p>
+      {plan.goals.map((g) => (
+        <Row
+          key={g.key}
+          title={g.title}
+          lead={<GoalEmblem kind={goalIcon(g)} />}
+          end={<Mark on={has(s, g.key)} />}
+          click={() =>
+            edit((x) => {
+              if (has(x, g.key))
+                x.focus = x.focus.filter((k) => String(k) !== String(g.key));
+              else if (x.focus.length < 3) x.focus.push(g.key);
+              else throw Error("Remove one of your three highlights first.");
+            })
+          }
+        />
+      ))}
+    </>
+  );
+}
+
+function StudyDay({ day }) {
+  const { s, jump, go } = use();
+  const { time, rows } = weeklyPlan(s, plan, day);
+  const index = (dayname(day) + 6) % 7;
+  const sessions = rows[index].filter((r) => time.some((h) => h.id === r.k));
+  return (
+    <>
+      {sessions.map((r) => (
+        <Row
+          title={r.title}
+          lead={<Glyph name="clock" size={19} />}
+          sub={r.time}
+          end={r.minutes ? r.minutes + " min" : undefined}
+        />
+      ))}
+      {!sessions.length && <p>No study or project time planned.</p>}
+      <Big
+        onClick={() => {
+          jump(day);
+          go("Today");
+        }}
+      >
+        View day
+      </Big>
     </>
   );
 }
