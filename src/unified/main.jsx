@@ -278,6 +278,7 @@ import "./glass.css";
 import "./instrument.css";
 import "./almanac.css";
 import { usePresentation, useSheetDismiss } from "./presentation.jsx";
+import { weeklyPlan, modeAt, presets } from "./week.js";
 import { Workspace, EditionPage } from "./edition.jsx";
 import { Choice, More, Transaction } from "./Transaction.jsx";
 import { Glyph } from "./Glyph.jsx";
@@ -6872,12 +6873,18 @@ function FocusBar() {
   );
 }
 function Focus({ k }) {
-  let { s, date, commit } = use(),
-    [m, M] = useS(habitOf(k)?.session || 60);
+  let { s, date, commit, redesign } = use();
+  const schedule =
+    redesign && modeAt(s, date) ? weeklyPlan(s, plan, date) : null;
+  const session = schedule?.rows[(dayname(date) + 6) % 7].find(
+    (r) => r.k === k,
+  )?.minutes;
+  const target = schedule?.time.find((h) => h.id === k)?.target ?? mins(k);
+  const [m, M] = useS(session || habitOf(k)?.session || 60);
   return (
     <>
       <p>
-        {weekSum(s, date, k)} / {mins(k)} min this week
+        {weekSum(s, date, k)} / {target} min this week
       </p>
       {!s.timer && (
         <Big
@@ -7415,7 +7422,8 @@ function Today() {
         !minutes(x) &&
         applies(x, date) &&
         !essentialOn(x, date) &&
-        (x.target || !routine(s, date).some((r) => r.k === x.id)),
+        ((!env.redesign && x.target) ||
+          !routine(s, date).some((r) => r.k === x.id)),
     ),
     // Essentials whose time went by unticked stay on show under "Up next".
     missed =
@@ -7442,13 +7450,6 @@ function Today() {
     return (
       <div class="stack">
         <NewYear />
-        {missed.length > 0 && (
-          <div class="pills">
-            {missed.map((k) => (
-              <B onClick={() => perform(env, k)}>{hname(k)}</B>
-            ))}
-          </div>
-        )}
         {date === realday() && <PayDue today />}
         {active && (
           <Box cls="tripnow">
@@ -11824,6 +11825,9 @@ function editionViews() {
     TripPacking,
     TripPlan,
     WeekSettings,
+    StudyDay,
+    Reflection,
+    Highlights,
     WorkoutDetail,
     YearCalendar,
     actions,
@@ -11917,11 +11921,59 @@ function Hydration() {
     </>
   );
 }
-function WeekSettings() {
+function WeekSettings({ weekOf }) {
   const { s, edit, date, open } = use(),
     busy = s.exceptions[date];
+  const start = monday(weekOf || date);
+  const mode = modeAt(s, start);
   return (
     <>
+      <p>
+        {stamp(start)} – {stamp(shift(start, 6))} · Choose a schedule for this
+        week. Your usual routine and logged time stay saved.
+      </p>
+      {["", ...presets].map((name) => {
+        const { time } = weeklyPlan(s, plan, start, name);
+        return (
+          <Row
+            key={name}
+            title={
+              (name || "My routine") +
+              " · " +
+              sum(time, (h) => h.target) +
+              " min"
+            }
+            sub={
+              name
+                ? time
+                    .filter((h) => h.target)
+                    .map((h) => h.title + " " + h.target + "m")
+                    .join(" · ") || "No study blocks"
+                : "Use saved targets and times"
+            }
+            lead={
+              <Glyph
+                name={
+                  name === "Exam"
+                    ? "award"
+                    : name === "Busy"
+                      ? "leaf"
+                      : "calendar"
+                }
+                size={19}
+              />
+            }
+            end={<Mark on={name === mode} />}
+            click={() =>
+              edit((x) => {
+                if (name) (x.prefs.weekPlans ??= {})[start] = name;
+                else if (x.prefs.weekPlans) delete x.prefs.weekPlans[start];
+              })
+            }
+          />
+        );
+      })}
+      <h4>Daily settings</h4>
       <Row
         title="Busy day"
         sub={stamp(date) + " · Show only the essentials"}
@@ -11951,6 +12003,111 @@ function HabitHistory({ h, start }) {
             }
           />
         ))}
+    </>
+  );
+}
+
+// Separate weekly answers from free-form moments while retaining the existing
+// notes collection and the same year, backup and sync lifecycle.
+function Reflection({ start, question, index }) {
+  const { s, commit, date } = use();
+  const matches = (n) =>
+    n?.type === "reflection" && n.week === start && n.prompt === index;
+  const old = s.notes?.find(matches);
+  const [answer, set] = useS(old?.text || "");
+  return (
+    <Form
+      label="Save reflection"
+      disabled={!answer.trim()}
+      submit={() =>
+        commit((x) => {
+          const existing = x.notes?.find(matches);
+          if (existing) existing.text = answer.trim();
+          else
+            (x.notes ??= []).push({
+              id: id(),
+              type: "reflection",
+              week: start,
+              date,
+              prompt: index,
+              text: answer.trim(),
+            });
+        })
+      }
+    >
+      <label>
+        {question}
+        <textarea
+          value={answer}
+          required
+          maxLength={600}
+          onInput={(e) => set(e.target.value)}
+        />
+      </label>
+      {old && (
+        <Sure
+          label="Remove answer"
+          ask="Remove this answer?"
+          act={() =>
+            commit((x) => {
+              x.notes = x.notes.filter((n) => !matches(n));
+            })
+          }
+        />
+      )}
+    </Form>
+  );
+}
+function Highlights() {
+  const { s, edit } = use();
+  const has = (x, k) => x.focus.some((v) => String(v) === String(k));
+  return (
+    <>
+      <p>Choose up to three goals for your current focus.</p>
+      {plan.goals.map((g) => (
+        <Row
+          key={g.key}
+          title={g.title}
+          lead={<GoalEmblem kind={goalIcon(g)} />}
+          end={<Mark on={has(s, g.key)} />}
+          click={() =>
+            edit((x) => {
+              if (has(x, g.key))
+                x.focus = x.focus.filter((k) => String(k) !== String(g.key));
+              else if (x.focus.length < 3) x.focus.push(g.key);
+              else throw Error("Remove one of your three highlights first.");
+            })
+          }
+        />
+      ))}
+    </>
+  );
+}
+
+function StudyDay({ day }) {
+  const { s, jump, go } = use();
+  const { time, rows } = weeklyPlan(s, plan, day);
+  const index = (dayname(day) + 6) % 7;
+  const sessions = rows[index].filter((r) => time.some((h) => h.id === r.k));
+  return (
+    <>
+      {sessions.map((r) => (
+        <Row
+          title={r.title}
+          lead={<Glyph name="clock" size={19} />}
+          sub={r.time}
+          end={r.minutes ? r.minutes + " min" : undefined}
+        />
+      ))}
+      {!sessions.length && <p>No study or project time planned.</p>}
+      <Big
+        onClick={() => {
+          jump(day);
+          go("Today");
+        }}
+      >
+        View day
+      </Big>
     </>
   );
 }

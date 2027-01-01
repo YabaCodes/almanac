@@ -41,6 +41,7 @@ import {
 } from "./plan.js";
 import { groups, groupItems, parent } from "./groups.js";
 import { holiday, holidaysIn } from "./holidays.js";
+import { weeklyPlan, modeAt } from "./week.js";
 import { allocation } from "./planner.js";
 import { QuickButton } from "./presentation.jsx";
 import { Anatomy } from "./Anatomy.jsx";
@@ -372,15 +373,15 @@ export function EditionPage() {
   return <Page />;
 }
 
-function WeekButton() {
+function WeekButton({ weekOf }) {
   const { s, open, date, views } = use();
   return (
     <button
       class="v-chip v-weekBtn"
-      onClick={() => open("Weekly rhythm", views.WeekSettings)}
+      onClick={() => open("Plan your week", views.WeekSettings, { weekOf })}
     >
       <I name="calendar" size={16} />
-      {s.exceptions[date] ? "Busy day" : "Regular week"}
+      {(modeAt(s, weekOf || date) || "Regular") + " week"}
       <I name="down" size={13} />
     </button>
   );
@@ -415,7 +416,9 @@ function Morning() {
     part =
       hour < 4 || hour >= 18 ? "Evening" : hour < 12 ? "Morning" : "Afternoon";
   const ess = essentialsOn(plan, date),
-    rows = views.routine(s, date).filter((r) => !busy || ess.includes(r.k));
+    rows = weeklyPlan(s, plan, date).rows[(weekday + 6) % 7].filter(
+      (r) => !busy || ess.includes(r.k),
+    );
   for (const k of ess)
     if (!rows.some((r) => r.k === k))
       rows.push({ k, title: plan.habits.find((h) => h.id === k)?.title });
@@ -577,7 +580,7 @@ function Morning() {
                 {busy ? "Restore day" : "Busy day"}
               </button>
             </div>
-            {rows.map(({ k, time, title, detail }, i) => {
+            {rows.map(({ k, time, title, detail, minutes: planned }, i) => {
               const on = k && !!value(s, date, k),
                 linked = k === "work" && logged;
               const label = k === "work" && p && !busy ? p.name : title;
@@ -589,7 +592,9 @@ function Morning() {
                       ? "Start workout"
                       : "Active recovery"
                   : views.mins(k)
-                    ? "Log minutes"
+                    ? planned
+                      ? planned + " min"
+                      : "Log minutes"
                     : detail;
               const Tag = k ? "button" : "div";
               return (
@@ -1486,16 +1491,21 @@ function Finance() {
                 </Line>
                 <Row
                   title="Income"
-                  end={cash(
-                    sum(
-                      rows.filter((r) => r.type === "income"),
-                      (r) => r.amount,
-                    ),
-                  )}
+                  end={
+                    <span style={{ color: "var(--mint)" }}>
+                      {showMoney ? "+" : ""}
+                      {cash(
+                        sum(
+                          rows.filter((r) => r.type === "income"),
+                          (r) => r.amount,
+                        ),
+                      )}
+                    </span>
+                  }
                 />
                 <Row
                   title="Expenses"
-                  end={cash(-sum(rows.filter(expBudget), (r) => r.amount))}
+                  end={cash(-sum(rows.filter(expBudget), (r) => r.amount) || 0)}
                 />
                 {modes}
               </Wide>
@@ -1505,7 +1515,7 @@ function Finance() {
           {sub === "Wealth" && (
             <>
               <Wide>
-                <div class="v-label">
+                <div class="v-label" style={{ justifyContent: "flex-end" }}>
                   <I name="Money" size={18} />
                   Total balance
                 </div>
@@ -1534,7 +1544,7 @@ function Finance() {
                 ))}
               </Wide>
               <Wide>
-                <div class="v-label">
+                <div class="v-label" style={{ justifyContent: "flex-end" }}>
                   <I name="Goals" size={18} />
                   {plan.goals.find((g) => g.kind === "money")?.title ||
                     "Savings"}
@@ -1632,21 +1642,9 @@ function SpendChart({ m, limit }) {
 function Goals() {
   const { s, plan, date, views, open, sub, go } = use();
   const focus = s.focus.map(views.goalOf).filter(Boolean);
-  const time = plan.habits.filter((h) => minutes(h) && living(h, date));
-  if (sub === "Habits") return <Habits time={time} />;
+  if (sub === "Habits") return <Habits />;
   const start = monday(date);
-  const blocks = week(date).map((d) => views.routine(s, d));
-  const totals = blocks.map((rows) =>
-    time.map((h) =>
-      rows.some((b) => b.k === h.id)
-        ? h.target /
-          Math.max(
-            1,
-            blocks.filter((day) => day.some((b) => b.k === h.id)).length,
-          )
-        : 0,
-    ),
-  );
+  const { time, totals } = weeklyPlan(s, plan, date);
   const max = Math.max(60, ...totals.map((a) => sum(a)));
   const focusTab = sub === "Focus";
   return (
@@ -1666,7 +1664,12 @@ function Goals() {
               {totals.map((a, j) => (
                 <button
                   class={date === shift(start, j) ? "v-here" : ""}
-                  onClick={() => open("Daily rhythm", views.RhythmList)}
+                  disabled={!inRange(shift(start, j))}
+                  onClick={() =>
+                    open(full(shift(start, j)), views.StudyDay, {
+                      day: shift(start, j),
+                    })
+                  }
                 >
                   <span class="v-stem4">
                     {a.map(
@@ -1700,7 +1703,10 @@ function Goals() {
             <Line>
               <h2>Current focus</h2>
               {focusTab && (
-                <button class="v-text4" onClick={() => go("Goals", "Goals")}>
+                <button
+                  class="v-text4"
+                  onClick={() => open("Current focus", views.Highlights)}
+                >
                   <I name="tune" size={17} /> Edit
                 </button>
               )}
@@ -1730,7 +1736,7 @@ function Goals() {
                   <h2>Planned time</h2>
                   <button
                     class="v-text4"
-                    onClick={() => open("Habits", views.HabitList)}
+                    onClick={() => open("Plan your week", views.WeekSettings)}
                   >
                     <I name="tune" size={16} />
                     Adjust
@@ -1855,11 +1861,12 @@ function Goal({ goal: g }) {
   );
 }
 
-function Habits({ time }) {
+function Habits() {
   const { s, views, open, date, plan, toggle, jump, go } = use();
   const [start, set] = useState(monday(date)),
     [period, choose] = useState("Week");
   const list = week(start);
+  const { time } = weeklyPlan(s, plan, start);
   const busy = (h, d) =>
     s.exceptions[d] && !essentialsOn(plan, d).includes(h.id);
   const scheduled = (h, d) => inRange(d) && applies(h, d) && !busy(h, d);
@@ -1985,7 +1992,7 @@ function Habits({ time }) {
             <Wide>
               <Line>
                 <h2>Weekly time</h2>
-                <WeekButton />
+                <WeekButton weekOf={start} />
               </Line>
               <div class="v-rings">
                 {time.map((h, i) => {
@@ -2018,14 +2025,18 @@ function Habits({ time }) {
                           stroke-width="2.7"
                           stroke-linecap="round"
                           stroke-dasharray={
-                            Math.min(100, (100 * n) / (h.target || 1)) + " 100"
+                            (h.target
+                              ? Math.min(100, (100 * n) / h.target)
+                              : 0) + " 100"
                           }
                           transform="rotate(-90 50 50)"
                         />
                       </svg>
                       <div class="v-center">
                         {n}
-                        <small>/ {h.target} min</small>
+                        <small>
+                          {h.target ? "/ " + h.target + " min" : "Paused"}
+                        </small>
                       </div>
                       <em>{h.title}</em>
                     </button>
@@ -2561,7 +2572,51 @@ function Calendar() {
 function Review() {
   const { s, views, open, date, plan } = use();
   const start = monday(date),
-    inside = (v) => v.date >= start && v.date <= date;
+    end = shift(start, 6),
+    inside = (v) => v.date >= start && v.date <= end;
+  const { time } = weeklyPlan(s, plan, date);
+  const entries = [
+    ...plan.goals.flatMap((g) =>
+      [
+        ...goalLog(s, g)
+          .filter(inside)
+          .map((v) => ({
+            ...v,
+            title: v.title || v.text || v.note || g.title,
+          })),
+        ...s.tasks.filter(
+          (v) => g.id && v.goal === g.id && v.done && inside(v),
+        ),
+      ].map((v) => ({
+        date: v.date,
+        title: v.title,
+        icon: symbol(goalIcon(g)),
+        sub: g.title,
+        click: () => open(g.title, views.GoalDetail, { k: g.key }),
+      })),
+    ),
+    ...s.sessions
+      .filter((v) => inside(v) && v.finished)
+      .map((item) => ({
+        date: item.date,
+        title: item.title,
+        icon: "Train",
+        sub:
+          sum(
+            item.items,
+            (i) => i.logs.filter((l) => l.done && l.kind !== "warmup").length,
+          ) + " sets",
+        click: () => open(item.title, views.WorkoutDetail, { item }),
+      })),
+    ...(s.notes || [])
+      .filter((n) => n?.type === "moment" && inside(n))
+      .map((entry) => ({
+        date: entry.date,
+        title: entry.text,
+        icon: "note",
+        click: () => open("Moment", views.Moment, { entry }),
+      })),
+  ].sort((a, b) => b.date.localeCompare(a.date));
   return (
     <div class="edition">
       <div class="v-recap">
@@ -2579,59 +2634,64 @@ function Review() {
               click={() => open("Goal progress", views.GoalPick)}
             />
           </Line>
-          {plan.goals.map((g) =>
-            goalLog(s, g)
-              .filter(inside)
-              .map((v) => (
-                <Row
-                  icon="Goals"
-                  title={v.title || v.text || v.note || g.title}
-                  sub={full(v.date) + " · " + g.title}
-                  click={() => open(g.title, views.GoalDetail, { k: g.key })}
-                />
-              )),
+          {entries.length === 0 && (
+            <p class="v-description">
+              Add something you learned, tried or finished.
+            </p>
           )}
-          {s.sessions.filter(inside).map((item) => (
+          {entries.map(({ date: d, title, sub, icon, click }) => (
             <Row
-              icon="Train"
-              title={item.title}
-              sub={full(item.date)}
-              click={() => open(item.title, views.WorkoutDetail, { item })}
+              title={title}
+              icon={icon}
+              sub={[full(d), sub].filter(Boolean).join(" · ")}
+              click={click}
             />
           ))}
-          {(s.notes || [])
-            .filter((n) => n?.type === "moment" && inside(n))
-            .map((entry) => (
+        </Wide>
+        <Wide>
+          <h2>Sunday reflection</h2>
+          {[
+            "What can I do now?",
+            "What took too much time?",
+            "What will I swap next week?",
+          ].map((question, index) => {
+            const entry = s.notes?.find(
+              (n) =>
+                n?.type === "reflection" &&
+                n.week === start &&
+                n.prompt === index,
+            );
+            return (
               <Row
-                icon="note"
-                title={entry.text}
-                sub={full(entry.date)}
-                click={() => open("Moment", views.Moment, { entry })}
+                title={question}
+                sub={entry?.text}
+                icon={["bulb", "clock", "flip"][index]}
+                end={<I name="note" size={17} />}
+                click={() =>
+                  open("Sunday reflection", views.Reflection, {
+                    start,
+                    question,
+                    index,
+                  })
+                }
               />
-            ))}
-          <Row
-            title="Weekly reflection"
-            sub="Add a moment"
-            icon="journal"
-            click={() => open("Moment", views.Moment)}
-          />
+            );
+          })}
         </Wide>
         <Wide>
           <Line>
             <h2>Time logged</h2>
             <WeekButton />
           </Line>
-          {plan.habits
-            .filter((h) => minutes(h) && living(h, date))
-            .map((h) => (
-              <Row
-                icon="clock"
-                title={h.title}
-                sub={duration(h.target) + " planned"}
-                end={duration(weekSum(s, date, h.id))}
-                click={() => open(h.title, views.Focus, { k: h.id })}
-              />
-            ))}
+          {time.map((h) => (
+            <Row
+              icon="clock"
+              title={h.title}
+              sub={duration(h.target) + " planned"}
+              end={duration(weekSum(s, date, h.id))}
+              click={() => open(h.title, views.Focus, { k: h.id })}
+            />
+          ))}
         </Wide>
         <Wide>
           <Row

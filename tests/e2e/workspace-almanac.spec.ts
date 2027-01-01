@@ -253,3 +253,38 @@ test("V4.2 counts a named book and reflects a daily check in the week", async ({
   );
   expect(ws.errors).toEqual([]);
 });
+
+test("week presets keep saved targets, daily exceptions and Sunday answers independent", async ({
+  page,
+  context,
+}) => {
+  await enable(page);
+  const state = makeState();
+  const ws = await openWorkspace(page, context, { state });
+  const d = sheet(page);
+  const close = () =>
+    d.getByRole("button", { name: "Close", exact: true }).click();
+  await go(page, "Goals", "Focus");
+  await page.getByText("Regular week", { exact: true }).first().click();
+  await d.getByText(/^Busy · 75 min/).click();
+  await expect
+    .poll(() => ws.server.row.payload.prefs.weekPlans)
+    .toEqual({ "2027-03-15": "Busy" });
+  await close();
+  await expect(page.locator(".v-weekHero")).toContainText("1h 15m");
+  await go(page, "Life", "Reviews");
+  await page.getByText("What can I do now?", { exact: true }).click();
+  await d.getByRole("textbox").fill("Describe the new workflow.");
+  await d.getByText("Save reflection", { exact: true }).click();
+  await expect(d).toHaveCount(0);
+  await page.reload();
+  await go(page, "Life", "Reviews");
+  await expect(page.getByText("Describe the new workflow.")).toBeVisible();
+  await page.getByText("Busy week", { exact: true }).first().click();
+  await d.getByText(/^My routine ·/).click();
+  await expect.poll(() => ws.server.row.payload.prefs.weekPlans).toEqual({});
+  expect(ws.server.row.payload.checks).toEqual(state.checks);
+  expect(ws.server.row.payload.exceptions).toEqual(state.exceptions);
+  expect(ws.server.row.payload.plan).toEqual(state.plan);
+  expect(ws.errors).toEqual([]);
+});
