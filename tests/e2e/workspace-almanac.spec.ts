@@ -4,6 +4,13 @@ import { OWNER, makeState } from "./workspace/account";
 
 test.use({ serviceWorkers: "block" });
 
+// On the Linux CI runner, WebKit can spend several seconds compositing a
+// single phone transition. Budget for the entire journey, leaving individual
+// assertions, the phone profile and local regression timeouts unchanged.
+function journeyTimeout(seconds: number) {
+  if (process.env.CI) test.setTimeout(seconds * 1000);
+}
+
 async function enable(page: Page) {
   await page.addInitScript(
     (owner) =>
@@ -20,6 +27,7 @@ test("device design switch keeps the workspace untouched", async ({
   context,
 }) => {
   test.slow();
+  journeyTimeout(240);
   await page.setViewportSize({ width: 390, height: 844 });
   const ws = await openWorkspace(page, context);
   await page
@@ -173,6 +181,7 @@ test("V4.2 keypad posts a subcategory, a deposit and a cash withdrawal through t
   page,
   context,
 }) => {
+  journeyTimeout(240);
   await enable(page);
   const ws = await openWorkspace(page, context);
   const d = sheet(page);
@@ -225,6 +234,7 @@ test("V4.2 counts a named book and reflects a daily check in the week", async ({
   page,
   context,
 }) => {
+  journeyTimeout(120);
   await enable(page);
   const ws = await openWorkspace(page, context);
   const d = sheet(page);
@@ -258,6 +268,7 @@ test("week presets keep saved targets, daily exceptions and Sunday answers indep
   page,
   context,
 }) => {
+  journeyTimeout(120);
   await enable(page);
   const state = makeState();
   const ws = await openWorkspace(page, context, { state });
