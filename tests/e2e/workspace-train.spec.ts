@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { makeState, TODAY } from './workspace/account';
+import { makeState, OWNER, TODAY } from './workspace/account';
 import { APP, go, openWorkspace, sheet, type Workspace } from './workspace/open';
 import { wholeAccount } from './workspace/server';
 
@@ -158,7 +158,9 @@ test('a training day cannot be saved with no exercises', async ({ page, context 
   const ws = await openWorkspace(page, context, { state });
   await go(page, 'Train', 'Workout');
   await page.locator(`${APP} main`).getByRole('button', { name: 'Edit program' }).click();
-  await dayB(page).getByRole('button', { name: /^Remove Trap-Bar Deadlift/ }).click();
+  await dayB(page)
+    .getByRole('button', { name: /^Remove Trap-Bar Deadlift/ })
+    .click();
   await expect(dayB(page)).toContainText('No exercises in this day.');
   await sheet(page).getByRole('button', { name: 'Save program' }).click();
   await expect(sheet(page).getByRole('alert')).toContainText('Wed has no exercises');
@@ -167,5 +169,35 @@ test('a training day cannot be saved with no exercises', async ({ page, context 
   await dayB(page).getByRole('button', { name: 'Exercise', exact: true }).click();
   await sheet(page).getByRole('button', { name: 'Back to program' }).click();
   await expect(dayB(page)).toContainText('No exercises in this day.');
+  expect(ws.errors).toEqual([]);
+});
+
+test('V4.2 linked checks open the saved session until it is deleted', async ({ page, context }) => {
+  test.slow();
+  await page.addInitScript(
+    (owner) => localStorage.setItem('almanac:appearance:' + owner, JSON.stringify({ v42: true })),
+    OWNER,
+  );
+  const ws = await openWorkspace(page, context);
+  await trainToday(page);
+  await settled(ws).toBe(1);
+  await go(page, 'Today');
+  const logged = page.getByRole('button', { name: 'View logged workout' });
+  await expect(logged).toHaveAttribute('aria-pressed', 'true');
+  await logged.click();
+  await expect(sheet(page).getByText('Delete session')).toBeVisible();
+  await page.mouse.click(5, 5);
+  await expect(sheet(page)).toHaveCount(0);
+  await go(page, 'Goals', 'Habits');
+  const habit = page.getByRole('button', { name: 'Workout ' + TODAY, exact: true });
+  await expect(habit).toHaveAttribute('aria-pressed', 'true');
+  await habit.click();
+  await sheet(page).getByText('Delete session').click();
+  await sheet(page).getByRole('button', { name: 'Keep', exact: true }).click();
+  await settled(ws).toBe(1);
+  await sheet(page).getByText('Delete session').click();
+  await sheet(page).getByRole('button', { name: 'Delete', exact: true }).click();
+  await settled(ws).toBe(0);
+  await expect(habit).toHaveAttribute('aria-pressed', 'false');
   expect(ws.errors).toEqual([]);
 });

@@ -1,3 +1,4 @@
+import { Glyph, symbol } from "./Glyph.jsx";
 import { createContext } from "preact";
 import { useContext, useRef } from "preact/hooks";
 
@@ -5,6 +6,13 @@ import { useContext, useRef } from "preact/hooks";
 // warm enamel medallions untouched.
 export const EmblemTheme = createContext(false);
 
+function GlassGlyph({ kind }) {
+  return (
+    <span class="glassGlyph" aria-hidden="true">
+      <Glyph name={symbol(kind)} size={19} />
+    </span>
+  );
+}
 let orbSeq = 0;
 
 // Enamel illustrations (Light theme): the nine sections of the spending ledger,
@@ -958,6 +966,7 @@ export function NavGlyph({ name }) {
 
 export function Emblem({ kind, dark }) {
   const ctxDark = useContext(EmblemTheme);
+  if (ctxDark === "glass") return <GlassGlyph kind={kind} />;
   if (dark ?? ctxDark) {
     return (
       <OrbMedal accent={budgetOrbAccent[kind] || orbAccents.silver}>
@@ -1125,6 +1134,7 @@ const goalPalette = {
 
 export function GoalEmblem({ kind, dark }) {
   const ctxDark = useContext(EmblemTheme);
+  if (ctxDark === "glass") return <GlassGlyph kind={kind} />;
   if (dark ?? ctxDark) {
     return (
       <OrbMedal accent={goalOrbAccent[kind] || orbAccents.cyan}>

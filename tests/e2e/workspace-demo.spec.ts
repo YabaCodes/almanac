@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { OWNER } from './workspace/account';
 import { APP, go, openWorkspace, sheet } from './workspace/open';
 
 // The app's offline worker would carry the page's requests past the test's
@@ -10,7 +11,7 @@ test.use({ serviceWorkers: 'block' });
 
 // A test machine draws the 3D scene without a graphics chip, which keeps the
 // page busy: every step takes several times longer than on a phone, and
-// longer again on the machine that runs the check, where these four tests
+// longer again on the machine that runs the check, where these tests
 // take over five minutes together.
 const LONG = 360_000;
 
@@ -29,11 +30,12 @@ function watch(page: Page) {
   });
   return asked;
 }
-const exercise = (page: Page, name: string) => page.locator(`${APP} main button.item`).filter({ hasText: name }).first();
+const exercise = (page: Page, name: string) => page.locator(`${APP} main button:is(.item,.v-row)`).filter({ hasText: name }).first();
 const row = (page: Page, text: string) => sheet(page).locator('button.item').filter({ hasText: text }).first();
 
-test('an exercise in the Library plays its demo, with its mistakes, and the body can be changed', async ({ page, context }) => {
+for (const v42 of [false, true]) test((v42 ? 'V4.2 ' : '') + 'an exercise in the Library plays its demo, with its mistakes, and the body can be changed', async ({ page, context }) => {
   test.setTimeout(LONG);
+  if (v42) await page.addInitScript(owner => localStorage.setItem('almanac:appearance:' + owner, JSON.stringify({ v42: true })), OWNER);
   const ws = await openWorkspace(page, context);
   const asked = watch(page);
   await go(page, 'Train', 'Library');
@@ -91,8 +93,9 @@ test('a demo can be switched off, and an exercise without one can be given one',
   expect(ws.errors).toEqual([]);
 });
 
-test('a workout offers the demo of the exercise in hand, and returns to the sets', async ({ page, context }) => {
+for (const v42 of [false, true]) test((v42 ? 'V4.2 ' : '') + 'a workout offers the demo of the exercise in hand, and returns to the sets', async ({ page, context }) => {
   test.setTimeout(LONG);
+  if (v42) await page.addInitScript(owner => localStorage.setItem('almanac:appearance:' + owner, JSON.stringify({ v42: true })), OWNER);
   const ws = await openWorkspace(page, context);
   await go(page, 'Train', 'Workout');
   await page.locator(`${APP} main button`).filter({ hasText: 'Start workout' }).first().click();

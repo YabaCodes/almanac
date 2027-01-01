@@ -796,13 +796,15 @@ export function definitions(payload, cats) {
   }
   return out;
 }
-export function trained(s, d) {
-  return s.sessions.some(
-    (x) =>
-      x.date === d &&
-      x.finished &&
-      x.items.some((i) => i.logs.some((l) => l.done && l.kind !== "warmup")),
+export function trainingSession(x, d) {
+  return (
+    x.date === d &&
+    !!x.finished &&
+    x.items.some((i) => i.logs.some((l) => l.done && l.kind !== "warmup"))
   );
+}
+export function trained(s, d) {
+  return s.sessions.some((x) => trainingSession(x, d));
 }
 export function value(s, d, k) {
   let v = s.checks[d]?.[k] || 0;
