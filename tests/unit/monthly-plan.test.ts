@@ -183,3 +183,18 @@ test("reducing just the savings floor posts nothing and locked months stay locke
   expect(() => savePlan(s, TODAY, {}, 100, false, 0)).toThrow(/Reopen/);
   expect(s.prefs.savingsFloor["2027-03"]).toBe(5000);
 });
+
+test("whole-dollar allocations stay balanced around a fractional tithe", () => {
+  const s = makeState();
+  s.prefs.salary = 45003;
+  const room = 45003 - 4500 - 33610;
+  expect(allocation(s, TODAY).left).toBe(room);
+  for (const delta of [-1, 0, 1]) {
+    const p = planDraft(s, TODAY, {}, room - delta, false, true);
+    expect(p.left).toBe(delta);
+    expect(!!p.error).toBe(delta < 0);
+  }
+  savePlan(s, TODAY, {}, room, false, 0);
+  expect(allocation(s, TODAY).left).toBe(0);
+  expect(s.rows).toHaveLength(0);
+});

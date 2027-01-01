@@ -1,4 +1,4 @@
-# Almanac — v1.0.0
+# ELIO — v1.0.0
 
 A personal offline-first iPhone PWA for habits, days and moments.
 

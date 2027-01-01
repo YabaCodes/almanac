@@ -337,8 +337,12 @@ export function calc(s, d) {
   const rounding = Math.round(plan.tithe) - plan.tithe;
   if (rounding) {
     plan.tithe += rounding;
-    plan.immediateWealth -= rounding;
-    plan.assignedBeforeWealth += rounding;
+    // Keep both totals in whole NT$. Subtracting the fractional adjustment
+    // from an already-subtracted salary can leave a tiny negative balance.
+    plan.assignedBeforeWealth = Math.round(
+      plan.assignedBeforeWealth + rounding,
+    );
+    plan.immediateWealth = plan.salary - plan.assignedBeforeWealth;
   }
   let pace = flexPace({ id: p }, plan, totals, d);
   // For drawing only: the month's flexible spending by day, from the same
@@ -806,6 +810,45 @@ export function trainingSession(x, d) {
 export function trained(s, d) {
   return s.sessions.some((x) => trainingSession(x, d));
 }
+// A workout fulfils its original program slot, but all activity, sets and
+// volume belong to the actual date. Sessions saved before ELIO only have date.
+export function sessionForPlan(s, d) {
+  return s.sessions.find(
+    (w) => (w.plannedDate ?? w.date) === d && trainingSession(w, w.date),
+  );
+}
+
+export function missedWorkouts(s, today) {
+  // Look through the previous seven days, including the previous week.
+  // Older dates are still available through the date picker.
+  const missed = [];
+  for (let i = 1; i <= 7; i++) {
+    const date = shift(today, -i);
+    if (
+      !inRange(date) ||
+      (s.active && (s.active.plannedDate ?? s.active.date) === date)
+    )
+      continue;
+    const day = openDay(s, date);
+    if (day && !sessionForPlan(s, date)) missed.push({ date, day });
+  }
+  return missed;
+}
+
+export function trainingWeek(s, date, target) {
+  const first = monday(date);
+  const days = Array.from({ length: 7 }, (_, i) => shift(first, i));
+  const sessions = s.sessions.filter(
+    (w) => days.includes(w.date) && trainingSession(w, w.date),
+  );
+  return {
+    sessions,
+    strengthDays: new Set(sessions.map((w) => w.date)).size,
+    activeDays: days.filter((d) => value(s, d, "work")).length,
+    target: target || days.filter((d) => openDay(s, d)).length || 5,
+  };
+}
+
 export function value(s, d, k) {
   let v = s.checks[d]?.[k] || 0;
   return k === "work" && trained(s, d) ? 1 : v;

@@ -35,6 +35,16 @@ test("device design switch keeps the workspace untouched", async ({
     .last()
     .click();
   await sheet(page).getByText("V4.2", { exact: true }).click();
+  await expect(page).toHaveTitle("ELIO");
+  await expect(page.locator(".v-glyph")).toHaveCSS("background-image", "none");
+  await expect(page.locator(".v-glyph .elio-dawn")).not.toHaveCSS(
+    "mask-image",
+    "none",
+  );
+  await expect(page.locator(".v-glyph img")).toHaveAttribute(
+    "src",
+    "/almanac/icons/elio-180.png",
+  );
   await sheet(page).getByRole("button", { name: "Close", exact: true }).click();
   await expect(page.locator(".v-intention")).toBeVisible();
   await page.reload();
@@ -154,6 +164,8 @@ test("direct entry, swipe, backdrop and form protection", async ({
       .getByText(button, { exact: true })
       .click();
     await expect(d).toHaveAccessibleName(title);
+    // The legacy keyframes used to run on top of the V4.2 entrance transition.
+    await expect(d).toHaveCSS("animation-name", "none");
     if (button === "Income") {
       await d.evaluate((el) =>
         Promise.all(el.getAnimations().map((a) => a.finished)).then(() => true),
@@ -405,13 +417,20 @@ test("reducing protected savings only posts on explicit save", async ({
   await d.getByText("Show plan amounts").click();
   await d.getByText("Adjust protected savings").click();
   await expect(d.getByLabel("Savings minimum")).toHaveValue("11390");
-  await d.getByText(/Reduce by .*3,990/).click();
+  await d.getByText(/Balance · .*3,990/).click();
   await expect(d.getByLabel("Savings minimum")).toHaveValue("7400");
+  await expect(d.getByLabel("Protected savings target")).toHaveValue("7400");
+  await expect(d.locator(".room")).toContainText("Balanced");
+  await expect(d.locator(".room")).toHaveAttribute("data-over", "false");
   expect(ws.server.saves).toBe(0);
   await d
     .getByRole("button", { name: /Release .*3,990 and save plan/i })
     .click();
   await expect(d).toHaveCount(0);
+  await expect(page.locator(".v-hero42")).toContainText("Balanced");
+  await page.getByText("Edit monthly plan", { exact: true }).click();
+  await expect(d.locator(".room")).toContainText("Balanced");
+  await expect(d.getByRole("button", { name: "Save plan" })).toBeDisabled();
   expect(ws.server.row.payload.rows.slice(0, 2)).toEqual(state.rows);
   expect(ws.server.row.payload.rows.at(-1)).toMatchObject({
     type: "allocate",

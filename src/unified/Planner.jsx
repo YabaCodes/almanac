@@ -1,5 +1,11 @@
 import { useState } from "preact/hooks";
-import { adjustable, allocation, planDraft, savePlan } from "./planner.js";
+import {
+  adjustable,
+  allocation,
+  budgetStatus,
+  planDraft,
+  savePlan,
+} from "./planner.js";
 import { Glyph, symbol } from "./Glyph.jsx";
 import { annual, utility, parent } from "./groups.js";
 import { Eye } from "lucide-preact";
@@ -14,6 +20,7 @@ export function Planner({ env, Form, nt, itemTitle }) {
   const preview = planDraft(s, date, changes, minimum, forward, true);
   const { m, protectedAmount, left, error, excess, release } = preview;
   const a = m.plan;
+  const reduction = Math.min(protectedAmount, Math.max(0, -left));
   const sliderMax = Math.max(
     1,
     base.protectedAmount,
@@ -75,9 +82,14 @@ export function Planner({ env, Form, nt, itemTitle }) {
       }
       disabled={!changed || !!error}
     >
-      <div class="room" aria-live="polite" data-over={!!error}>
+      <div
+        class="room"
+        aria-live="polite"
+        data-over={left < 0}
+        data-balanced={left === 0}
+      >
         <div class="spread">
-          <span>{left < 0 ? "Over budget" : "Available to assign"}</span>
+          <span>{budgetStatus(left)}</span>
           <small>
             {m.salary ? "Income" : "Forecast"} {nt(a.salary)}
           </small>
@@ -108,7 +120,11 @@ export function Planner({ env, Form, nt, itemTitle }) {
             />
           ))}
         </div>
-        {error && <small role="alert">{error}</small>}
+        {error && (
+          <small role="alert" class="planIssue">
+            {error}
+          </small>
+        )}
         {left < 0 && protectedAmount > 0 && section !== "Reserves" && (
           <button type="button" class="pill" onClick={() => pick("Reserves")}>
             Adjust protected savings
@@ -164,6 +180,22 @@ export function Planner({ env, Form, nt, itemTitle }) {
                   "--fill": (100 * protectedAmount) / sliderMax + "%",
                 }}
               />
+              {reduction > 0 && (
+                <button
+                  type="button"
+                  class="pill balancePlan"
+                  onClick={() => protect(protectedAmount - reduction)}
+                >
+                  <Glyph name="tune" size={17} />
+                  {reduction < -left ? "Use available savings" : "Balance"} · −
+                  {nt(reduction)}
+                </button>
+              )}
+              {left < 0 && reduction < -left && (
+                <small>
+                  Adjust limits to cover the remaining {nt(-left - reduction)}.
+                </small>
+              )}
               <small>
                 {release
                   ? "Saving will record a release of " +
@@ -172,15 +204,7 @@ export function Planner({ env, Form, nt, itemTitle }) {
                   : nt(base.m.actualSaved) +
                     " already reserved. Raising the minimum does not move money."}
               </small>
-              {left < 0 && protectedAmount > 0 && (
-                <button
-                  type="button"
-                  class="pill"
-                  onClick={() => protect(Math.max(0, protectedAmount + left))}
-                >
-                  Reduce by {nt(Math.min(-left, protectedAmount))}
-                </button>
-              )}
+
               {left > 0 && (
                 <button
                   type="button"

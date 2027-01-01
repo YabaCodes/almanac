@@ -17,6 +17,17 @@ body {
 }
 
 #app { min-height: 100%; }
+
+/* Keep the install icon intact. Inside the app show just the three glass
+   shapes, at 80% of the tap target, with the page visible between them. */
+.elio-dawn {
+  display: block;
+  flex: none;
+  pointer-events: none;
+  transform: scale(1.25);
+  -webkit-mask: url('./dawn-mask.svg') center / contain no-repeat;
+  mask: url('./dawn-mask.svg') center / contain no-repeat;
+}
 button, input, select, textarea { color: inherit; }
 
 .screen {
@@ -118,7 +129,7 @@ button, input, select, textarea { color: inherit; }
   .rail-brand {
     width: 44px; height: 44px; border-radius: 22px; margin-bottom: 4px;
     display: flex; align-items: center; justify-content: center;
-    background: var(--plum-bg); color: var(--lime); text-decoration: none;
+    text-decoration: none;
   }
   .rail-btn {
     appearance: none; border: 0; background: none; cursor: pointer; text-decoration: none;

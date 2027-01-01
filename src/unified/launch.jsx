@@ -26,11 +26,20 @@ function Login({ client, problem, authenticated }) {
   }
   return (
     <main style="max-width:420px;margin:12vh auto;padding:32px">
-      <h1 style="font:42px Georgia">Tessera</h1>
+      <h1 style="display:flex;align-items:center;gap:14px;font:400 40px system-ui;letter-spacing:0.06em">
+        <img
+          class="elio-dawn"
+          src="/almanac/icons/elio-180.png"
+          alt=""
+          width="60"
+          height="60"
+        />
+        ELIO
+      </h1>
       <p>
         {authenticated
           ? "Your workspace"
-          : "Sign in with your Tessera account to open your plan."}
+          : "Sign in with your ELIO account to open your plan."}
       </p>
       {message && <p role="alert">{message}</p>}
       {authenticated ? (
@@ -79,7 +88,7 @@ function Login({ client, problem, authenticated }) {
         </form>
       )}
       <a style="display:block;color:inherit;margin-top:24px" href="?original=1">
-        Open original Tessera
+        Open original ELIO
       </a>
       <UpdateToast />
     </main>
@@ -90,7 +99,7 @@ const field =
 export async function launch(root, explicit) {
   const client = getClient();
   if (!client) return false;
-  root.textContent = "Opening Tessera…";
+  root.textContent = "Opening ELIO…";
   const session = (await client.auth.getSession()).data.session;
   if (!session) {
     if (!explicit) return false;

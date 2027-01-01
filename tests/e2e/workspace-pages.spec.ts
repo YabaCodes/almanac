@@ -6,7 +6,7 @@ import { APP, go, openWorkspace } from './workspace/open';
 // by a test. With it off, every request is answered here or refused.
 test.use({ serviceWorkers: 'block' });
 
-// The Tessera workspace, opened as an invented account against a server that
+// The ELIO workspace, opened as an invented account against a server that
 // lives in the test. These run on the phone profile; nothing here reaches a
 // real account.
 

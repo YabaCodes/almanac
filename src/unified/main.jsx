@@ -86,15 +86,7 @@ import {
   Ticket,
   Luggage,
 } from "lucide-preact";
-import {
-  scenery,
-  anatomy,
-  heat,
-  emblem,
-  glass,
-  figure,
-  anchors,
-} from "./art.js";
+import { scenery, anatomy, heat, glass, figure, anchors } from "./art.js";
 import { UpdateToast, useUpdate } from "../ui/common/UpdateToast";
 import { checkForUpdate } from "../pwa/register";
 import { APP_VERSION, BUILD } from "../version";
@@ -160,6 +152,8 @@ import {
   definitions,
   trained,
   trainingSession,
+  sessionForPlan,
+  trainingWeek,
   value,
   weekSum,
   currentBlock,
@@ -202,6 +196,7 @@ import {
 import { stored, awaited, READ_ONLY } from "./archive.js";
 import {
   habitSeries,
+  strengthSeries,
   essentialSeries,
   bodySeries,
   trendScale,
@@ -819,7 +814,7 @@ function Dialog({ dialog, msg, closing, onClosed }) {
     e?.preventDefault?.();
     dismiss(e);
   };
-  useEffect(() => {
+  useLayoutEffect(() => {
     let r = ref.current;
     if (!r) return;
     if (!r.open) r.showModal();
@@ -1237,10 +1232,14 @@ function App({ first }) {
       (x.checks[d] ??= {})[k] = Math.max(0, v);
     }, "");
   const toggle = (k, d = date) => {
-    if (k === "work" && trained(s, d)) {
-      const item = s.sessions.find((t) => trainingSession(t, d));
-      if (redesign) open(item.title, WorkoutDetail, { item });
-      return;
+    if (k === "work") {
+      const item =
+        s.sessions.find((t) => trainingSession(t, d)) ||
+        (redesign && sessionForPlan(s, d));
+      if (item) {
+        if (redesign) open(item.title, WorkoutDetail, { item });
+        return;
+      }
     }
     return edit((x) => {
       if (k === "work" && trained(x, d)) return;
@@ -1334,8 +1333,14 @@ function App({ first }) {
   };
   const brand = (
       <div class="word">
-        <span dangerouslySetInnerHTML={{ __html: emblem }} />
-        Tessera
+        <img
+          class="elio-dawn"
+          src="/almanac/icons/elio-180.png"
+          alt=""
+          width="34"
+          height="34"
+        />
+        ELIO
       </div>
     ),
     Page = redesign ? EditionPage : { Today, Train, Money, Goals, Life }[tab],
@@ -1353,7 +1358,7 @@ function App({ first }) {
         >
           <div class="controlbar">
             <div class="demo">
-              <b>Tessera</b>
+              <b>ELIO</b>
               <Btn title="Sync status" onClick={settings}>
                 {status}
               </Btn>
@@ -1389,7 +1394,7 @@ function App({ first }) {
                       <span>{bundle.initials}</span>
                       <div>
                         {bundle.name}
-                        <small>Tessera {YEAR}</small>
+                        <small>ELIO {YEAR}</small>
                         {workspace.account && (
                           <small class="account" title={workspace.account}>
                             {workspace.account}
@@ -4304,26 +4309,54 @@ function buildItem(s, item) {
     }),
   };
 }
-function begin(env, day, date) {
+function MissedWorkout({ day, plannedDate }) {
+  const env = use();
+  return (
+    <>
+      <p>
+        {day.name} · Planned for {stamp(plannedDate, longDay)}
+      </p>
+      <Big onClick={() => begin(env, day, realday(), plannedDate)}>
+        Start today
+      </Big>
+      <B cls="wide" onClick={() => begin(env, day, plannedDate, plannedDate)}>
+        Log for {stamp(plannedDate)}
+      </B>
+    </>
+  );
+}
+function begin(env, day, date, plannedDate) {
   let { s, edit, open } = env;
   if (!inRange(date)) return env.tell("Select a day in the plan.");
   if (s.active) return open("Workout", Session);
+  const slot = plannedDate ?? date;
+  const saved = sessionForPlan(s, slot);
+  if (saved) return open(saved.title, WorkoutDetail, { item: saved });
+  if (env.redesign && !plannedDate && date < realday() && inRange(realday()))
+    return open("Missed workout", MissedWorkout, { day, plannedDate: date });
   return edit((x) => {
+    if (x.active || sessionForPlan(x, slot))
+      throw Error("This workout has already started.");
     x.active = {
       date,
+      ...(slot !== date ? { plannedDate: slot } : {}),
       title: day.name,
       id: id(),
       at: Date.now(),
       items: day.items.map((it) => buildItem(x, it)),
       index: 0,
     };
-  }).then((ok) => ok && open("Workout", Session));
+  }).then((ok) => {
+    if (!ok) return;
+    if (slot !== date && env.date !== date) env.jump(date);
+    open("Workout", Session);
+  });
 }
 function historySummary(a) {
   let sets = setsOf(a);
   return (
     sets.length +
-    " sets · " +
+    (sets.length === 1 ? " set · " : " sets · ") +
     N(liftedKg(sets)) +
     " kg · " +
     Math.ceil((a.finished - a.at) / 60000) +
@@ -4341,6 +4374,11 @@ function WorkoutDetail({ item }) {
       ))}
       <p>
         {item.date} · {item.status} · {historySummary(item)}
+        {item.plannedDate && (
+          <small class="hint">
+            Rescheduled from {stamp(item.plannedDate, longDay)}
+          </small>
+        )}
       </p>
       {item.items.map((i) => (
         <Row
@@ -6318,9 +6356,13 @@ function RateTrend({ series, unit, label }) {
 // Training week by week: sessions done out of the training days the plan
 // set. A new account has one point, and the line starts in its second week.
 function TrainTrend() {
-  const { s, date } = use(),
+  const { s, date, redesign } = use(),
     h = plan.habits.find((x) => x.id === "work"),
-    series = h ? since(habitSeries(s, h, date, 12), firstEntry(s)) : [],
+    series = redesign
+      ? since(strengthSeries(s, h?.target, date), firstEntry(s))
+      : h
+        ? since(habitSeries(s, h, date, 12), firstEntry(s))
+        : [],
     done = sum(series, (w) => w.n);
   return (
     <Box cls="trendbox">
@@ -8277,14 +8319,11 @@ function focusPace(s, g, date) {
   }
   if (g.kind === "training") {
     // Training days this week against the week's target, as on Train.
-    const first = monday(date),
-      to = shift(first, 6),
-      t = habitOf("work")?.target || 5,
-      n = new Set(
-        s.sessions
-          .filter((x) => x.date >= first && x.date <= to)
-          .map((x) => x.date),
-      ).size;
+    const { strengthDays: n, target: t } = trainingWeek(
+      s,
+      date,
+      habitOf("work")?.target,
+    );
     return { share: Math.min(1, n / t), note: n + " of " + t + " this week" };
   }
   if (g.kind === "progress" && g.habit && !reachedOn(s, g))
@@ -11339,7 +11378,8 @@ function SettingsView() {
     change = (k, v) => edit((x) => (x.prefs[k] = v));
   return (
     <div class="prefs">
-      <h4>Design on this device</h4>
+      <h4>ELIO · Everyday Life In Order</h4>
+      <small>Design on this device</small>
       <Chips
         v={redesign}
         set={(v42) => customize({ v42 })}
@@ -11356,16 +11396,16 @@ function SettingsView() {
       <Row
         cls="guiderow"
         icon={BookOpen}
-        title="How to use Tessera"
+        title="How to use ELIO"
         sub="A day, a week, a month and a year, step by step"
-        click={() => open("How to use Tessera", GuideView)}
+        click={() => open("How to use ELIO", GuideView)}
       />
       <h4>Account</h4>
       <Row
         cls="signedin"
         icon={UserRound}
         title="Signed in"
-        sub={workspace.account || "Your Tessera account"}
+        sub={workspace.account || "Your ELIO account"}
         end={<Mark on />}
       />
       <Row
@@ -11394,13 +11434,17 @@ function SettingsView() {
         </>
       )}
 
-      <h4>Display</h4>
-      <small>{redesign ? "Original theme" : "Appearance"}</small>
-      <Chips
-        opts={["Light", "Dark", "Auto"]}
-        v={p.theme}
-        set={(v) => change("theme", v)}
-      />
+      {(!redesign || date !== realday()) && <h4>Display</h4>}
+      {!redesign && (
+        <>
+          <small>Appearance</small>
+          <Chips
+            opts={["Light", "Dark", "Auto"]}
+            v={p.theme}
+            set={(v) => change("theme", v)}
+          />
+        </>
+      )}
       {date !== realday() && (
         <>
           <small>Time on selected day</small>
@@ -11537,7 +11581,7 @@ function SettingsView() {
             );
           }
           savefile(
-            "Tessera-" + date + ".json",
+            "ELIO-" + date + ".json",
             JSON.stringify({
               format: "almanac-unified-1",
               owner: workspace.owner,
@@ -11568,7 +11612,7 @@ function SettingsView() {
                 b.format !== "almanac-unified-1" ||
                 b.owner !== workspace.owner
               )
-                throw Error("Choose your unified Tessera backup.");
+                throw Error("Choose your unified ELIO backup.");
               vetBackup(b.state);
               setBackup(b.state);
             } catch {
@@ -11641,7 +11685,7 @@ function vetBackup(state) {
         ].includes(k),
     )
   )
-    throw Error("Choose your unified Tessera backup.");
+    throw Error("Choose your unified ELIO backup.");
   // Checked as the year the backup is of, which may not be the one on
   // screen.
   const back = holdYear();
@@ -11730,10 +11774,10 @@ function Copies() {
   return (
     <div class="planlist copies">
       <p>
-        Tessera keeps a copy of your whole account about once a week, on its
-        own, after everything is saved. The newest eight are kept. Putting one
-        back replaces what is on all your devices; what you have now is copied
-        first, so you can return to it.
+        ELIO keeps a copy of your whole account about once a week, on its own,
+        after everything is saved. The newest eight are kept. Putting one back
+        replaces what is on all your devices; what you have now is copied first,
+        so you can return to it.
       </p>
       {list === undefined && <small class="hint">Loading…</small>}
       {list === false && (
@@ -11802,7 +11846,7 @@ function About() {
       <h4>About</h4>
       <Row
         cls="about"
-        title={"Tessera " + APP_VERSION}
+        title={"ELIO " + APP_VERSION}
         sub={
           (built
             ? "Built " + built + (BUILD.sha ? " · " + BUILD.sha : "")
