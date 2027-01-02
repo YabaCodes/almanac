@@ -54,7 +54,7 @@ import { holiday, holidaysIn } from "./holidays.js";
 import { weeklyPlan, modeAt } from "./week.js";
 import { allocation, budgetStatus } from "./planner.js";
 import { QuickButton } from "./presentation.jsx";
-import { Anatomy } from "./Anatomy.jsx";
+import { Anatomy, CardioFigure } from "./Anatomy.jsx";
 import { Glyph as I, symbol } from "./Glyph.jsx";
 import "./edition.css";
 
@@ -1060,6 +1060,7 @@ function Train() {
         ))}
       </div>
       <div class="v-workhero">
+        {!current && !p && dayname(d) !== 1 && <CardioFigure />}
         <div class="v-workdate">
           {d === realday() ? "Today" : stamp(d)}{" "}
           <span>

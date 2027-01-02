@@ -1,3 +1,6 @@
+import front from "./scenes/body.png";
+import rear from "./scenes/rear.png";
+import { figure } from "./art.js";
 import legs from "./scenes/legs.jpg";
 import { useState } from "preact/hooks";
 const groups = [
@@ -74,6 +77,30 @@ const ids = [
   ["calves"],
 ];
 
+// The two leg views share a black-backed image. Key the background out
+// in both places without duplicating filter IDs when both SVGs are mounted.
+function LegImage({ id }) {
+  return (
+    <>
+      <defs>
+        <filter id={id} color-interpolation-filters="sRGB">
+          <feColorMatrix
+            type="matrix"
+            values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 17 0 -0.3"
+          />
+        </filter>
+      </defs>
+      <image
+        href={legs}
+        width="1254"
+        height="1254"
+        filter={`url(#${id})`}
+        pointer-events="none"
+      />
+    </>
+  );
+}
+
 function Switch({ labels, second, choose }) {
   return (
     <div class="v-choices" style={{ "--pos": Number(second) }}>
@@ -149,25 +176,7 @@ export function Anatomy({ days, target, period, volume, details, inspect }) {
             }
             aria-label="Select a muscle group"
           >
-            {down && (
-              <>
-                <defs>
-                  <filter id="legAlpha" color-interpolation-filters="sRGB">
-                    <feColorMatrix
-                      type="matrix"
-                      values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 17 0 -0.3"
-                    />
-                  </filter>
-                </defs>
-                <image
-                  href={legs}
-                  width="1254"
-                  height="1254"
-                  filter="url(#legAlpha)"
-                  pointer-events="none"
-                />
-              </>
-            )}
+            {down && <LegImage id="legAlpha" />}
             {parts.map((j) => {
               const path = down ? legArt[j] : art[j];
               return (
@@ -232,5 +241,115 @@ export function Anatomy({ days, target, period, volume, details, inspect }) {
       </section>
       {details(groups[g], ids[g], count)}
     </>
+  );
+}
+
+// Use the progress view's silhouettes and coordinates. Show secondary
+// muscles only when visible from the same side as the primary muscle.
+const sessionZones = {
+  ...Object.fromEntries(
+    ids.flatMap((names, index) =>
+      names.map((name) => [
+        name,
+        {
+          side:
+            (lower(index) ? "lower" : "upper") +
+            (index >= 6 ? "Back" : "Front"),
+          path: lower(index) ? legArt[index] : art[index],
+        },
+      ]),
+    ),
+  ),
+  rear_delts: {
+    side: "upperBack",
+    path: "M148 554Q140 431 271 405L344 436Q217 456 148 554Z",
+  },
+  obliques: {
+    side: "upperFront",
+    path: "M288 675Q371 723 413 827L397 1015Q331 971 315 907Z",
+  },
+  adductors: {
+    side: "lowerFront",
+    path: "M278 265L334 266Q330 391 280 467Q305 342 278 265Z",
+  },
+};
+
+export function SessionAnatomy({ exercise }) {
+  const primary = exercise.primaryMuscle;
+  const secondary = exercise.secondaryMuscles || [];
+  const side = sessionZones[primary]?.side;
+  if (!side) return <CardioFigure />;
+  const down = side.startsWith("lower");
+  const back = side.endsWith("Back");
+  const center = down ? (back ? 919 : 336) : 512;
+  // Keep the active zone above the rest controls even on shorter screens.
+  const y = down
+    ? primary === "calves"
+      ? 368
+      : 0
+    : ["lower_back", "abs", "forearms", "obliques"].includes(primary)
+      ? 440
+      : 0;
+  const parts = Object.keys(sessionZones).filter(
+    (id) => sessionZones[id].side === side,
+  );
+  return (
+    <div class="aura" aria-hidden="true">
+      <svg
+        key={side + y}
+        class="sessionFigure"
+        data-side={side}
+        data-crop={y > 0 ? "mid" : undefined}
+        viewBox={down ? `${back ? 627 : 0} ${y} 627 1254` : `0 ${y} 1024 1536`}
+      >
+        <defs>
+          <filter
+            id="sessionGlow"
+            x="-20%"
+            y="-35%"
+            width="140%"
+            height="170%"
+            color-interpolation-filters="sRGB"
+          >
+            <feGaussianBlur stdDeviation={down ? 9 : 17} />
+          </filter>
+        </defs>
+        {down ? (
+          <LegImage id="sessionLegAlpha" />
+        ) : (
+          <image href={back ? rear : front} width="1024" height="1536" />
+        )}
+        {parts.map((id) => (
+          <g
+            key={id}
+            data-muscle={id}
+            filter="url(#sessionGlow)"
+            class={
+              id === primary
+                ? "primary"
+                : secondary.includes(id)
+                  ? "secondary"
+                  : undefined
+            }
+          >
+            <path d={sessionZones[id].path} />
+            <path
+              d={sessionZones[id].path}
+              transform={`translate(${2 * center} 0) scale(-1 1)`}
+            />
+          </g>
+        ))}
+      </svg>
+    </div>
+  );
+}
+
+export function CardioFigure() {
+  return (
+    <div
+      class="cardioFigure"
+      aria-hidden="true"
+      dangerouslySetInnerHTML={{ __html: figure() }}
+    />
   );
 }
