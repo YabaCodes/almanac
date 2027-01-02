@@ -107,7 +107,6 @@
       box-shadow:
         inset 0 1px 1px #ffffff29,
         0 15px 35px #0006;
-      width: min(82%, 380px);
       margin-inline: auto;
       padding-block: 4px;
     }
@@ -423,9 +422,8 @@
 
 #almanac27 .aview[data-design="almanac"] .product.night {
   > nav {
-    width: min(83cqw, 399px);
     height: 62px;
-    padding: 4px 10px;
+    padding-block: 4px;
     border: 0;
     background: linear-gradient(111deg, #3b526bd8, #0c1824e0 49%, #345264de);
     box-shadow:
@@ -529,43 +527,129 @@
     min-height: 50px;
     font-size: 16px;
   }
+  .txnHead {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4cqw;
+    height: clamp(104px, 15.5dvh, 150px);
+    margin-bottom: 10px;
+  }
   .sheet .txnAmount {
     display: flex;
+    justify-content: flex-end;
     align-items: baseline;
-    justify-content: center;
-    gap: 8px;
-    margin: 4px 0 11px;
+    gap: 6px;
+    min-width: 38%;
+    max-width: 54%;
+    margin: 0;
+    white-space: nowrap;
+  }
+  .txnHead:has(.move) {
+    gap: 5cqw;
+    .txnAmount {
+      flex: 0 1 47%;
+      max-width: 47%;
+    }
   }
   .sheet .txnAmount small {
-    font-size: 20px;
+    font:
+      340 clamp(15px, 5cqw, 21px) Outfit,
+      sans-serif;
+    letter-spacing: -0.04em;
+    color: #bbccdf;
   }
+  .txnAmount .txnNumber {
+    position: relative;
+    font-weight: 300;
+    letter-spacing: -0.048em;
+    line-height: 1;
+    color: #f7fcff;
+    font-variant-numeric: proportional-nums;
+  }
+  .txnAmount .moneyFigure {
+    display: block;
+    letter-spacing: inherit;
+  }
+  /* Keep the native caret and selection for keyboard editing. */
   .sheet .txnAmount input {
+    position: absolute;
+    inset: 0;
     appearance: textfield;
-    height: auto;
+    width: 100%;
     min-width: 0;
-    max-width: 80%;
+    max-width: 100%;
+    height: 100%;
+    min-height: 0;
     padding: 0;
-    color: white;
-    line-height: 1.1;
-    background: transparent;
+    margin: 0;
+    text-align: right;
+    color: var(--lit);
+    line-height: 1;
+    font: inherit;
+    letter-spacing: inherit;
     border: 0;
     border-radius: 0;
-    letter-spacing: -0.04em;
-    font-weight: 280;
+    background: transparent;
     box-shadow: none;
+    opacity: 0;
+  }
+  .txnAmount:focus-within {
+    .moneyFigure {
+      visibility: hidden;
+    }
+    input {
+      opacity: 1;
+    }
+  }
+  .sheet .dawnRipple {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+    border-radius: 24px;
+    height: 100%;
+    min-width: 0;
+    flex: 0 0 41%;
+    display: block;
+    touch-action: manipulation;
+    cursor: pointer;
+    &.move {
+      flex-basis: 47%;
+    }
+    svg {
+      display: block;
+      overflow: visible;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+    &:active {
+      filter: none;
+      transform: none;
+    }
+    &:focus-visible {
+      outline: 1px solid #b5f3ed;
+    }
   }
   .txnAmount input::-webkit-inner-spin-button,
   .txnAmount input::-webkit-outer-spin-button {
     -webkit-appearance: none;
   }
+  .sheet:has(.txnEntry) button[type="submit"] {
+    position: static;
+    margin-top: 0;
+  }
   .txnKeys {
+    margin-bottom: 11px;
     display: grid;
     grid-template-columns: repeat(3, 1fr);
     gap: 7px;
   }
   .txnKeys button {
-    height: clamp(43px, 6dvh, 54px);
-    font-size: 27px;
+    height: clamp(44px, 6dvh, 54px);
+    font-size: clamp(23px, 7cqw, 27px);
     font-weight: 320;
     letter-spacing: -0.03em;
     display: grid;
@@ -596,9 +680,17 @@
   .txnOptions:has([open]) {
     display: block;
   }
+  .txnEntry .txnOptions > button {
+    padding: 0;
+  }
+  .sheet .txnSelect {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 370;
+  }
   .txnOptions,
   .txnMore[open] .stack {
-    margin: 5px 0 10px;
+    margin: 4px 0 11px;
   }
   .txnSelect {
     position: relative;
@@ -630,12 +722,12 @@
     overflow: auto;
     margin-top: 8px;
   }
-  .txnRecent button {
+  .txnEntry .txnRecent button {
     border-radius: 40px;
     font-size: clamp(12px, 3.65cqw, 15px);
     flex: 1;
     padding: 7px 9px;
-    min-height: 37px;
+    min-height: 40px;
     white-space: nowrap;
     background: linear-gradient(115deg, #2e4359a8, #17243291);
     box-shadow: inset 0.5px 1px 1px #f1ffff2e;
@@ -655,9 +747,70 @@
     box-shadow: inset 0.5px 0.8px 1px #e2ffff2a;
     padding: 10px 12px;
   }
-  .txnForecast {
-    font-size: 14px;
+  .txnEntry .txnForecast {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 12px 13px;
     margin: 6px 0;
+    font-variant-numeric: tabular-nums;
+    > span {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 3px;
+      font-weight: 370;
+      font-size: clamp(13px, 4.1cqw, 16px);
+    }
+    > span:last-child {
+      align-items: flex-end;
+    }
+    small {
+      font-size: 13px;
+      font-weight: 340;
+    }
+  }
+  @media (max-height: 750px) {
+    .sheet:has(.txnEntry) {
+      padding-bottom: max(15px, env(safe-area-inset-bottom));
+      .sheethead {
+        padding: 15px 0 3px;
+      }
+      .txnHead {
+        height: clamp(78px, 14dvh, 100px);
+        margin: -3px 0 5px;
+      }
+      .txnOptions {
+        margin: 1px 0 6px;
+      }
+      .txnKeys {
+        margin-bottom: 5px;
+        gap: 5px;
+      }
+      .txnRecent {
+        margin-top: 4px;
+      }
+      .txnTransfer > div {
+        padding-block: 6px;
+      }
+      .txnEntry .txnForecast,
+      .txnEntry .receipt {
+        padding: 7px 10px;
+      }
+      .txnEntry .txnRecent button {
+        min-height: 37px;
+      }
+    }
+  }
+  @media (max-width: 380px) {
+    .sheet .txnEntry .txnForecast[data-long="true"] {
+      gap: 4px;
+      padding-inline: 7px;
+      > span {
+        font-size: clamp(11.5px, 3.85cqw, 13px);
+        letter-spacing: -0.025em;
+      }
+    }
   }
   .txnTransfer > div {
     flex: 1;
@@ -924,5 +1077,125 @@
     .limitScroll {
       overflow: visible;
     }
+  }
+}
+
+#almanac27 .product.night dialog.sheet .waterLog {
+  padding-bottom: 8px;
+  font:
+    340 16px Outfit,
+    sans-serif;
+  color: #f4faff;
+  letter-spacing: -0.02em;
+}
+#almanac27 .waterLog .amount-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 0 17px;
+  min-height: 161px;
+}
+#almanac27 .waterLog .vessel {
+  flex: none;
+  width: 42%;
+  max-width: 157px;
+  margin-right: 1.5%;
+  pointer-events: none;
+}
+#almanac27 .waterLog .tumbler {
+  width: 100%;
+  height: auto;
+  display: block;
+  overflow: visible;
+}
+#almanac27 .waterLog .amount {
+  font-weight: 310;
+  font-size: clamp(39px, 14.6cqw, 59px);
+  letter-spacing: -0.052em;
+  line-height: 1.1;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  white-space: nowrap;
+}
+#almanac27 .waterLog .amount span {
+  font-size: clamp(17px, 5.6cqw, 22px);
+  letter-spacing: -0.015em;
+  color: #c7dbe9;
+}
+#almanac27 .waterLog .goal {
+  font-size: clamp(14px, 4.5cqw, 17px);
+  color: #c0cfdd;
+  margin-top: 6px;
+}
+#almanac27 .waterLog .left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #a7f2ee;
+  font-size: clamp(14px, 4.4cqw, 16px);
+  margin-top: clamp(18px, 7cqw, 28px);
+  font-weight: 380;
+}
+#almanac27 .waterLog .servings {
+  display: grid;
+  grid-template-columns: auto repeat(3, minmax(0, 1fr));
+  gap: clamp(6px, 2.25cqw, 10px);
+}
+#almanac27 .waterLog .servings button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  border-radius: 40px;
+  font:
+    450 clamp(13px, 4.35cqw, 17px) Outfit,
+    sans-serif;
+  letter-spacing: -0.015em;
+  min-width: 0;
+  padding: 0;
+  height: clamp(44px, 14cqw, 52px);
+  border: 0;
+  color: #f1f9ff;
+  background: linear-gradient(150deg, #acdaff31, #cedeff0d);
+  box-shadow:
+    inset 0.5px 0.8px 1px #daf6ff43,
+    inset -0.5px -0.5px 1px #c7eeff2e;
+  touch-action: manipulation;
+  transition:
+    filter 0.15s,
+    transform 0.15s;
+}
+#almanac27 .waterLog .servings button:first-child {
+  width: clamp(44px, 14cqw, 52px);
+}
+#almanac27 .waterLog .servings button.normal {
+  color: #0b2532;
+  background: linear-gradient(110deg, #e3fbff, #aff3da);
+  font-weight: 520;
+}
+#almanac27 .waterLog .servings button:active {
+  filter: brightness(0.85);
+  transform: scale(0.96);
+}
+#almanac27 .waterLog .servings button:disabled {
+  opacity: 0.4;
+}
+@media (max-height: 520px) {
+  #almanac27 .waterLog .vessel {
+    width: 28%;
+    margin-right: 7%;
+  }
+  #almanac27 .waterLog .amount-row {
+    min-height: 100px;
+    margin-bottom: 8px;
+  }
+  #almanac27 .waterLog .left {
+    margin-top: 7px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #almanac27 .waterLog .servings button:active {
+    transform: none;
   }
 }

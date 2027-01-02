@@ -1,0 +1,27 @@
+<svg class="tumbler" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" viewBox="0 0 174 224">
+            <defs>
+              <radialGradient id="ew-ambient"><stop stop-color="#5bdaff" stop-opacity=".3"/><stop offset="1" stop-color="#369ec9" stop-opacity="0"/></radialGradient>
+              <linearGradient id="ew-core" x1="0" x2=".28" y2="1"><stop stop-color="#66e4f4"/><stop offset=".4" stop-color="#289fc4"/><stop offset=".88" stop-color="#165374"/><stop offset="1" stop-color="#3499b8"/></linearGradient>
+              <linearGradient id="ew-shell"><stop stop-color="#e7fbff" stop-opacity=".61"/><stop offset=".045" stop-color="#8dd8fa" stop-opacity=".13"/><stop offset=".14" stop-color="#cafaff" stop-opacity=".24"/><stop offset=".25" stop-color="#cffaff" stop-opacity=".03"/><stop offset=".63" stop-color="#011a35" stop-opacity=".1"/><stop offset=".82" stop-color="#0a3151" stop-opacity=".29"/><stop offset=".94" stop-color="#98e6ff" stop-opacity=".23"/><stop offset="1" stop-color="#e1faff" stop-opacity=".75"/></linearGradient>
+              <linearGradient id="ew-surface" x1=".15" x2=".85" y2=".6"><stop stop-color="#d2fffb"/><stop offset=".35" stop-color="#97f6ee"/><stop offset=".8" stop-color="#55cce2"/><stop offset="1" stop-color="#b5fffc"/></linearGradient>
+              <linearGradient id="ew-rim"><stop stop-color="#ebffff"/><stop offset=".3" stop-color="#90c4de" stop-opacity=".32"/><stop offset=".62" stop-color="#a4dfef" stop-opacity=".47"/><stop offset="1" stop-color="#f1fffe"/></linearGradient>
+              <clipPath id="ew-wall"><path d="M29 33Q87 12 145 33L134 183Q133 198 87 198Q40 198 40 183Z"/></clipPath>
+            </defs>
+            <ellipse cx="87" cy="115" rx="117" ry="112" fill="url(#ew-ambient)"/>
+            <ellipse cx="87" cy="202" rx="79" ry="16" fill="url(#ew-ambient)"/>
+            <path d="M24 31L35 189C36 211 138 211 139 189L150 31" fill="#73d9fb0a" stroke="#bce9ff75" stroke-width="1.3"/>
+            <ellipse cx="87" cy="190" rx="51" ry="13" fill="url(#ew-shell)" stroke="url(#ew-rim)"/>
+            <g clip-path="url(#ew-wall)">
+              <g class="liquid" transform="translate(0 80)">
+                <path d="M19 0Q87 -23 155 0V196H19Z" fill="url(#ew-core)"/>
+                <ellipse class="surface" cx="87" cy="0" rx="57" ry="10" fill="url(#ew-surface)" stroke="#dbffff" stroke-width="1"/>
+                <path class="glint" d="M41 -3 Q60 -11 95 -8" fill="none" stroke="#fff" stroke-opacity=".82" stroke-width="2" stroke-linecap="round"/>
+                <g fill="#c8ffff" opacity=".54"><circle cx="54" cy="36" r="1.3"/><circle cx="51" cy="41" r=".8"/><circle cx="68" cy="87" r="1"/><circle cx="115" cy="54" r="1.6"/><circle cx="104" cy="24" r=".8"/><circle cx="82" cy="62" r=".8"/></g>
+              </g>
+            </g>
+            <path d="M24 31Q87 53 150 31L139 189C137 209 37 209 35 189Z" fill="url(#ew-shell)"/>
+            <ellipse cx="87" cy="31" rx="63" ry="12" fill="#99d4ee0c" stroke="url(#ew-rim)" stroke-width="2.2"/>
+            <ellipse cx="87" cy="32" rx="59.5" ry="10.3" fill="none" stroke="#d5faff66" stroke-width=".9"/>
+            <path d="M29 34L39 179M144 36L141 84M46 197Q69 207 109 201" fill="none" stroke="#efffff" stroke-opacity=".55" stroke-width="1.6" stroke-linecap="round"/>
+            <path d="M122 66h12m-10 30h8m-14 30h12m-9 30h7" fill="none" stroke="#d4fbff" stroke-width="1.6" stroke-linecap="round" opacity=".8"/>
+          </svg>
