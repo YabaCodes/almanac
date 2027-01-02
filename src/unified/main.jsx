@@ -276,6 +276,7 @@ import "./almanac.css";
 import { usePresentation, useSheetDismiss } from "./presentation.jsx";
 import { weeklyPlan, modeAt, presets } from "./week.js";
 import { Workspace, EditionPage } from "./edition.jsx";
+import { WaterLog } from "./WaterLog.jsx";
 import { Choice, More, Transaction } from "./Transaction.jsx";
 import { Glyph } from "./Glyph.jsx";
 import { Planner } from "./Planner.jsx";
@@ -1005,6 +1006,7 @@ function App({ first }) {
     // A sheet showing a view inside itself (a demo, a picker) sets this to
     // the way back, so that its close button leaves that view first.
     inner = useRef(null),
+    waterHistory = useRef(new Map()),
     queue = useRef(Promise.resolve()),
     posting = useRef(false);
   useEffect(() => {
@@ -1299,6 +1301,7 @@ function App({ first }) {
     mask: (n) => (showMoney ? nt(n) : "••••"),
     toggle,
     setVal,
+    waterHistory: waterHistory.current,
     val: (k) => value(s, date, k),
     viewing,
     lookAt,
@@ -2032,7 +2035,7 @@ function Expense({ cat = "", trip = "", old, seed }) {
       submit={submit}
     >
       {redesign && cc === "TWD" ? (
-        <Transaction value={amount} set={A}>
+        <Transaction kind="expense" value={amount} set={A}>
           <Picker items={cats} m={expenseMonth} chosen={pick} set={choose} />
           <div class="txnRecent">
             {[
@@ -2486,7 +2489,7 @@ function Income({ per }) {
       }
     >
       {redesign ? (
-        <Transaction label="Received · NT$" value={a} set={A}>
+        <Transaction kind="income" label="Received · NT$" value={a} set={A}>
           <div class="spread">
             Income source{" "}
             <Choice
@@ -2515,9 +2518,21 @@ function Income({ per }) {
             />
           </div>
           {incomePeriod}
-          <div class="txnForecast">
-            {earnType(cat) ? "Tithe " + nt(t) + " · " : ""}Savings {nt(n)} ·
-            Left {nt(a - n - t)}
+          <div class="txnForecast" data-long={a >= 10000000}>
+            {earnType(cat) && (
+              <span>
+                <small>Tithe</small>
+                {nt(t)}
+              </span>
+            )}
+            <span>
+              <small>Savings</small>
+              {nt(n)}
+            </span>
+            <span>
+              <small>Left</small>
+              {nt(a - n - t)}
+            </span>
           </div>
           {hasSalaryForM && (
             <p>
@@ -2635,7 +2650,13 @@ function Move({ mode = "Transfer", parent }) {
       }
     >
       {direct ? (
-        <Transaction value={a} set={A}>
+        <Transaction
+          kind="move"
+          source={from}
+          destination={to}
+          value={a}
+          set={A}
+        >
           <div class="txnTransfer">
             <div>
               <small>From</small>
@@ -12022,9 +12043,22 @@ function Moment({ entry }) {
   );
 }
 function Hydration() {
-  const { s, val, edit, date } = use(),
+  const { s, val, edit, date, waterHistory, redesign } = use(),
     v = val("water"),
     step = s.prefs.step;
+  if (redesign) {
+    return (
+      <WaterLog
+        key={date}
+        total={v}
+        goal={waterGoal(s)}
+        date={date}
+        step={step}
+        history={waterHistory}
+        edit={edit}
+      />
+    );
+  }
   const change = (delta) =>
     edit((x) => {
       (x.checks[date] ??= {}).water = Math.max(

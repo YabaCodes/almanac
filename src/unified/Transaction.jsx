@@ -1,9 +1,28 @@
+import { Ripples } from "./Ripples.jsx";
 import { useRef, useState } from "preact/hooks";
 import { Glyph } from "./Glyph.jsx";
 
 // Keep the real form control and its range/step validation. Keypad input
 // bubbles through the same handlers as a hardware keyboard or paste.
-export function Transaction({ value, set, label = "Amount · NT$", children }) {
+export function Transaction({
+  kind,
+  source,
+  destination,
+  value,
+  set,
+  label = "Amount · NT$",
+  children,
+}) {
+  // Allow for the currency prefix and the wider two-pool transfer. Fit up to
+  // nine digits without moving the animation onto a second line.
+  const amount = Number(value || 0);
+  const digits = String(amount).length;
+  const formatted = amount.toLocaleString("en-US");
+  const size = Math.min(
+    14,
+    (kind === "move" ? 34 : 41) /
+      (digits * 0.57 + (formatted.length - digits) * 0.2),
+  );
   const ref = useRef(),
     [replace, first] = useState(true);
   function key(k) {
@@ -20,29 +39,36 @@ export function Transaction({ value, set, label = "Amount · NT$", children }) {
   }
   return (
     <div class="txnEntry">
-      <label class="txnAmount">
-        <small>NT$</small>
-        <input
-          ref={ref}
-          type="number"
-          step="1"
-          min="1"
-          max="999999999"
-          inputMode="none"
-          aria-label={label}
-          value={value}
-          required
-          placeholder="0"
-          style={{
-            width: Math.max(1, String(value).length) + 0.6 + "ch",
-            fontSize: String(value).length > 7 ? "10cqw" : "13cqw",
-          }}
-          onInput={(e) => {
-            first(false);
-            set(e.target.value);
-          }}
-        />
-      </label>
+      <div class="txnHead">
+        <label class="txnAmount">
+          <small>NT$</small>
+          <span
+            class="txnNumber"
+            style={{ fontSize: "min(" + size + "cqw,56px)" }}
+          >
+            <span class="moneyFigure" aria-hidden="true">
+              {formatted}
+            </span>
+            <input
+              ref={ref}
+              type="number"
+              step="1"
+              min="1"
+              max="999999999"
+              inputMode="none"
+              aria-label={label}
+              value={value}
+              required
+              placeholder="0"
+              onInput={(e) => {
+                first(false);
+                set(e.target.value);
+              }}
+            />
+          </span>
+        </label>
+        <Ripples kind={kind} source={source} destination={destination} />
+      </div>
       {children}
       <div class="txnKeys">
         {[1, 2, 3, 4, 5, 6, 7, 8, 9, "C", 0, "del"].map((k) => (

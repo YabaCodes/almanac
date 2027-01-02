@@ -58,6 +58,14 @@ test("device design switch keeps the workspace untouched", async ({
     expect(ws.errors).toEqual([]);
   };
   await checkScreen();
+  // Check the resting gutters after the Today entrance transition.
+  await expect(async () => {
+    const dock = await page.locator(".product > nav").boundingBox();
+    const card = await page.locator(".v-card").first().boundingBox();
+    expect(Math.abs(dock!.x - card!.x)).toBeLessThan(1);
+    expect(Math.abs(dock!.width - card!.width)).toBeLessThan(1);
+    expect(844 - dock!.y - dock!.height).toBeCloseTo(20, 0);
+  }).toPass({ timeout: 5000 });
   await go(page, "Goals", "Goals");
   await checkScreen();
   await go(page, "Life", "Calendar");
@@ -164,6 +172,24 @@ test("direct entry, swipe, backdrop and form protection", async ({
       .getByText(button, { exact: true })
       .click();
     await expect(d).toHaveAccessibleName(title);
+    const ripple = d.getByRole("button", {
+      name: "Replay " + button.toLowerCase() + " animation",
+    });
+    const amount = d.locator(".txnAmount input");
+    const before = await amount.inputValue();
+    await ripple.click();
+    await expect(amount).toHaveValue(before);
+    const aligned = await d.locator(".txnHead").evaluate((head) => {
+      const figure = head
+        .querySelector(".moneyFigure")!
+        .getBoundingClientRect();
+      const art = head.querySelector(".dawnRipple")!.getBoundingClientRect();
+      return (
+        figure.right < art.left &&
+        Math.abs(figure.y + figure.height / 2 - art.y - art.height / 2) < 2
+      );
+    });
+    expect(aligned).toBe(true);
     // The legacy keyframes used to run on top of the V4.2 entrance transition.
     await expect(d).toHaveCSS("animation-name", "none");
     if (button === "Income") {
@@ -335,8 +361,9 @@ test("Water opens controls, schedule and logs stay distinct, and new trips use t
   await expect(d).toHaveAccessibleName("Hydration");
   expect(ws.server.saves).toBe(0);
   await d.getByText("+ 250 ml", { exact: true }).click();
-  await expect(d.locator("h2").last()).toContainText("250 /");
-  await d.getByText("− 250 ml", { exact: true }).click();
+  await expect(d.locator(".waterLog .amount")).toContainText("250");
+  await expect(d.getByText("2,250 ml left")).toBeVisible();
+  await d.getByRole("button", { name: "Undo 250 ml" }).click();
   await expect
     .poll(() => ws.server.row.payload.checks["2027-03-17"].water)
     .toBe(0);
@@ -465,5 +492,58 @@ test("quick actions and custom shortcuts use the same hydration and book control
   await shortcuts.getByText("Books", { exact: true }).click();
   await expect(d.getByLabel("Book title and author")).toBeVisible();
   expect(ws.server.saves).toBe(0);
+  expect(ws.errors).toEqual([]);
+});
+
+test("V4.2 water tracks mixed servings and respects reduced motion", async ({
+  page,
+  context,
+}) => {
+  journeyTimeout(130);
+  await enable(page);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const state = makeState();
+  state.prefs.step = 350;
+  state.prefs.waterGoal = 2000;
+  state.checks["2027-03-17"] = { water: 1500, german: 30 };
+  const ws = await openWorkspace(page, context, { state });
+  const open = () =>
+    page.locator(".v-shortcuts").getByText("Water", { exact: true }).click();
+  const d = sheet(page);
+  const press = (name: string) =>
+    d.getByRole("button", { name, exact: true }).click();
+  await open();
+  await expect(d.locator(".servings .normal")).toHaveText("+ 350 ml");
+  await press("+ 500 ml");
+  await expect(d.getByText("Goal reached")).toBeVisible();
+  await expect(d.locator(".liquid")).toHaveAttribute(
+    "transform",
+    "translate(0 37)",
+  );
+  await press("+ 150 ml");
+  await expect(d.getByText("150 ml over")).toBeVisible();
+  await press("Close");
+  await expect(d).toHaveCount(0);
+  await open();
+  await press("Undo 150 ml");
+  await press("Undo 500 ml");
+  await press("Remove 350 ml");
+  await expect
+    .poll(() => ws.server.row.payload.checks["2027-03-17"])
+    .toMatchObject({
+      water: 1150,
+      german: 30,
+    });
+  await press("Close");
+  await go(page, "Money");
+  await page
+    .locator(".v-moneyModes")
+    .getByText("Transfer", { exact: true })
+    .click();
+  const replay = d.getByRole("button", { name: "Replay transfer animation" });
+  await replay.click();
+  expect(
+    await replay.evaluate((el) => el.getAnimations({ subtree: true }).length),
+  ).toBe(0);
   expect(ws.errors).toEqual([]);
 });
