@@ -157,6 +157,8 @@ test("direct entry, swipe, backdrop and form protection", async ({
   page,
   context,
 }) => {
+  // All three sheet entrances, ripple replays and dismissals share one test clock.
+  journeyTimeout(120);
   await enable(page);
   const ws = await openWorkspace(page, context);
   await go(page, "Money");
