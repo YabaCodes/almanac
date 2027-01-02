@@ -273,6 +273,13 @@ import "./ui.css";
 import "./glass.css";
 import "./instrument.css";
 import "./almanac.css";
+import "./session.css";
+import {
+  SessionHeader,
+  ExerciseList,
+  SetCount,
+  Segments,
+} from "./SessionHeader.jsx";
 import { usePresentation, useSheetDismiss } from "./presentation.jsx";
 import { weeklyPlan, modeAt, presets } from "./week.js";
 import { Workspace, EditionPage } from "./edition.jsx";
@@ -788,8 +795,20 @@ function Form({ submit, label = "Save", children, disabled = false }) {
     </form>
   );
 }
+// These sheets keep their controls outside the scrolling content.
+const sheetLayouts = new Map([
+  [Session, "work"],
+  [TripPacking, "pack"],
+  [RhythmList, "rhythm"],
+  [Quick, "quick"],
+  [BlockForm, "editor"],
+  [PackItem, "editor"],
+  [Task, "editor"],
+  [Moment, "editor"],
+]);
 function Dialog({ dialog, msg, closing, onClosed }) {
-  let { close: shutIt, early, inner, redesign } = use(),
+  let { close: shutIt, early, inner, redesign, s, edit } = use(),
+    scroll = useRef(null),
     ref = useRef(),
     settled = useRef(false),
     leaving = useRef(false);
@@ -864,10 +883,14 @@ function Dialog({ dialog, msg, closing, onClosed }) {
     ]).then(finish);
     return off;
   }, [closing]);
-  let C = dialog.C;
+  const C = dialog.C;
+  const layout = redesign ? sheetLayouts.get(C) : undefined;
+  const workout = layout === "work";
+
   return (
     <dialog
       class="sheet"
+      data-layout={layout}
       ref={ref}
       tabIndex={-1}
       data-closing={closing ? "" : undefined}
@@ -879,7 +902,15 @@ function Dialog({ dialog, msg, closing, onClosed }) {
       aria-label={dialog.title}
     >
       <div class={"sheetstage " + (dialog.dir || "")} key={dialog.uid}>
-        {dialog.back ? (
+        {workout ? (
+          <SessionHeader
+            session={s.active}
+            edit={edit}
+            restEnabled={s.prefs.rest}
+            close={close}
+            scroll={scroll}
+          />
+        ) : dialog.back ? (
           <div class="spread nested sheethead">
             <Circle
               icon={ChevronLeft}
@@ -900,7 +931,25 @@ function Dialog({ dialog, msg, closing, onClosed }) {
             and counts toward January.
           </p>
         )}
-        <C {...dialog.args} />
+        {layout ? (
+          <div
+            ref={scroll}
+            class={workout ? "flow" : "otherBody"}
+            onScroll={
+              workout
+                ? (e) =>
+                    e.currentTarget.classList.toggle(
+                      "lower",
+                      e.currentTarget.scrollTop > 80,
+                    )
+                : undefined
+            }
+          >
+            <C {...dialog.args} scroll={scroll} />
+          </div>
+        ) : (
+          <C {...dialog.args} />
+        )}
       </div>
       {msg && (
         <div class="formmsg" role="status">
@@ -1625,75 +1674,100 @@ function Quick() {
     { s, date, open, go, edit } = env,
     p = openDay(s, date),
     step = s.prefs.step;
+  const items = [
+    [Wallet, "Expense", "", () => open("Add expense", Expense)],
+    [
+      Droplet,
+      "Water",
+      (env.redesign ? "" : "Add " + step + " ml · ") +
+        value(s, date, "water") / 1000 +
+        " of " +
+        litres(waterGoal(s)) +
+        " so far",
+      () =>
+        env.redesign
+          ? open("Hydration", Hydration)
+          : edit((x) => {
+              (x.checks[date] ??= {}).water = value(x, date, "water") + step;
+            }, step + " ml added"),
+    ],
+    [Notebook, "Task", "", () => open("Task", Task)],
+    [
+      Dumbbell,
+      s.active ? "Resume workout" : "Workout",
+      s.active
+        ? s.active.title
+        : p && !s.exceptions[date] && !trained(s, date)
+          ? p.name
+          : "Open Train",
+      () => {
+        if (s.active) {
+          go("Train");
+          open("Workout", Session);
+        } else if (p && !s.exceptions[date] && !trained(s, date))
+          begin(env, p, date);
+        else go("Train");
+      },
+    ],
+    [
+      HeartPulse,
+      "Body check-in",
+      "Weight, waist, body fat",
+      () => go("Train", "Progress"),
+    ],
+    [ArrowDownLeft, "Income", "", () => open("Record income", Income)],
+    ...(env.redesign
+      ? [
+          [ArrowRightLeft, "Transfer", "", () => open("Move money", Move)],
+          [Notebook, "Note", "", () => open("Moment", Moment)],
+          ...["Study", "German", "Books", "Plan"]
+            .filter((k) => shortcutAvailable(k, true))
+            .map((k) => [actions[k][0], k, "", () => actions[k][1](env)]),
+          [
+            Calendar,
+            "Edit Today shortcuts",
+            "",
+            () => open("Today’s shortcuts", Shortcuts),
+          ],
+        ]
+      : []),
+    [
+      Target,
+      "Goal progress",
+      "Count one, or log what you did",
+      () => open("Goal progress", GoalPick),
+    ],
+    [Calendar, "Change day", "", () => open("Choose day", ChooseDay)],
+  ];
+  const row = ([icon, title, sub, click]) => (
+    <Row key={title} {...{ icon, title, sub, click }} />
+  );
+  if (!env.redesign) return <>{items.map(row)}</>;
+  const groups = { Money: [], Today: [], Goals: [], Organize: [] };
+  const icons = {
+    German: Globe,
+    Books: BookOpen,
+    Study: GraduationCap,
+    Note: Pencil,
+    Task: Check,
+  };
+  for (const [icon, title, sub, click] of items) {
+    const group = ["Expense", "Income", "Transfer"].includes(title)
+      ? "Money"
+      : ["Edit Today shortcuts", "Change day"].includes(title)
+        ? "Organize"
+        : ["Study", "German", "Books", "Goal progress"].includes(title)
+          ? "Goals"
+          : "Today";
+    groups[group].push([icons[title] || icon, title, sub, click]);
+  }
   return (
     <>
-      {[
-        [Wallet, "Expense", "", () => open("Add expense", Expense)],
-        [
-          Droplet,
-          "Water",
-          (env.redesign ? "" : "Add " + step + " ml · ") +
-            value(s, date, "water") / 1000 +
-            " of " +
-            litres(waterGoal(s)) +
-            " so far",
-          () =>
-            env.redesign
-              ? open("Hydration", Hydration)
-              : edit((x) => {
-                  (x.checks[date] ??= {}).water =
-                    value(x, date, "water") + step;
-                }, step + " ml added"),
-        ],
-        [Notebook, "Task", "", () => open("Task", Task)],
-        [
-          Dumbbell,
-          s.active ? "Resume workout" : "Workout",
-          s.active
-            ? s.active.title
-            : p && !s.exceptions[date] && !trained(s, date)
-              ? p.name
-              : "Open Train",
-          () => {
-            if (s.active) {
-              go("Train");
-              open("Workout", Session);
-            } else if (p && !s.exceptions[date] && !trained(s, date))
-              begin(env, p, date);
-            else go("Train");
-          },
-        ],
-        [
-          HeartPulse,
-          "Body check-in",
-          "Weight, waist, body fat",
-          () => go("Train", "Progress"),
-        ],
-        [ArrowDownLeft, "Income", "", () => open("Record income", Income)],
-        ...(env.redesign
-          ? [
-              [ArrowRightLeft, "Transfer", "", () => open("Move money", Move)],
-              [Notebook, "Note", "", () => open("Moment", Moment)],
-              ...["Study", "German", "Books", "Plan"]
-                .filter((k) => shortcutAvailable(k, true))
-                .map((k) => [actions[k][0], k, "", () => actions[k][1](env)]),
-              [
-                Calendar,
-                "Edit Today shortcuts",
-                "",
-                () => open("Today’s shortcuts", Shortcuts),
-              ],
-            ]
-          : []),
-        [
-          Target,
-          "Goal progress",
-          "Count one, or log what you did",
-          () => open("Goal progress", GoalPick),
-        ],
-        [Calendar, "Change day", "", () => open("Choose day", ChooseDay)],
-      ].map(([icon, title, sub, click]) => (
-        <Row {...{ icon, title, sub, click }} />
+      {Object.entries(groups).map(([name, rows]) => (
+        <section class="quickGroup" key={name}>
+          <h4>{name}</h4>
+          <div class="sheetGroup">{rows.map(row)}</div>
+        </section>
       ))}
     </>
   );
@@ -4459,8 +4533,8 @@ const toTop = (el) => {
   if (!el) return;
   for (let n = el; n; n = n.parentElement) if (n.scrollTop > 0) n.scrollTop = 0;
 };
-function Session() {
-  let { s, edit, close, commit, tell, open, inner } = use(),
+function Session({ scroll }) {
+  let { s, edit, close, commit, inner, redesign } = use(),
     w = s.active,
     [more, Z] = useS(-1),
     [swap, W] = useS(false),
@@ -4468,11 +4542,16 @@ function Session() {
     [adding, AD] = useS(false),
     [q, Q] = useS(""),
     [summary, H] = useS(false);
+  // Reset only on navigation, never when editing a weight or ticking a set.
+  useLayoutEffect(() => {
+    if (scroll?.current) scroll.current.scrollTop = 0;
+  }, [w?.index, w?.items[w.index]?.ex.id, adding, swap, summary, demo]);
   // With a demo or a picker open, the sheet's close button returns to the
   // sets instead of closing the workout.
   inner.current =
-    w && (demo || swap || adding)
+    w && (demo || swap || adding || summary)
       ? () => {
+          H(false);
           DM(false);
           W(false);
           AD(false);
@@ -4526,6 +4605,8 @@ function Session() {
           a.index = other;
           a.rest = 0;
         } else {
+          // When advancing, the deadline belongs to the exercise just logged.
+          if (redesign && s.prefs.rest) a.restDuration = i.rest;
           a.rest = s.prefs.rest ? Date.now() + 1000 * i.rest : 0;
           if (i.logs.every((l) => l.done)) {
             let next = a.items.findIndex((z) => z.logs.some((l) => !l.done));
@@ -4539,13 +4620,41 @@ function Session() {
   if (summary)
     return (
       <>
-        <p>
-          {w.title} · {any} working sets · {N(liftedKg(all))} kg
-        </p>
+        {redesign ? (
+          <section class="entryPanel reviewSession">
+            <h3>Session summary</h3>
+            <p>
+              {remaining
+                ? remaining + " sets left. Save what you’ve logged so far?"
+                : "All exercises complete."}
+            </p>
+            <div class="results">
+              <div>
+                <strong>{any}</strong>Working sets
+              </div>
+              <div>
+                <strong>{N(liftedKg(all))}</strong>Volume (kg)
+              </div>
+            </div>
+            {w.items
+              .filter((z) => z.logs.some((l) => l.done))
+              .map((z) => (
+                <div class="recap">
+                  <span>{z.ex.name}</span>
+                  <SetCount item={z} />
+                </div>
+              ))}
+          </section>
+        ) : (
+          <p>
+            {w.title} · {any} working sets · {N(liftedKg(all))} kg
+          </p>
+        )}
         <Big
           disabled={!any}
           onClick={() =>
             commit((x) => {
+              delete x.active.restDuration;
               x.sessions.push({
                 ...x.active,
                 status: remaining ? "Shortened" : "Complete",
@@ -4654,163 +4763,202 @@ function Session() {
           ))}
       </>
     );
+  const target = (
+    <small>
+      {it.min}–{it.max}{" "}
+      {e.trackingType.includes("duration") ? "seconds" : "reps"} · {it.rest}s
+      rest {it.supersetGroup && " · Superset " + it.supersetGroup}
+    </small>
+  );
+  const fields = (
+    <>
+      {it.suggest != null && (
+        <B
+          onClick={() =>
+            apply((a, i) =>
+              i.logs.forEach((l) => {
+                if (!l.done) l.weight = it.suggest;
+              }),
+            )
+          }
+        >
+          Apply suggestion · {it.suggest} kg
+        </B>
+      )}
+      <div class="logrow columnTitles">
+        <small>Set</small>
+        <small>
+          {e.trackingType === "assisted_bodyweight"
+            ? "Assist kg"
+            : redesign
+              ? "Weight (kg)"
+              : "kg"}
+        </small>
+        <small>
+          {e.trackingType.includes("duration") ? "Seconds" : "Reps"}
+        </small>
+        <small>Log</small>
+      </div>
+      {logs.map((l, j) => (
+        <div key={e.id + j}>
+          <div class="logrow">
+            <B
+              cls="setno"
+              title={"Set " + (j + 1) + " options"}
+              aria-expanded={more === j}
+              onClick={() => Z(more === j ? -1 : j)}
+            >
+              {l.kind === "normal" ? j + 1 : l.kind[0].toUpperCase()}
+            </B>
+            {["weight", "reps"].map((name) => (
+              <input
+                aria-label={name + " " + (j + 1)}
+                type="number"
+                step="any"
+                inputMode="decimal"
+                disabled={l.done}
+                {...zeroField(l[name])}
+                onInput={(evt) => upd(j, name, evt.currentTarget.value)}
+              />
+            ))}
+            <Btn title={"Log set " + (j + 1)} onClick={() => check(j)}>
+              <Mark on={l.done} />
+            </Btn>
+          </div>
+          {more === j && (
+            <>
+              <Chips
+                v={l.kind}
+                opts={["normal", "warmup", "failure", "amrap", "drop"]}
+                set={(v) => upd(j, "kind", v)}
+              />
+              <Amount
+                label="Reps in reserve"
+                min="0"
+                max="10"
+                v={l.rir}
+                set={(v) => upd(j, "rir", v)}
+              />
+              <Row
+                title="Technique or discomfort flag"
+                end={<Mark on={l.flag} />}
+                click={() => upd(j, "flag", !l.flag)}
+              />
+            </>
+          )}
+        </div>
+      ))}
+      <div class="pills setacts">
+        <B add onClick={() => apply((a, i) => i.logs.push(logging()))}>
+          {redesign && !demoId && logs.some((l) => l.done) ? "Add set" : "Set"}
+        </B>
+        {demoId && (
+          <B onClick={() => DM(true)}>
+            <Play size={15} />
+            Demo
+          </B>
+        )}
+        {!logs.some((l) => l.done) && (
+          <B onClick={() => W(true)}>
+            <ArrowRightLeft size={15} />
+            Replace
+          </B>
+        )}
+        {it.added && !logs.some((l) => l.done) && (
+          <B
+            danger
+            onClick={() => {
+              Z(-1);
+              apply((a) => {
+                a.items.splice(a.index, 1);
+                a.index = Math.max(0, a.index - 1);
+              });
+            }}
+          >
+            Remove
+          </B>
+        )}
+      </div>
+    </>
+  );
   return (
     <div class="live">
-      <div class="spread">
-        <b>{w.title}</b>
-        <small>{any} logged</small>
-      </div>
-      {rest > 0 && (
-        <div class="rest spread">
-          <Counter end={rest} />
-          <B onClick={() => apply((a) => (a.rest = 0))}>Skip rest</B>
-        </div>
-      )}
-      {w.items.map((item, k) =>
-        k !== idx ? (
-          // A closed exercise is a tile of its own, numbered in the order of
-          // the session and ticked once every set is logged, so it cannot be
-          // read as the heading of the one that is open.
-          (() => {
-            const done = sum(item.logs, (l) => +l.done),
-              all = item.logs.length,
-              fin = all > 0 && done === all;
-            return (
-              <Row
-                cls={"extile" + (fin ? " fin" : done ? " part" : "")}
-                lead={
-                  <i class="exmark" aria-hidden="true">
-                    {fin ? <Check size={16} /> : k + 1}
-                  </i>
-                }
-                title={item.ex.name}
-                sub={
-                  fin
-                    ? "Done"
-                    : done
-                      ? "In progress"
-                      : item.min + "–" + item.max + " reps"
-                }
-                end={<span class="excount">{done + " / " + all}</span>}
-                click={() => {
-                  Z(-1);
-                  apply((a) => (a.index = k));
-                }}
-              />
-            );
-          })()
-        ) : (
-          <Box cls="current">
-            <h3>{e.name}</h3>
-            <small>
-              {it.min}–{it.max} reps · {it.rest}s rest{" "}
-              {it.supersetGroup && " · Superset " + it.supersetGroup}
-            </small>
-            {it.suggest != null && (
-              <B
-                onClick={() =>
-                  apply((a, i) =>
-                    i.logs.forEach((l) => {
-                      if (!l.done) l.weight = it.suggest;
-                    }),
-                  )
-                }
-              >
-                Apply suggestion · {it.suggest} kg
-              </B>
-            )}
-            <div class="logrow">
-              <small>Set</small>
-              <small>
-                {e.trackingType === "assisted_bodyweight" ? "Assist kg" : "kg"}
-              </small>
-              <small>
-                {e.trackingType.includes("duration") ? "Seconds" : "Reps"}
-              </small>
-              <small>Log</small>
-            </div>
-            {logs.map((l, j) => (
-              <div key={e.id + j}>
-                <div class="logrow">
-                  <B
-                    cls="setno"
-                    title={"Set " + (j + 1) + " options"}
-                    aria-expanded={more === j}
-                    onClick={() => Z(more === j ? -1 : j)}
-                  >
-                    {l.kind === "normal" ? j + 1 : l.kind[0].toUpperCase()}
-                  </B>
-                  {["weight", "reps"].map((name) => (
-                    <input
-                      aria-label={name + " " + (j + 1)}
-                      type="number"
-                      step="any"
-                      inputMode="decimal"
-                      disabled={l.done}
-                      {...zeroField(l[name])}
-                      onInput={(evt) => upd(j, name, evt.currentTarget.value)}
-                    />
-                  ))}
-                  <Btn title={"Log set " + (j + 1)} onClick={() => check(j)}>
-                    <Mark on={l.done} />
-                  </Btn>
-                </div>
-                {more === j && (
-                  <>
-                    <Chips
-                      v={l.kind}
-                      opts={["normal", "warmup", "failure", "amrap", "drop"]}
-                      set={(v) => upd(j, "kind", v)}
-                    />
-                    <Amount
-                      label="Reps in reserve"
-                      min="0"
-                      max="10"
-                      v={l.rir}
-                      set={(v) => upd(j, "rir", v)}
-                    />
-                    <Row
-                      title="Technique or discomfort flag"
-                      end={<Mark on={l.flag} />}
-                      click={() => upd(j, "flag", !l.flag)}
-                    />
-                  </>
-                )}
+      {redesign ? (
+        <>
+          <section class="entryPanel" key={e.id}>
+            <div class="exerciseHead">
+              <span class="indexBubble">{idx + 1}</span>
+              <div>
+                <h3>{e.name}</h3>
+                {target}
               </div>
-            ))}
-            <div class="pills setacts">
-              <B add onClick={() => apply((a, i) => i.logs.push(logging()))}>
-                Set
-              </B>
-              {demoId && (
-                <B onClick={() => DM(true)}>
-                  <Play size={15} />
-                  Demo
-                </B>
-              )}
-              {!logs.some((l) => l.done) && (
-                <B onClick={() => W(true)}>
-                  <ArrowRightLeft size={15} />
-                  Replace
-                </B>
-              )}
-              {it.added && !logs.some((l) => l.done) && (
-                <B
-                  danger
-                  onClick={() => {
-                    Z(-1);
-                    apply((a) => {
-                      a.items.splice(a.index, 1);
-                      a.index = Math.max(0, a.index - 1);
-                    });
-                  }}
-                >
-                  Remove
-                </B>
-              )}
+              <SetCount item={it} />
             </div>
-          </Box>
-        ),
+            {fields}
+          </section>
+          <ExerciseList
+            session={w}
+            select={(k) => {
+              Z(-1);
+              if (k !== idx) apply((a) => (a.index = k));
+              scroll.current.scrollTop = 0;
+            }}
+          />
+        </>
+      ) : (
+        <>
+          <div class="spread">
+            <b>{w.title}</b>
+            <small>{any} logged</small>
+          </div>
+          {rest > 0 && (
+            <div class="rest spread">
+              <Counter end={rest} />
+              <B onClick={() => apply((a) => (a.rest = 0))}>Skip rest</B>
+            </div>
+          )}
+          {w.items.map((item, k) =>
+            k !== idx ? (
+              // A closed exercise is a tile of its own, numbered in the order of
+              // the session and ticked once every set is logged, so it cannot be
+              // read as the heading of the one that is open.
+              (() => {
+                const done = sum(item.logs, (l) => +l.done),
+                  all = item.logs.length,
+                  fin = all > 0 && done === all;
+                return (
+                  <Row
+                    cls={"extile" + (fin ? " fin" : done ? " part" : "")}
+                    lead={
+                      <i class="exmark" aria-hidden="true">
+                        {fin ? <Check size={16} /> : k + 1}
+                      </i>
+                    }
+                    title={item.ex.name}
+                    sub={
+                      fin
+                        ? "Done"
+                        : done
+                          ? "In progress"
+                          : item.min + "–" + item.max + " reps"
+                    }
+                    end={<span class="excount">{done + " / " + all}</span>}
+                    click={() => {
+                      Z(-1);
+                      apply((a) => (a.index = k));
+                    }}
+                  />
+                );
+              })()
+            ) : (
+              <Box cls="current">
+                <h3>{e.name}</h3>
+                {target}
+                {fields}
+              </Box>
+            ),
+          )}
+        </>
       )}
       <B add cls="wide addex" onClick={() => AD(true)}>
         Add exercise
@@ -9611,7 +9759,8 @@ function BookingForm({ tid, bid }) {
   );
 }
 function TripPacking({ tid }) {
-  const { s, open, edit } = use(),
+  const [adding, setAdding] = useS(false);
+  const { s, open, edit, redesign } = use(),
     trip = s.trips.find((v) => v.id === tid),
     [name, N] = useS(""),
     [group, G] = useS("Other");
@@ -9627,25 +9776,54 @@ function TripPacking({ tid }) {
     }, "Added from " + from);
   return (
     <>
-      {list.length > 0 && (
-        <>
-          <h3>
-            {packed} of {list.length} packed
-          </h3>
-          <Meter v={packed} t={list.length} />
-        </>
+      {list.length > 0 &&
+        (redesign ? (
+          <>
+            <div class="tripStatus">
+              <DestinationMap s={s} trip={trip} />
+              <h3>{trip.name}</h3>
+              <span>
+                {packed} of {list.length} packed
+              </span>
+              <Segments done={packed} total={list.length} />
+            </div>
+            <B
+              cls="wide packingAdd"
+              add={!adding}
+              aria-expanded={adding}
+              onClick={() => {
+                if (adding) N("");
+                setAdding(!adding);
+              }}
+            >
+              {adding ? "Cancel" : "Add item"}
+            </B>
+          </>
+        ) : (
+          <>
+            <h3>
+              {packed} of {list.length} packed
+            </h3>
+            <Meter v={packed} t={list.length} />
+          </>
+        ))}
+      {(!redesign || !list.length || adding) && (
+        <Form
+          label="Add to the list"
+          submit={async () => {
+            // The sheet stays open for the next item; the field clears.
+            if (
+              await edit((x) => void addPack(tripIn(x, tid), { name, group }))
+            ) {
+              N("");
+              if (redesign) setAdding(true);
+            }
+          }}
+        >
+          <Field label="Item" v={name} set={N} required maxLength={40} />
+          <Chips opts={PACK_GROUPS} v={group} set={G} />
+        </Form>
       )}
-      <Form
-        label="Add to the list"
-        submit={async () => {
-          // The sheet stays open for the next item; the field clears.
-          if (await edit((x) => void addPack(tripIn(x, tid), { name, group })))
-            N("");
-        }}
-      >
-        <Field label="Item" v={name} set={N} required maxLength={40} />
-        <Chips opts={PACK_GROUPS} v={group} set={G} />
-      </Form>
       {(!list.length || others.length > 0) && (
         <section class="tripday packfrom">
           <small>
@@ -10441,29 +10619,40 @@ function HabitForm({ hid }) {
   );
 }
 function RhythmList() {
-  let { open } = use();
+  const { open, redesign } = use();
+  const blocks = plan.rhythm.map((b) => (
+    <Row
+      lead={<span class="clock">{b.time}</span>}
+      title={b.title}
+      sub={[
+        daysLabel(b.days),
+        b.habit && habitOf(b.habit) && !habitOf(b.habit).until
+          ? "Ticks " + hname(b.habit)
+          : "",
+      ]
+        .filter(Boolean)
+        .join(" · ")}
+      click={() => open("Edit block", BlockForm, { bid: b.id })}
+    />
+  ));
   return (
     <div class="planlist">
-      <p>
-        The blocks of your day, in order. A block linked to a habit can be
-        ticked from Today. A public holiday or a day off on a weekday follows
-        Saturday’s blocks.
-      </p>
-      {plan.rhythm.map((b) => (
-        <Row
-          lead={<span class="clock">{b.time}</span>}
-          title={b.title}
-          sub={[
-            daysLabel(b.days),
-            b.habit && habitOf(b.habit) && !habitOf(b.habit).until
-              ? "Ticks " + hname(b.habit)
-              : "",
-          ]
-            .filter(Boolean)
-            .join(" · ")}
-          click={() => open("Edit block", BlockForm, { bid: b.id })}
-        />
-      ))}
+      {redesign ? (
+        <>
+          <p>Days off and public holidays follow Saturday’s rhythm.</p>
+          <div class="sheetGroup">{blocks}</div>
+        </>
+      ) : (
+        <>
+          {" "}
+          <p>
+            The blocks of your day, in order. A block linked to a habit can be
+            ticked from Today. A public holiday or a day off on a weekday
+            follows Saturday’s blocks.
+          </p>
+          {blocks}
+        </>
+      )}
       <B add cls="wide" onClick={() => open("New block", BlockForm)}>
         Add a block
       </B>
