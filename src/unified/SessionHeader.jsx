@@ -1,5 +1,6 @@
 import { useEffect, useState } from "preact/hooks";
 import { Check, ChevronDown, Clock3, Dumbbell, X } from "lucide-preact";
+import { Matrix } from "./Matrix.jsx";
 import { SessionAnatomy } from "./Anatomy.jsx";
 import { pad, sum } from "./domain.js";
 
@@ -191,7 +192,9 @@ export function SessionHeader({ session, edit, close, scroll, restEnabled }) {
           {rest ? (
             <>
               <span>Rest</span>
-              <time role="timer">{clockLabel(rest)}</time>
+              <time role="timer">
+                <Matrix text={clockLabel(rest)} />
+              </time>
               <button
                 type="button"
                 class="extend"

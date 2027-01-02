@@ -57,11 +57,16 @@ import { QuickButton } from "./presentation.jsx";
 import { Anatomy, CardioFigure } from "./Anatomy.jsx";
 import { Glyph as I, symbol } from "./Glyph.jsx";
 import "./edition.css";
+import { Matrix, GridInk } from "./Matrix.jsx";
 
 const model = createContext(null);
 const use = () => useContext(model);
 const days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-const palette = ["#91e8fa", "#adf3c7", "#ffcc8b"];
+const palette = [
+  "var(--tag1,#91e8fa)",
+  "var(--tag2,#adf3c7)",
+  "var(--tag3,#ffcc8b)",
+];
 const week = (d) => Array.from({ length: 7 }, (_, i) => shift(monday(d), i));
 const full = (d) =>
   stamp(d, { weekday: "short", month: "short", day: "numeric" });
@@ -541,7 +546,12 @@ function Morning() {
             <Wide>
               <div class="v-line v-up">
                 <div class="v-fill">
-                  <small>Up next {next.time && "· " + next.time}</small>
+                  <small>
+                    Up next{" "}
+                    {next.time && (
+                      <Matrix text={next.time}>{" · " + next.time}</Matrix>
+                    )}
+                  </small>
                   <h2>{next === work && p && !busy ? p.name : next.title}</h2>
                 </div>
                 <button class="v-action v-tight" onClick={() => show(next.k)}>
@@ -567,6 +577,16 @@ function Morning() {
           <Wide cls="v-rhythm dayplan">
             <Line>
               <h2>Daily rhythm</h2>
+              {env.pearl && (
+                <span class="p-count" aria-label="Completed activities">
+                  <Matrix
+                    text={String(
+                      rows.filter((r) => r.k && value(s, date, r.k)).length,
+                    ).padStart(2, "0")}
+                  />
+                  <span>/ {rows.filter((r) => r.k).length}</span>
+                </span>
+              )}
               <Round
                 icon="tune"
                 title="Edit your daily rhythm"
@@ -918,7 +938,12 @@ function Train() {
                   <Wide>
                     <button class="v-full" onClick={inspect}>
                       <Label
-                        title={title + " · " + count + " sets"}
+                        title={
+                          title +
+                          " · " +
+                          count +
+                          (count === 1 ? " set" : " sets")
+                        }
                         icon="pulse"
                       />
                       <div class="v-mini">
@@ -1464,7 +1489,11 @@ function Finance() {
             <p>
               {name} · {m.days} days including selected day
             </p>
-            <SpendChart m={m} limit={planned} />
+            <SpendChart
+              m={m}
+              limit={planned}
+              amount={showMoney ? spent : null}
+            />
             <Line>
               <small>Spent {nt(spent)}</small>
               <small>Plan {nt(planned)}</small>
@@ -1721,7 +1750,7 @@ function Finance() {
   );
 }
 
-function SpendChart({ m, limit }) {
+function SpendChart({ m, limit, amount }) {
   const ids = new Set(
     m.lines
       .filter((l) =>
@@ -1746,6 +1775,11 @@ function SpendChart({ m, limit }) {
       class="v-spend"
       aria-label="Monthly spending pace"
     >
+      {amount != null && (
+        <g transform="translate(7 2) scale(.915 .89)">
+          <GridInk n={amount} max={limit} />
+        </g>
+      )}
       <path d="M10 91H334" stroke="#ffffff33" />
       <path
         d={"M10 91L334 " + y(limit)}
@@ -1816,7 +1850,11 @@ function Goals() {
               ))}
             </div>
             <div class="v-value" aria-live="polite">
-              {duration(logged ? sum(actual, (a) => sum(a)) : plannedTotal)}
+              <Matrix
+                text={duration(
+                  logged ? sum(actual, (a) => sum(a)) : plannedTotal,
+                )}
+              />
               <small>{logged ? "logged" : "planned"}</small>
             </div>
             <div class="v-pulseWeek">
