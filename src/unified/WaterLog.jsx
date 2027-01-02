@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from "preact/hooks";
 import { value } from "./domain.js";
 import glass from "./water-glass.svg?raw";
 import { Glyph } from "./Glyph.jsx";
+import { Matrix } from "./Matrix.jsx";
 const fmt = (n) => n.toLocaleString("en-US");
 const markup = { __html: glass };
 export function WaterLog({ total, goal, date, step, history, edit }) {
@@ -81,7 +82,7 @@ export function WaterLog({ total, goal, date, step, history, edit }) {
               fontSize: total >= 10000 ? "clamp(30px,11.8cqw,48px)" : undefined,
             }}
           >
-            {fmt(total)}
+            <Matrix text={String(total)}>{fmt(total)}</Matrix>
             <span>ml</span>
           </div>
           <div class="goal">of {fmt(goal)} ml</div>

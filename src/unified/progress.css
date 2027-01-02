@@ -1,0 +1,696 @@
+/* The session sheet owns the safe area, scroll container and drag handle. */
+#almanac27 .aview[data-design="almanac"] .product.night dialog.sheet {
+  .chips.appearance {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 5px;
+  }
+  .chips.appearance button {
+    white-space: normal;
+    min-width: 0;
+    padding: 5px;
+    font-size: 14px;
+    min-height: 46px;
+  }
+  &[data-layout="volume"],
+  &[data-layout="measurements"] {
+    height: 100dvh;
+  }
+}
+/* Keep the component palette independent of the generic settings and form rules. */
+#almanac27#almanac27 .product.night dialog.sheet[data-layout] .trainingStats {
+  --base: #e1e4e5;
+  --ink: #070808;
+  --sub: #484d50;
+  --chip: #11151615;
+  --hot: #fa3926;
+  --line: #0b11171a;
+  --surface: #ffffff8a;
+  --strong: #060707;
+  --contrast: #fff;
+  --low: #eeada1;
+  --medium: #ff765f;
+  --high: #f9351e;
+  --active: #fff;
+  --shadow: none;
+  --card: #ffffff8a;
+  --black: #070909;
+  color: var(--ink);
+  font-size: 16px;
+  letter-spacing: -0.025em;
+  .setSummary,
+  .legend,
+  .toolsRow,
+  .label,
+  .measureValue,
+  .checkinDate {
+    display: flex;
+    align-items: center;
+  }
+  button {
+    font: inherit;
+    color: inherit;
+    letter-spacing: inherit;
+    border: 0;
+    padding: 0;
+    background: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+  }
+  .label h3 {
+    margin: 0;
+    font-weight: 600;
+    letter-spacing: -0.042em;
+    color: inherit;
+  }
+  [role="button"] {
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  .setSummary {
+    gap: 16px;
+    margin: 5px 2px 18px;
+  }
+  .big {
+    font-size: 58px;
+    display: flex;
+    line-height: 1;
+    letter-spacing: -0.068em;
+    font-weight: 500;
+  }
+  .caption {
+    font-size: 21px;
+    font-weight: 540;
+    letter-spacing: -0.04em;
+  }
+  small {
+    font-size: 14px;
+    color: var(--sub);
+    font-weight: 400;
+    letter-spacing: -0.015em;
+  }
+  .caption small {
+    display: block;
+    margin-top: 4px;
+  }
+
+  .seg {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(var(--n), 1fr);
+    background: var(--chip);
+    padding: 3px;
+    border-radius: 28px;
+    font-size: 15px;
+    font-weight: 500;
+  }
+
+  .seg:before {
+    content: "";
+    position: absolute;
+    border-radius: 26px;
+    inset: 3px auto 3px 3px;
+    background: var(--active);
+    box-shadow: var(--shadow);
+    width: calc((100% - 6px) / var(--n));
+    transform: translateX(calc(var(--i) * 100%));
+    transition: transform 0.24s ease;
+  }
+  .seg button {
+    width: auto;
+    min-width: 0;
+    min-height: 39px;
+    color: var(--sub);
+    position: relative;
+  }
+  .seg [aria-pressed="true"] {
+    color: var(--ink);
+    font-weight: 600;
+  }
+
+  .mapStage {
+    margin: 12px -13px 0;
+    position: relative;
+    isolation: isolate;
+    background: radial-gradient(ellipse, #fff9, transparent 73%);
+  }
+
+  .models {
+    align-items: start;
+    display: flex;
+    justify-content: center;
+    gap: 3%;
+    mask-image: linear-gradient(black 69%, #000c 85%, transparent 99%);
+  }
+  .legs .models {
+    mask-image: linear-gradient(transparent, #000 10%, #000 94%, transparent);
+  }
+
+  .mapPerson {
+    isolation: isolate;
+    height: auto;
+    width: 48%;
+    aspect-ratio: 1024/1370;
+    display: block;
+    overflow: hidden;
+  }
+
+  .l0 {
+    --zone: transparent;
+  }
+  .l1 {
+    --zone: var(--low);
+  }
+  .l2 {
+    --zone: var(--medium);
+  }
+  .l3 {
+    --zone: var(--high);
+  }
+
+  .part {
+    fill: var(--zone);
+    stroke: transparent;
+    stroke-width: 18;
+    filter: blur(6px);
+    opacity: 0.54;
+    transition: opacity 0.16s;
+  }
+  .part:is(.chosen, :hover) {
+    opacity: 0.66;
+    stroke: var(--zone);
+    stroke-width: 4;
+    filter: blur(4px) drop-shadow(0 0 18px var(--zone));
+  }
+  .part.l0:is(.chosen, :hover) {
+    fill: #ffffff42;
+    stroke: white;
+  }
+
+  .legend {
+    justify-content: center;
+    gap: 4px;
+    margin: -2px 0 16px;
+    color: var(--sub);
+    font-size: 13px;
+  }
+  .legend i {
+    width: 21px;
+    height: 7px;
+    border-radius: 9px;
+    background: var(--zone);
+  }
+  .legend .l1 {
+    margin-left: 6px;
+  }
+  .legend .l3 {
+    margin-right: 6px;
+  }
+
+  .toolsRow {
+    gap: 10px;
+  }
+  .toolsRow .seg {
+    flex: 1;
+  }
+  .selectedMuscle {
+    background: var(--black);
+    color: white;
+    font-size: 14px;
+    min-height: 45px;
+    border-radius: 26px;
+    flex: 1.11;
+    padding: 0 6px;
+  }
+  .selectedMuscle i {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--hot);
+    box-shadow: 0 0 10px var(--hot);
+  }
+  .selectedMuscle strong {
+    font-weight: 400;
+    color: #ccd3d8;
+  }
+
+  .card {
+    background: var(--card);
+    border-radius: 26px;
+    padding: 18px;
+    margin-top: 15px;
+  }
+
+  .label {
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .label h3 {
+    font-size: 20px;
+  }
+  .label small {
+    font-size: 13px;
+  }
+  .volumeRow,
+  .past {
+    width: 100%;
+    height: 44px;
+    justify-content: space-between;
+    gap: 13px;
+    font-size: 15px;
+  }
+  .volumeRow {
+    padding: 0;
+  }
+  .volumeRow span:first-child {
+    width: 27%;
+    text-align: left;
+  }
+  .volumeRow b {
+    font-weight: 500;
+    width: 34px;
+    text-align: right;
+  }
+  .setBar {
+    position: relative;
+    flex: 1;
+    height: 3px;
+    background: var(--line);
+  }
+  .setBar i {
+    height: 100%;
+    background: var(--ink);
+    display: block;
+    position: relative;
+  }
+  .setBar i:not(.l0):after {
+    content: "";
+    position: absolute;
+    top: -3px;
+    right: -3px;
+    width: 9px;
+    height: 9px;
+    background: var(--zone);
+    border-radius: 9px;
+  }
+  .volumeRow.marked {
+    font-weight: 650;
+  }
+  .tip {
+    display: block;
+    border-top: 1px solid var(--line);
+    padding-top: 12px;
+    line-height: 1.5;
+  }
+  .volume .label {
+    margin-bottom: 8px;
+  }
+
+  .reading {
+    position: relative;
+    height: 209px;
+    display: flex;
+    align-items: center;
+    isolation: isolate;
+  }
+  .measureStats {
+    z-index: 1;
+    padding-left: 3px;
+  }
+  .measureStats small {
+    font-size: 15px;
+  }
+  .measureValue {
+    gap: 7px;
+    align-items: end;
+    margin: 16px 0;
+  }
+  .measureValue span {
+    font-size: 22px;
+    letter-spacing: -0.04em;
+  }
+  .measureValue .big {
+    font-size: 48px;
+  }
+  .delta {
+    font-size: 15px;
+    font-weight: 450;
+  }
+  .ghost {
+    position: absolute;
+    width: 51%;
+    top: 9px;
+    opacity: 0.77;
+    mask-image: linear-gradient(black 48%, transparent 94%);
+    z-index: -1;
+  }
+
+  .card.plotCard {
+    background: #0c0d0e;
+    color: white;
+    margin-top: 0;
+    position: relative;
+    overflow: hidden;
+  }
+  .plotCard small {
+    color: #c4cbce;
+  }
+  .plot {
+    width: 100%;
+    display: block;
+    margin: 9px 0 1px;
+  }
+
+  .entry {
+    margin: 20px 1px;
+  }
+  .checkinDate {
+    border-radius: 24px;
+    padding: 9px 13px;
+    gap: 6px;
+    background: var(--surface);
+    position: relative;
+    font-size: 14px;
+  }
+  .checkinDate input {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    cursor: pointer;
+    width: 100%;
+    height: 100%;
+  }
+  .checkinDate input::-webkit-calendar-picker-indicator {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    cursor: pointer;
+  }
+
+  .fields {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 9px;
+    margin: 13px 0 18px;
+  }
+  .fields label {
+    font-size: 15px;
+    font-weight: 500;
+  }
+  .fields small {
+    display: inline;
+    font-size: 13px;
+  }
+  .fields label input {
+    border-radius: 16px;
+    font-size: 22px;
+    font-weight: 450;
+    height: 54px;
+    width: 100%;
+    margin: 7px 0;
+    text-align: center;
+    background: var(--surface);
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+  .fields input:focus {
+    outline: 1px solid var(--strong);
+  }
+  .fields input::placeholder {
+    color: var(--sub);
+  }
+  .fields input::-webkit-inner-spin-button {
+    appearance: none;
+  }
+  .entry .primary:disabled {
+    opacity: 0.57;
+  }
+  .primary {
+    background: var(--strong);
+    color: var(--contrast);
+    border-radius: 26px;
+    height: 51px;
+    width: 100%;
+    font-weight: 580;
+  }
+  .err:not(:empty) {
+    font-size: 14px;
+    margin: -6px 0 12px;
+    color: #b22617;
+  }
+  .history .label button {
+    font-size: 14px;
+    min-height: 34px;
+  }
+  .past {
+    border-bottom: 1px solid var(--line);
+    gap: 6px;
+  }
+  .past small {
+    margin-left: auto;
+    font-size: 13px;
+  }
+  .past:last-child {
+    border: 0;
+  }
+
+  .legs .mapPerson {
+    width: 32.04%;
+    aspect-ratio: 627/1254;
+  }
+  .legs .models {
+    gap: 19%;
+  }
+  .models .part.l0 {
+    filter: none;
+  }
+  .models .part path {
+    pointer-events: all;
+  }
+  .checkinDate:focus-within {
+    outline: 2px solid var(--hot);
+  }
+  .entry form {
+    display: block;
+    margin: 0;
+  }
+  .entry .checkinDate {
+    margin: 0;
+    text-transform: none;
+    line-height: 1.3;
+    font-weight: 400;
+  }
+  .entry .fields label {
+    margin: 0;
+    line-height: 1.28;
+    display: block;
+  }
+  .entry .fields input {
+    display: block;
+    padding: 4px;
+  }
+  .entry .fields small {
+    overflow-wrap: anywhere;
+  }
+  .plotCard .net {
+    display: block;
+    font-size: 13px;
+    text-align: center;
+    margin-top: 8px;
+  }
+  .plotCard .label h3 {
+    color: white;
+  }
+  .plotCard svg {
+    color: white;
+  }
+  .past {
+    height: auto;
+    min-height: 44px;
+  }
+  .past span {
+    flex: none;
+  }
+  .past small {
+    text-align: right;
+  }
+  .selectedMuscle strong {
+    white-space: nowrap;
+  }
+  .big svg {
+    max-width: 54cqw;
+    height: auto;
+  }
+  .ghost {
+    right: calc(-1 * var(--air));
+    max-width: 194px;
+  }
+  .measureStats {
+    max-width: 65%;
+  }
+  .measureStats .big svg {
+    max-width: 46cqw;
+  }
+  .checkinDate input {
+    min-width: 0;
+  }
+  @container (max-width:390px) {
+    .selectedMuscle {
+      font-size: 13px;
+      gap: 5px;
+    }
+    .measureValue .big {
+      font-size: 41px;
+    }
+    .reading {
+      height: 186px;
+    }
+    .seg button {
+      font-size: 14px;
+    }
+    .label h3 {
+      font-size: 18px;
+    }
+    .checkinDate {
+      font-size: 13px;
+      padding: 10px;
+    }
+    .mapStage {
+      margin-top: 8px;
+    }
+  }
+  @container (max-width:365px) {
+    .selectedMuscle {
+      font-size: 12px;
+    }
+    .fields label {
+      font-size: 13px;
+    }
+    .past small {
+      font-size: 11px;
+    }
+    .volumeRow span:first-child {
+      width: 32%;
+    }
+    .measureValue .big {
+      font-size: 35px;
+    }
+    .seg button {
+      font-size: 13px;
+    }
+    .toolsRow {
+      gap: 5px;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .seg:before,
+    .part {
+      transition: none;
+    }
+  }
+}
+html:not([data-appearance="pearl"])
+  #almanac27#almanac27
+  .product.night
+  dialog.sheet[data-layout]
+  .trainingStats {
+  --base: #112233;
+  --ink: #f4faff;
+  --sub: #bdcdda;
+  --chip: #afd5ef16;
+  --hot: #a8f5de;
+  --line: #c3e0fd21;
+  --surface: #d4eaff16;
+  --strong: #bcf9e9;
+  --contrast: #0a2131;
+  --low: #5287aa;
+  --medium: #6dd6eb;
+  --high: #9ff9dc;
+  --active: linear-gradient(149deg, #aac4da5c, #3952687d);
+  --shadow:
+    inset 1px 1px 4px #e0f6ff66, inset -1px -1px 3px #92e4ee70,
+    0 4px 12px #02112261;
+  --card: linear-gradient(142deg, #83bded1f, #0b15239c 60%, #35546e64);
+  .label h3 {
+    font-weight: 410;
+    letter-spacing: -0.035em;
+  }
+  .big {
+    font-size: 76px;
+    line-height: 58px;
+    font-weight: 300;
+    margin-top: -4px;
+    padding-bottom: 4px;
+  }
+  .caption {
+    font-weight: 380;
+  }
+  .seg {
+    box-shadow: inset 0 1px 3px #bcd5ed36;
+    background: #13283d85;
+    font-weight: 400;
+  }
+  .seg [aria-pressed="true"] {
+    font-weight: 500;
+  }
+  .mapStage {
+    background: radial-gradient(ellipse, #5cb7df20, transparent 70%);
+  }
+  .selectedMuscle {
+    background: #0c1a2be0;
+    box-shadow: inset 0 1px 2px #c3e0ff4a;
+  }
+  .card {
+    box-shadow:
+      inset 0 1px 2px #c4def636,
+      inset 0 0 1px #def6ff66,
+      0 9px 20px #0001;
+  }
+  .setBar i {
+    background: var(--zone);
+  }
+  .setBar i:after {
+    box-shadow: 0 0 10px var(--zone);
+  }
+  .volumeRow.marked {
+    color: var(--hot);
+    font-weight: 500;
+  }
+
+  .delta {
+    color: var(--hot);
+  }
+  .ghost {
+    opacity: 0.82;
+    filter: drop-shadow(0 0 20px #91cbf430);
+  }
+  .plotCard {
+    background: var(--card);
+  }
+  .fields label input {
+    background: #07132080;
+  }
+  .primary {
+    background: linear-gradient(122deg, #e3fcff, #b0f2dc);
+  }
+  .err {
+    color: #ffada1;
+  }
+
+  .measureValue .big {
+    font-size: min(72px, 16cqw);
+    line-height: 48px;
+    margin: 0;
+    padding: 0;
+  }
+  .plotCard svg {
+    color: var(--hot);
+  }
+  @container (max-width:390px) {
+    .measureValue .big {
+      font-size: min(62px, 16cqw);
+    }
+  }
+}

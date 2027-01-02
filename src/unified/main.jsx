@@ -274,6 +274,10 @@ import "./glass.css";
 import "./instrument.css";
 import "./almanac.css";
 import "./session.css";
+import "./pearl.css";
+import "./progress.css";
+import { Pearl } from "./Matrix.jsx";
+import { VolumeMap, Measurements } from "./Progress.jsx";
 import {
   SessionHeader,
   ExerciseList,
@@ -798,6 +802,8 @@ function Form({ submit, label = "Save", children, disabled = false }) {
 // These sheets keep their controls outside the scrolling content.
 const sheetLayouts = new Map([
   [Session, "work"],
+  [MuscleMap, "volume"],
+  [BodyCard, "measurements"],
   [TripPacking, "pack"],
   [RhythmList, "rhythm"],
   [Quick, "quick"],
@@ -1006,6 +1012,13 @@ const ledgerSheets = new Set([
     TripPacking,
     BookingForm,
   ]);
+function Appearance({ pearl, emblems, children }) {
+  return (
+    <EmblemTheme.Provider value={emblems}>
+      <Pearl.Provider value={pearl}>{children}</Pearl.Provider>
+    </EmblemTheme.Provider>
+  );
+}
 function App({ first }) {
   const [display, customize] = usePresentation(workspace.owner);
   const redesign =
@@ -1297,13 +1310,17 @@ function App({ first }) {
       (x.checks[d] ??= {})[k] = value(x, d, k) ? 0 : 1;
     });
   };
+  // V4.2 shares the night layout in both palettes. Keep Original's
+  // independent, synced theme preference out of this device choice.
+  const pearl =
+    redesign &&
+    (display.palette === "pearl" || (display.palette === "system" && !sysDark));
   let dark =
     redesign ||
     s.prefs.theme === "Dark" ||
     (s.prefs.theme === "Auto" && sysDark);
-  // The dark theme colours the page behind the app and the phone's status
-  // bar to match its ground. The light theme is left exactly as it was.
-  useEffect(() => {
+  // Match the page and status bar to the active palette before paint.
+  useLayoutEffect(() => {
     if (!dark) return;
     const root = document.documentElement,
       meta = document.querySelector('meta[name="theme-color"]'),
@@ -1312,19 +1329,22 @@ function App({ first }) {
         document.body.style.background,
         meta?.getAttribute("content"),
       ];
-    root.style.colorScheme = "dark";
-    const ground = redesign ? "#0b1523" : "#03070a";
+    if (pearl) root.dataset.appearance = "pearl";
+    root.style.colorScheme = pearl ? "light" : "dark";
+    const ground = pearl ? "#d4d7d8" : redesign ? "#0b1523" : "#03070a";
     document.body.style.background = ground;
     meta?.setAttribute("content", ground);
     return () => {
+      if (pearl) delete root.dataset.appearance;
       root.style.colorScheme = was[0];
       document.body.style.background = was[1];
       if (meta && was[2] != null) meta.setAttribute("content", was[2]);
     };
-  }, [dark, redesign]);
+  }, [dark, redesign, pearl]);
   const env = {
     s,
     display,
+    pearl,
     customize,
     redesign,
     owner: workspace.owner,
@@ -1399,7 +1419,7 @@ function App({ first }) {
     Surface = redesign ? Workspace : Fragment,
     settings = () => open("Preferences", SettingsView);
   return (
-    <EmblemTheme.Provider value={redesign ? "glass" : dark}>
+    <Appearance pearl={pearl} emblems={redesign ? "glass" : dark}>
       <ctx.Provider value={env}>
         <div
           class="aview"
@@ -1627,7 +1647,7 @@ function App({ first }) {
           </div>
         </div>
       </ctx.Provider>
-    </EmblemTheme.Provider>
+    </Appearance>
   );
 }
 function ChooseDay() {
@@ -4992,8 +5012,10 @@ const bodyText = (m) =>
     .join(" · ");
 // Body progress with its entry boxes on the card: the selected day's
 // check-in, the change since the one before, and the history.
-function BodyCard() {
-  const { s, date, edit } = use(),
+function BodyCard({ scroll }) {
+  const { s, date: current, edit, redesign } = use(),
+    [selected, selectDate] = useS(current),
+    date = redesign ? selected : current,
     list = s.measures.slice().sort((a, b) => a.date.localeCompare(b.date)),
     mine = list.find((m) => m.date === date),
     before = (k) =>
@@ -5037,13 +5059,39 @@ function BodyCard() {
     if (!bodyFields.some(([k]) => next[k] !== ""))
       return M("Enter at least one measurement.");
     M("");
-    edit((x) => {
+    return edit((x) => {
       x.measures = x.measures
         .filter((m) => m.date !== date)
         .concat({ date, ...next });
     }, "Check-in saved");
   };
   const shown = list.slice().reverse();
+  if (redesign)
+    return (
+      <Measurements
+        {...{
+          scroll,
+          date,
+          changed,
+          metric,
+          trend,
+          before,
+          mine,
+          save,
+          shown,
+          all,
+          unit,
+          bodyText,
+        }}
+        fields={bodyFields}
+        values={v}
+        setValues={V}
+        error={msg}
+        setAll={A}
+        setMetric={Metric}
+        selectDate={selectDate}
+      />
+    );
   return (
     <Box cls="body">
       <Heading title="Body progress" />
@@ -5621,7 +5669,7 @@ function PlanEdit({ k }) {
 // Training volume drawn on the body: each muscle is shaded by its working
 // sets in the chosen period, against the most-worked muscle of that period.
 function MuscleMap() {
-  const { s, date } = use(),
+  const { s, date, redesign } = use(),
     [weeks, W] = useS(1),
     first = monday(date),
     to = shift(first, 6),
@@ -5638,6 +5686,15 @@ function MuscleMap() {
       (t) => setsOf(t).length,
     ),
     tidy = (x) => Math.round(x * 10) / 10;
+  if (redesign)
+    return (
+      <VolumeMap
+        {...{ vol, weeks, sets, levels }}
+        setPeriod={W}
+        range={weeks ? stamp(from) + " – " + stamp(to) : "All time"}
+        secondary={s.prefs.secondary}
+      />
+    );
   return (
     <section class="darkpanel musclemap">
       <div class="maphead">
@@ -11565,6 +11622,7 @@ function GuideView() {
 }
 function SettingsView() {
   let {
+      display,
       redesign,
       customize,
       s,
@@ -11598,11 +11656,23 @@ function SettingsView() {
           [true, "V4.2"],
         ]}
       />
-      <small>
-        {redesign
-          ? "V4.2 uses a dark glass appearance. Your original theme is saved."
-          : "Your account and records stay the same."}
-      </small>
+      {redesign ? (
+        <>
+          <small>Appearance on this device</small>
+          <Chips
+            cls="appearance"
+            v={display.palette ?? "obsidian"}
+            set={(palette) => customize({ palette })}
+            opts={[
+              ["pearl", "Pearl Matrix"],
+              ["obsidian", "Obsidian Glass"],
+              ["system", "Follow system"],
+            ]}
+          />
+        </>
+      ) : (
+        <small>Your account and records stay the same.</small>
+      )}
       <Row
         cls="guiderow"
         icon={BookOpen}

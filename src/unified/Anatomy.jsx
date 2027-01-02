@@ -1,8 +1,9 @@
+import { Matrix, Pearl } from "./Matrix.jsx";
 import front from "./scenes/body.png";
 import rear from "./scenes/rear.png";
 import { figure } from "./art.js";
 import legs from "./scenes/legs.jpg";
-import { useState } from "preact/hooks";
+import { useState, useContext } from "preact/hooks";
 const groups = [
   "Chest",
   "Quads",
@@ -155,9 +156,11 @@ export function Anatomy({ days, target, period, volume, details, inspect }) {
           aria-label={days + " of " + target + " training days"}
           style={target > 9 ? { fontSize: "40cqw" } : {}}
         >
-          <span>{days}</span>
-          <i>/</i>
-          {target}
+          <Matrix text={days + "/" + target}>
+            <span>{days}</span>
+            <i>/</i>
+            {target}
+          </Matrix>
         </div>
         <div
           class={
@@ -351,5 +354,157 @@ export function CardioFigure() {
       aria-hidden="true"
       dangerouslySetInnerHTML={{ __html: figure() }}
     />
+  );
+}
+
+// The progress overview combines some regions. Volume needs each
+// individual muscle, including separate delts and traps.
+const detailPaths = {
+  front_delts: "M161 615Q173 473 334 424L245 558Z",
+  side_delts: "M143 599Q108 435 258 411L318 406Q179 458 143 599Z",
+  traps: "M497 304L456 297Q434 367 307 410Q419 440 502 597Z",
+  upper_back: "M282 523L335 448Q415 472 481 604Q388 605 282 523Z",
+  lats: "M251 537Q366 681 496 612L499 692Q386 793 356 875Q294 788 251 537Z",
+  lower_back: "M363 850L499 716L501 993L338 974Z",
+  quads: "M142 296L258 308Q300 389 275 537Q240 632 197 554Q144 438 142 296Z",
+  adductors: "M268 299L327 309Q335 411 283 467Q296 390 268 299Z",
+  glutes: "M920 61Q856 60 775 56Q755 133 728 222Q818 276 915 228L919 148Z",
+};
+const markers = {
+  chest: [383, 548],
+  biceps: [184, 705],
+  front_delts: [215, 506],
+  side_delts: [171, 471],
+  abs: [452, 792],
+  obliques: [345, 810],
+  forearms: [79, 976],
+  traps: [463, 428],
+  upper_back: [401, 548],
+  rear_delts: [217, 461],
+  lats: [368, 694],
+  triceps: [185, 692],
+  lower_back: [439, 877],
+  quads: [215, 448],
+  adductors: [305, 362],
+  glutes: [847, 165],
+  hamstrings: [820, 431],
+  calves: [831, 745],
+};
+export function lowerMuscle(id) {
+  return sessionZones[id]?.side.startsWith("lower");
+}
+// SVG filters also tint the keyed leg artwork without replacing its alpha mask.
+function AnatomyTint({ id, children }) {
+  const light = useContext(Pearl);
+  return (
+    <>
+      <defs>
+        <filter id={id} color-interpolation-filters="sRGB">
+          <feColorMatrix
+            values={
+              light
+                ? ".31 1 .12 0 .09 .31 1 .12 0 .095 .31 1 .12 0 .105 0 0 0 1 0"
+                : ".56 .55 .06 0 0 .14 .98 .05 0 .03 .10 .53 .53 0 .068 0 0 0 1 0"
+            }
+          />
+        </filter>
+      </defs>
+      <g filter={"url(#" + id + ")"} pointer-events="none">
+        {children}
+      </g>
+    </>
+  );
+}
+export function MapFigure({ lower, back, volume, levels, chosen, select }) {
+  const side = (lower ? "lower" : "upper") + (back ? "Back" : "Front");
+  const center = lower ? (back ? 919 : 336) : 512;
+  return (
+    <svg
+      class="mapPerson"
+      viewBox={
+        lower ? (back ? "627 0 627 1254" : "0 0 627 1254") : "0 0 1024 1370"
+      }
+      aria-label={back ? "Back view" : "Front view"}
+    >
+      <AnatomyTint id={"tint-" + side}>
+        {lower ? (
+          <LegImage id={"volume-" + side} />
+        ) : (
+          <image href={back ? rear : front} width="1024" height="1536" />
+        )}
+      </AnatomyTint>
+      {volume
+        .filter((m) => sessionZones[m.id]?.side === side)
+        .map(({ id, name, count }) => {
+          const path = detailPaths[id] ?? sessionZones[id].path;
+          const active = chosen === id;
+          return (
+            <g
+              key={id}
+              data-zone={id}
+              aria-label={name + ", " + count + " sets"}
+              role="button"
+              aria-pressed={active}
+              tabIndex={0}
+              onClick={() => select(id)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  select(id);
+                }
+              }}
+            >
+              <g class={"part l" + levels[id] + (active ? " chosen" : "")}>
+                <path d={path} />
+                <path
+                  d={path}
+                  transform={"translate(" + 2 * center + " 0) scale(-1 1)"}
+                />
+              </g>
+              {active && (
+                <g
+                  transform={"translate(" + markers[id].join(" ") + ")"}
+                  pointer-events="none"
+                >
+                  <circle r="45" fill="#ffffff47" />
+                  <circle
+                    r="20"
+                    fill="white"
+                    stroke="#25324088"
+                    stroke-width="3"
+                  />
+                </g>
+              )}
+            </g>
+          );
+        })}
+    </svg>
+  );
+}
+export function MeasureFigure({ metric }) {
+  return (
+    <svg class="ghost" viewBox="0 0 1024 1350" aria-hidden="true">
+      <AnatomyTint id="measure-tint">
+        <image href={front} width="1024" height="1536" />
+      </AnatomyTint>
+      {metric === "waist" && (
+        <ellipse
+          cx="512"
+          cy="895"
+          rx="235"
+          ry="45"
+          fill="none"
+          stroke="var(--hot)"
+          stroke-width="11"
+          stroke-dasharray="10 11"
+        />
+      )}
+      {metric === "fat" && (
+        <g fill="var(--hot)" opacity=".52">
+          <path d={art[4]} />
+          <path d={art[4]} transform="translate(1024 0) scale(-1 1)" />
+        </g>
+      )}
+    </svg>
   );
 }
